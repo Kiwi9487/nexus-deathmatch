@@ -49,16 +49,23 @@ export class Post {
     this.down = Array.from({ length: 5 }, () => new THREE.WebGLRenderTarget(4, 4, o))
     this.up = Array.from({ length: 4 }, () => new THREE.WebGLRenderTarget(4, 4, o))
     this.dm = mk(`varying vec2 v; uniform sampler2D t; uniform vec2 px; uniform float first;
-      vec3 s(vec2 o){ vec3 c = min(texture2D(t, v + o * px).rgb, vec3(24.0)); if (first > 0.5) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(1.2, 4.5, l); } return c; }
-      void main(){ gl_FragColor = vec4(s(vec2(0.0)) * 0.25 + (s(vec2(-1.0,-1.0)) + s(vec2(1.0,-1.0)) + s(vec2(-1.0,1.0)) + s(vec2(1.0,1.0))) * 0.125 + (s(vec2(-2.0,0.0)) + s(vec2(2.0,0.0)) + s(vec2(0.0,-2.0)) + s(vec2(0.0,2.0))) * 0.0625, 1.0); }`,
+      vec4 s(vec2 o){ vec4 c = min(texture2D(t, v + o * px), vec4(24.0)); if (first > 0.5) { float l = max(c.r, max(c.g, c.b)); c.rgb *= smoothstep(1.2, 4.5, l); } return c; }
+      void main(){ gl_FragColor = (s(vec2(0.0)) * 0.25 + (s(vec2(-1.0,-1.0)) + s(vec2(1.0,-1.0)) + s(vec2(-1.0,1.0)) + s(vec2(1.0,1.0))) * 0.125 + (s(vec2(-2.0,0.0)) + s(vec2(2.0,0.0)) + s(vec2(0.0,-2.0)) + s(vec2(0.0,2.0))) * 0.0625); }`,
       { t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } })
     this.um = mk(`varying vec2 v; uniform sampler2D t; uniform sampler2D b; uniform vec2 px;
       void main(){ vec3 c = vec3(0.0); for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) c += texture2D(t, v + vec2(x, y) * px).rgb * (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0) / 16.0;
       gl_FragColor = vec4(c * 0.85 + texture2D(b, v).rgb, 1.0); }`, { t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() } })
-    this.fm = mk(`varying vec2 v; uniform sampler2D t; uniform sampler2D b; uniform vec2 px; uniform float time, hurt, dead, sharp;
+    // 阳光光束：天空的 alpha 是 0，朝太阳方向做两遍径向模糊，被挡住的地方就留下一道道暗影
+    this.rays = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { ...o, type: THREE.UnsignedByteType }))
+    this.rm = mk(`varying vec2 v; uniform sampler2D t; uniform vec3 sun; uniform float len, first;
+      void main(){ vec2 d = (sun.xy - v) * len; float a = 0.0, w = 0.0;
+        for (int i = 0; i < 9; i++) { float f = float(i) / 8.0, k = 1.0 - f * 0.55; vec2 q = v + d * f; vec4 c = texture2D(t, clamp(q, 0.001, 0.999)); vec2 e = (q - sun.xy) * vec2(sun.z, 1.0);
+          a += k * (first > 0.5 ? (1.0 - c.a) * exp(-dot(e, e) * 5.0) : c.r); w += k; }
+        gl_FragColor = vec4(a / w, 0.0, 0.0, 1.0); }`, { t: { value: null }, sun: { value: new THREE.Vector3() }, len: { value: 1 }, first: { value: 1 } })
+    this.fm = mk(`varying vec2 v; uniform sampler2D t; uniform sampler2D b; uniform sampler2D ray; uniform vec3 rayC; uniform vec2 px; uniform float time, hurt, dead, sharp;
       ${TONE}
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + time) * 43758.5453); }
-      vec3 g(vec2 u){ return nxTone(texture2D(t, u).rgb + texture2D(b, u).rgb * 0.055); }
+      vec3 g(vec2 u){ return nxTone(texture2D(t, u).rgb + texture2D(b, u).rgb * 0.055 + texture2D(ray, u).r * rayC); }
       void main(){
         vec3 c = g(v);
         if (sharp > 0.0) { vec3 n = (g(v + vec2(px.x, 0.0)) + g(v - vec2(px.x, 0.0)) + g(v + vec2(0.0, px.y)) + g(v - vec2(0.0, px.y))) * 0.25; c = clamp(c + clamp(c - n, -0.12, 0.12) * sharp, 0.0, 1.0); }
@@ -69,19 +76,25 @@ export class Post {
         c = pow(c, vec3(1.0 / 2.2));
         c += (h(gl_FragCoord.xy) - 0.5) * 0.016;
         gl_FragColor = vec4(c, 1.0);
-      }`, { t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() }, time: { value: 0 }, hurt: { value: 0 }, dead: { value: 0 }, sharp: { value: 0.45 } })
+      }`, { t: { value: null }, b: { value: null }, ray: { value: null }, rayC: { value: new THREE.Vector3() }, px: { value: new THREE.Vector2() }, time: { value: 0 }, hurt: { value: 0 }, dead: { value: 0 }, sharp: { value: 0.45 } })
   }
   setSize(w, h) {
     this.main.setSize(w, h)
     for (let i = 0; i < 5; i++) { const s = 2 << i; this.down[i].setSize(Math.max(2, w / s | 0), Math.max(2, h / s | 0)); if (i < 4) this.up[i].setSize(Math.max(2, w / s | 0), Math.max(2, h / s | 0)) }
-    this.fm.uniforms.px.value.set(1 / w, 1 / h)
+    this.fm.uniforms.px.value.set(1 / w, 1 / h); for (const t of this.rays) t.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2))
   }
   _pass(m, target) { quad.material = m; this.r.setRenderTarget(target); this.r.render(quad, qcam) }
-  finish(time, hurt, dead) {
+  finish(time, hurt, dead, sun, sunC) {
     let src = this.main
     this.down.forEach((d, i) => { const u = this.dm.uniforms; u.t.value = src.texture; u.px.value.set(1 / src.width, 1 / src.height); u.first.value = i ? 0 : 1; this._pass(this.dm, d); src = d })
     for (let i = 3; i >= 0; i--) { const u = this.um.uniforms; u.t.value = src.texture; u.b.value = this.down[i].texture; u.px.value.set(1 / src.width, 1 / src.height); this._pass(this.um, this.up[i]); src = this.up[i] }
-    const f = this.fm.uniforms
+    const f = this.fm.uniforms, R = this.rm.uniforms
+    if (sun.z > 0) {
+      R.sun.value.set(sun.x, sun.y, this.main.width / this.main.height)
+      R.t.value = this.down[0].texture; R.len.value = 0.8; R.first.value = 1; this._pass(this.rm, this.rays[0])
+      R.t.value = this.rays[0].texture; R.len.value = 0.1; R.first.value = 0; this._pass(this.rm, this.rays[1])
+    }
+    f.ray.value = this.rays[1].texture; f.rayC.value.copy(sunC).multiplyScalar(Math.max(0, sun.z))
     f.t.value = this.main.texture; f.b.value = src.texture; f.time.value = time % 10; f.hurt.value = hurt; f.dead.value = dead
     this._pass(this.fm, null)
   }

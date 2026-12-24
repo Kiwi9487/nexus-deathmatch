@@ -1,9 +1,12 @@
 /* 设置：起点沿用原版的存档（灵敏度、语言、音量…），但只写自己的键，不影响线上原版 */
 import { loadSettings, settings } from '../../src/config.js'
+import { DEFAULT_MAP, MAPS } from '../core/maps/index.js'
 import { DEFAULT_LOADOUT, validLoadout } from '../core/weapons.js'
 const KEY = 'nexus-next-settings'
 const FIELDS = ['lang', 'touchSens', 'sens', 'fov', 'volume', 'volSfx', 'volUI', 'volMusic', 'crossColor', 'showCross', 'invertY', 'showFps']
-export const prefs = { level: 'normal', enemies: 1, quality: 'auto', loadout: [...DEFAULT_LOADOUT] }
+export const prefs = { level: 'normal', quality: 'auto', map: DEFAULT_MAP, crowd: {}, loadout: [...DEFAULT_LOADOUT] }
+/* 每张地图各记各的敌人数量 */
+export const enemies = () => { const m = MAPS[prefs.map], n = prefs.crowd[prefs.map]; return m.enemies.includes(n) ? n : m.crowd }
 
 export function loadPrefs() {
   const had = (() => { try { return !!localStorage.getItem('nexus-dm-settings') } catch { return false } })()
@@ -15,6 +18,7 @@ export function loadPrefs() {
     for (const k in prefs) if (typeof d[k] === typeof prefs[k]) prefs[k] = d[k]
     if (!validLoadout(prefs.loadout)) prefs.loadout = [...DEFAULT_LOADOUT]
     if (!['easy', 'normal', 'hard', 'elite'].includes(prefs.level)) prefs.level = 'normal'
+    if (!MAPS[prefs.map]) prefs.map = DEFAULT_MAP
   } catch { /* 存档损坏时用默认值 */ }
 }
 export function savePrefs() {

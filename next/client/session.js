@@ -6,10 +6,9 @@ import { createNav } from '../core/nav.js'
 import { createBot } from '../core/bot.js'
 import { addPlayer, createSim, createState } from '../core/sim.js'
 import { WEAPONS } from '../core/weapons.js'
-import layout from '../core/layout.json'
 
 export class LocalSession {
-  constructor() { this.world = createWorld(layout); this.nav = createNav(this.world); this.events = [] }
+  setMap(layout) { this.world = createWorld(layout); this.nav = createNav(this.world); this.events = [] }
   start({ name, enemies, level, load }) {
     const seed = (Math.random() * 2 ** 31) | 0
     this.state = createState(seed); this.sim = createSim(this.world, this.state)

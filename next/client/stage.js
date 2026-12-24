@@ -10,26 +10,29 @@ export class Stage {
     this.r = createRenderer(canvas, tier)
     this.scene = new THREE.Scene()
     this.view = new THREE.Scene()                       // 第一人称武器：独立视角，画在世界之上
-    this.camera = new THREE.PerspectiveCamera(70, 1, 0.05, 120)
+    this.camera = new THREE.PerspectiveCamera(70, 1, 0.05, 900)
     this.vcam = new THREE.PerspectiveCamera(54, 1, 0.01, 5)
     this.post = this.q.post ? new Post(this.r, this.q) : null
     for (const s of [this.scene, this.view]) {
-      const sun = new THREE.DirectionalLight(0xffffff, 9)
-      sun.color.setRGB(1, 0.86, 0.68); sun.position.copy(SUN_DIR); s.add(sun, sun.target)
+      const sun = new THREE.DirectionalLight(0xffffff, 9); this.suns = [...(this.suns || []), sun]; s.add(sun, sun.target)
     }
+    this.shadows = new Shadows(this.r, this.q.shadow)
     this.scale = 1; this.hurt = 0; this.dead = 0
   }
-  setAssets(a) {
-    this.map = a.map; this.sky = a.sky
-    this.scene.add(a.map, a.sky)
-    // 反射环境：离线在院子中央拍好的全景（重拍方法见 next/tools/README.md），这里只做预滤波
-    const pm = new THREE.PMREMGenerator(this.r)
-    this.env = pm.fromEquirectangular(a.env).texture
-    pm.dispose(); a.env.dispose()
-    this.scene.environment = this.env; this.view.environment = this.env
-    this.shadows = new Shadows(this.r, this.q.shadow)
+  /* 换上一张地图：几何、天空、阳光、反射环境和静态阴影一起换，旧的释放显存 */
+  setMap(m) {
+    if (this.map) { this.scene.remove(this.map, this.sky); this.free() }
+    const { sunDir, sun, fog, ambient, wet, rays } = m.view
+    this.map = m.map; this.sky = m.sky; this.free = m.free; this.scene.add(m.map, m.sky)
+    SUN_DIR.set(...sunDir).normalize(); U.nxFog.value.set(...fog); U.nxAmb.value = ambient; U.nxWet.value = wet; this.rayC = new THREE.Vector3(...sun.slice(1)).multiplyScalar(rays)
+    for (const l of this.suns) { l.color.setRGB(...sun.slice(1)); l.intensity = sun[0]; l.position.copy(SUN_DIR) }
+    // 反射环境：离线在地图中央拍好的全景（重拍方法见 next/tools/README.md），这里只做预滤波
+    const pm = new THREE.PMREMGenerator(this.r), old = this.env
+    this.env = pm.fromEquirectangular(m.env); pm.dispose(); m.env.dispose(); old?.dispose()
+    this.scene.environment = this.view.environment = this.env.texture
+    this.shadows.fit(m.size)
     this.shadows.renderDynamic([new THREE.Group()], SUN_DIR, SUN_DIR); U.nxDynOn.value = 0
-    this.shadows.renderStatic(a.map)
+    this.shadows.renderStatic(m.map)
   }
   /* 并行编译全部着色器，避免进场时长时间卡住 */
   async warm() {
@@ -60,7 +63,10 @@ export class Stage {
       r.clearDepth()
       r.render(this.view, this.vcam)
     }
-    this.post?.finish(time, this.hurt, this.dead)
+    if (this.post) {
+      const f = SUN_DIR.dot(this.camera.getWorldDirection(this._f ||= new THREE.Vector3())), p = (this._p ||= new THREE.Vector3()).copy(SUN_DIR).multiplyScalar(100).add(this.camera.position).project(this.camera)
+      this.post.finish(time, this.hurt, this.dead, p.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, Math.min(1, Math.max(0, (f - 0.25) / 0.35))), this.rayC)
+    }
   }
   /* 掉帧时先降内部分辨率，再提示降档 */
   adapt(ms) {

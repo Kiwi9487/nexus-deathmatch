@@ -21,22 +21,29 @@ export class Character {
   constructor(assets, q, self = false) {
     this.arsenal = assets.arsenal; this.q = q; this.self = self; this.clips = assets.clips; this.probes = assets.probes
     this.root = new THREE.Group()
-    this.body = clone(assets.enemy.scene)
     this.probe = probeUniform()
     this.rimU = { value: new THREE.Vector4(1, 0.10, 0.06, 0.4) }
-    this.body.traverse((o) => {
-      if (!o.isMesh) return
-      o.frustumCulled = false
-      o.material = patch(o.material.clone(), 'probe', { taps: Math.min(q.taps, 5), probe: this.probe, rim: self ? null : this.rimU, spec: 1.6 })
-      o.material.metalnessMap = null; o.material.metalness = 0; o.material.color.setScalar(1.12)
-    })
-    this.rig = new Rig(this.body)
     this.gun = new THREE.Group()
     this.guns = {}; this.hold('nx4')
-    this.root.add(this.body, this.gun)
+    this.root.add(this.gun); this._dress(assets.enemy)
     if (self) this._legsOnly()
     this.t = 0; this.phase = 0; this.speed = 0; this.dir = 0; this.kick = 0; this.flinch = 0; this.flinchDir = 1
     this.pelvis = V(); this.dead = false; this.lean = 0; this.reload = 0; this.fade = 1; this.back = 0
+  }
+  /* 换一套外形：活着时先记下，下次重生再换，免得当面变脸 */
+  wear(skin) { this.next = skin; if (!this.root.visible) this._dress(skin) }
+  _dress(skin) {
+    this.next = null; if (this.skin === skin) return
+    if (this.body) { this.root.remove(this.body); this.body.traverse((o) => { if (o.isMesh) { o.material.dispose(); o.skeleton?.dispose() } }) }
+    this.skin = skin; this.body = clone(skin.scene)
+    this.body.traverse((o) => {
+      if (!o.isMesh) return
+      o.frustumCulled = false
+      o.material = patch(o.material.clone(), 'probe', { taps: Math.min(this.q.taps, 5), probe: this.probe, rim: this.self ? null : this.rimU, spec: o.material.transparent ? 0.3 : 1.6 })
+      o.material.metalnessMap = null; o.material.metalness = 0; o.material.color.multiplyScalar(1.12)
+    })
+    this.rig = new Rig(this.body); this.root.add(this.body)
+    this.hip = this.rig.by.Pelvis.p0.y - this.rig.by.LFoot.p0.y - 0.793                                   // 动作按男性腿长录制，腿长不同时抬高骨盆
   }
   hold(id) {
     if (this.gunId === id) return
@@ -109,7 +116,7 @@ export class Character {
 
     const { D, pos } = this._loco(dt), R = this.rig, cr = s.crouch, turn = Q().setFromAxisAngle(Y, this.dir)
     const air = s.ground ? 0 : 1; this.air = damp(this.air || 0, air, 12, dt)
-    pos.applyQuaternion(turn); pos.y += 0.012 - cr * 0.36
+    pos.applyQuaternion(turn); pos.y += 0.012 + this.hip - cr * 0.36
     // 1) 站立动作里的双脚位置 → 2) 骨盆压低后用腿部 IK 把脚留在原处
     R.begin(pos)
     for (const n of LOWER) R.setD(n, Q().copy(turn).multiply(D[n]))
@@ -154,7 +161,7 @@ export class Character {
   fire() { this.kick = Math.min(2.2, this.L.kick ** 0.7) }
   muzzle(out) { return out.set(...this.L.muzzle).applyMatrix4(this.gun.matrix).applyMatrix4(this.root.matrixWorld) }
   setVisible(v) { this.root.visible = v }
-  revive() { this.dead = false; this.speed = this.dir = this.kick = this.flinch = this.lean = 0; this.gun.visible = true }
+  revive() { if (this.next) this._dress(this.next); this.dead = false; this.speed = this.dir = this.kick = this.flinch = this.lean = 0; this.gun.visible = true }
 
   /* ---------- 布娃娃：关节点 + 距离约束 ---------- */
   die(world, s, dir, zone) {

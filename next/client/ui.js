@@ -1,9 +1,10 @@
 /* 界面：战斗 HUD、菜单、设置、结算。全部是 DOM，文字走三语词典。 */
 import { LANGUAGES } from '../../src/i18n.js'
 import { settings } from '../../src/config.js'
-import { prefs, savePrefs } from './prefs.js'
+import { enemies, prefs, savePrefs } from './prefs.js'
 import { s } from './strings.js'
 import { MATCH, BODY } from '../core/constants.js'
+import { MAPS } from '../core/maps/index.js'
 import { CLASSES, WEAPONS, gunOf } from '../core/weapons.js'
 import { imageUrl } from './assets.js'
 
@@ -44,7 +45,8 @@ export class UI {
   }
   loading(p, msg) { $('.bar i', this.el.load).style.transform = `scaleX(${p})`; $('.msg', this.el.load).textContent = msg || s('loading') }
   fail(msg) { this.loading(0, msg); $('.bar', this.el.load).hidden = true }
-  loaded() { this.el.load.style.opacity = 0; setTimeout(() => { this.el.load.hidden = true }, 500) }
+  cover() { clearTimeout(this.fade); this.el.load.hidden = false; this.el.load.style.opacity = 1; this.loading(0) }
+  loaded() { this.el.load.style.opacity = 0; this.fade = setTimeout(() => { this.el.load.hidden = true }, 500) }
 
   _seg(act, list, cur) { return `<div class="seg">${list.map(([v, l]) => `<button data-do="${act}:${v}" class="${String(v) === String(cur) ? 'on' : ''}" aria-pressed="${String(v) === String(cur)}">${l}</button>`).join('')}</div>` }
   menu(show = true) {
@@ -52,9 +54,10 @@ export class UI {
     document.documentElement.lang = settings.lang
     this.el.menu.innerHTML = `<div>
       <h1>NEXUS</h1><p class="sub">${s('sub')} · ${s('first', { n: MATCH.firstTo })}</p><p class="rotate">${s('rotateHint')}</p>
+      <div class="row maps"><span>${s('map')}</span><div>${Object.keys(MAPS).map((k) => `<button data-do="map:${k}" class="${k === prefs.map ? 'on' : ''}" aria-pressed="${k === prefs.map}"><img src="${imageUrl(`map/${k}/thumb.webp`)}" alt=""><b>${s('maps')[k][0]}</b><em>${s('maps')[k][1]}</em></button>`).join('')}</div></div>
       <div class="row"><span>${s('diff')}</span>${this._seg('level', ['easy', 'normal', 'hard', 'elite'].map((k) => [k, s(k)]), prefs.level)}<small>${s('d' + prefs.level[0].toUpperCase() + prefs.level.slice(1))}</small></div>
       <div class="row"><span>${s('arms')}</span><button class="arms" data-do="arsenal:menu">${prefs.loadout.map((g) => `<i>${icon(g)}<b>${WEAPONS[g].name}</b></i>`).join('')}<em>${s('change')}</em></button></div>
-      <div class="row"><span>${s('enemies')}</span>${this._seg('count', [1, 2, 3].map((k) => [k, k]), prefs.enemies)}</div>
+      <div class="row"><span>${s('enemies')}</span>${this._seg('count', MAPS[prefs.map].enemies.map((k) => [k, k]), enemies())}</div>
       <div class="row lang"><span>${s('language')}</span>${this._seg('lang', LANGUAGES.map((l) => [l.code, l.label]), settings.lang)}</div>
       <div class="row" style="margin:22px 0 0"><button class="go" data-do="play">${s('play')}</button><button class="alt" data-do="settings:menu">${s('settings')}</button><button class="alt" data-do="credits">${s('credits')}</button></div></div>
       <div id="keys">${s('keys').map(([a, b]) => `<b>${a}</b><span>${b}</span>`).join('')}</div>`
@@ -71,7 +74,8 @@ export class UI {
   }
   pick(g) { prefs.loadout[WEAPONS[g].slot] = g; this.shown = g; savePrefs(); this.on.loadout(g); this.arsenal(this.from) }
   level(v) { prefs.level = v; savePrefs(); this.menu() }
-  count(v) { prefs.enemies = +v; savePrefs(); this.menu() }
+  count(v) { prefs.crowd[prefs.map] = +v; savePrefs(); this.menu() }
+  map(v) { if (v === prefs.map) return; prefs.map = v; savePrefs(); this.menu(); this.on.map(v) }
   // 不用 i18n 的 setLanguage：它会改写原版的存档
   lang(v) { settings.lang = v; savePrefs(); window.dispatchEvent(new Event('nexus-language-change')); this.cache = {}; this.view === 'menu' ? this.menu() : this.settings(this.from) }
   _fmt(k) { return k === 'fov' ? settings.fov + '°' : k === 'sens' || k === 'touchSens' ? settings[k].toFixed(2) : k === 'resolution' ? settings[k] + '%' : Math.round(settings[k] * 100) + '%' }

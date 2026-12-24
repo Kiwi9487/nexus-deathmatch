@@ -7,33 +7,35 @@ import { settings } from '../../src/config.js'
 import { input } from '../../src/input.js'
 import { touch } from '../../src/touch.js'
 import { BTN } from '../core/constants.js'
+import { MAPS } from '../core/maps/index.js'
 import { WEAPONS, gunOf } from '../core/weapons.js'
 import { RAD, clamp, damp, lerp, wrap } from '../core/math.js'
 import { eyeHeight, rayPlayer, spreadDeg } from '../core/sim.js'
 import { Audio } from './audio.js'
-import { loadAssets } from './assets.js'
+import { CAST, loadAssets, loadMap, loadSkin } from './assets.js'
 import { Character } from './character.js'
 import { Effects } from './fx.js'
-import { loadPrefs, pickTier, prefs } from './prefs.js'
+import { enemies, loadPrefs, pickTier, prefs, savePrefs } from './prefs.js'
 import { LocalSession } from './session.js'
-import { U } from './shading.js'
+import { Probes, U } from './shading.js'
 import { Stage } from './stage.js'
 import { s } from './strings.js'
 import { UI } from './ui.js'
 import { ViewModel } from './viewmodel.js'
 
 loadPrefs()
-const NAMES = ['VEGA', 'ORION', 'NOX']
+const NAMES = ['VEGA', 'ORION', 'NOX', 'LYRA', 'ATLAS', 'RHEA', 'CORVUS', 'TALOS', 'IRIS']
 const canvas = document.getElementById('stage'), audio = new Audio()
 // 来电、切后台会让手机把声音挂起，下一次触碰或按键时恢复
 for (const t of ['pointerup', 'touchend', 'keydown']) addEventListener(t, () => { if (audio.ctx && audio.ctx.state !== 'running') audio.start() }, { passive: true, capture: true })
 const game = { state: 'load', pause }                       // touch.js 读取 state 与 pause()
 const avatar = { alive: false }
-let stage, vm, fx, ses, chars = [], body, poser, arsenal, slot = -1, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0, low = 0
+const probes = new Probes()
+let stage, vm, fx, ses, kit, mapId, chars = [], body, poser, arsenal, slot = -1, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0, low = 0
 
 const ui = new UI(document.getElementById('ui'), {
   click: () => { audio.start(); audio.play('click', { bus: 'ui', gain: 0.6 }) },
-  play: () => start(), resume: () => resume(), quit: () => toMenu(), setting: () => audio.volumes(), again: () => { ui.result(ses.me, ses.state) },
+  play: () => start(), map: (id) => switchMap(id), resume: () => resume(), quit: () => toMenu(), setting: () => audio.volumes(), again: () => { ui.result(ses.me, ses.state) },
   loadout: (g) => { arsenal?.load(g, 'fp').then(() => vm.trim(prefs.loadout)).catch(() => {}); audio.play('draw', { bus: 'ui', gain: 0.6 }); if (game.state === 'pause') slot = -1 },
 })
 
@@ -42,21 +44,49 @@ function fail(e) { console.error(e); ui.fail(s(stage ? 'failed' : 'nogl')); game
 async function boot() {
   try { stage = new Stage(canvas, pickTier()) } catch (e) { return fail(e) }
   try {
-    const a = await loadAssets(stage.q, (p) => ui.loading(p * 0.92), '', prefs.loadout)
-    stage.setAssets(a); arsenal = a.arsenal; resize()
-    vm = new ViewModel(a, stage.q, stage.view); fx = new Effects(stage.scene, vm.flashTex); ses = new LocalSession()
-    chars = NAMES.map(() => { const c = new Character(a, stage.q); c.root.visible = false; stage.scene.add(c.root); return c })
-    body = new Character(a, stage.q, true); body.root.visible = false; stage.scene.add(body.root); poser = chars[0]
+    let pa = 0, pm = 0; const show = () => ui.loading((pa * 0.3 + pm * 0.7) * 0.92)
+    const [a, m] = await Promise.all([loadAssets(stage.q, (p) => { pa = p; show() }, '', prefs.loadout), loadMap(prefs.map, MAPS[prefs.map], stage.q, probes, (p) => { pm = p; show() })])
+    kit = { ...a, probes }; arsenal = a.arsenal; vm = new ViewModel(kit, stage.q, stage.view); fx = new Effects(stage.scene, vm.flashTex); ses = new LocalSession()
+    body = new Character(kit, stage.q, true); body.root.visible = false; stage.scene.add(body.root)
     input.attach(canvas); touch.init({ game, player: avatar })
-    // 预编译着色器并各画一帧，避免第一次开枪时卡顿
-    for (const c of [...chars, body]) c.root.visible = true
-    await stage.warm(); ui.loading(0.97)
-    vm.fl.visible = true; fx.fl.visible = true; fx.impact([0, -5, 0], [0, 1, 0], 'metal', [0, -1, 0]); fx.tracer(new THREE.Vector3(0, -5, 0), new THREE.Vector3(9, -5, 0), stage.camera); fx.update(0.001, stage.camera)
-    menuScene(0.016); vm.update({ gun: prefs.loadout[0], mag: 1, pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, crouch: 0, ads: 0, ground: true, reloadT: 0, equipT: 0 }, { dx: 0, dy: 0 }, stage.camera, 0.016, 0)
-    stage.render(0, { showView: true, casters: [poser.root, body.root], near: poser.root.position }); fx.clear(); vm.flash = 0; body.root.visible = false
+    await enter(m, prefs.map)
     ui.loading(1); ui.loaded(); toMenu()
-    requestAnimationFrame(frame)
+    requestAnimationFrame(frame); skins()
   } catch (e) { fail(e) }
+}
+/* 敌人外形：先都用基本款，其余几款在后台逐个下载，贴图分帧上传，不打断菜单和战斗 */
+const looks = [null, ...CAST].map((id) => ({ id, src: null, k: Math.random() })).sort((a, b) => a.k - b.k)
+const dress = () => chars.forEach((c, i) => { const w = looks[i % looks.length].src || kit.enemy; if (w !== (c.next || c.skin)) c.wear(w) })
+async function skins() {
+  for (const l of looks) {
+    if (!l.id) continue
+    try {
+      const src = await loadSkin(l.id, stage.q), tex = new Set()
+      src.scene.traverse((o) => { if (o.isMesh) for (const k of ['map', 'normalMap', 'roughnessMap']) if (o.material[k]) tex.add(o.material[k]) })
+      for (const t of tex) { await new Promise((r) => requestAnimationFrame(r)); stage.r.initTexture(t) }
+      l.src = src; dress()
+    } catch (e) { console.warn(e) }                                                                                                 // 没下载到就继续穿基本款
+  }
+}
+
+/* 进入一张已下载的地图：换场景、碰撞与导航，补足敌人，预编译着色器并各画一帧，避免第一次开枪时卡顿 */
+async function enter(m, id) {
+  const map = MAPS[id]; mapId = id; stage.setMap(m); audio.scene(map.sound); ses.setMap(map); resize()
+  while (chars.length < Math.max(...map.enemies)) { const c = new Character(kit, stage.q); stage.scene.add(c.root); chars.push(c) }
+  dress(); poser = chars[0]; IDLE.pos = [map.pose[0] - map.size[0] / 2, 0, map.size[1] / 2 - map.pose[1]]
+  for (const c of [...chars, body]) c.root.visible = true
+  await stage.warm(); ui.loading(0.97)
+  vm.fl.visible = true; fx.fl.visible = true; fx.impact([0, -5, 0], [0, 1, 0], 'metal', [0, -1, 0]); fx.tracer(new THREE.Vector3(0, -5, 0), new THREE.Vector3(9, -5, 0), stage.camera); fx.update(0.001, stage.camera)
+  menuScene(0.016); vm.update({ gun: prefs.loadout[0], mag: 1, pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, crouch: 0, ads: 0, ground: true, reloadT: 0, equipT: 0 }, { dx: 0, dy: 0 }, stage.camera, 0.016, 0)
+  stage.render(0, { showView: true, casters: [poser.root, body.root], near: poser.root.position }); fx.clear(); vm.flash = 0
+}
+async function switchMap(id) {
+  if (game.state !== 'menu' || id === mapId) return
+  game.state = 'load'; ui.menu(false); ui.cover()
+  try { await enter(await loadMap(id, MAPS[id], stage.q, probes, (p) => ui.loading(p * 0.92)), id); ui.loaded() } catch (e) {
+    console.error(e); prefs.map = mapId; savePrefs(); ui.loading(0, s('mapFail')); await new Promise((r) => setTimeout(r, 1600)); ui.loaded()      // 断网等：留在原来的地图
+  }
+  toMenu()
 }
 
 function resize() { stage?.resize(innerWidth, innerHeight, settings.resolution) }
@@ -70,8 +100,8 @@ function toMenu() {
   if (document.pointerLockElement) document.exitPointerLock()
 }
 function start() {
-  ses.start({ name: s('you'), enemies: NAMES.slice(0, prefs.enemies), level: prefs.level, load: prefs.loadout }); body.revive(); slot = -1; low = 0
-  chars.forEach((c, i) => { c.revive(); c.root.visible = i < prefs.enemies })
+  ses.start({ name: s('you'), enemies: NAMES.slice(0, enemies()), level: prefs.level, load: prefs.loadout }); body.revive(); slot = -1; low = 0
+  chars.forEach((c, i) => { c.revive(); c.root.visible = i < enemies() })
   look.yaw = ses.me.yaw; look.pitch = 0; latch = 0; camS = { step: 0, dead: 0, fov: 70 }; count = 0; fx.clear()
   ui.menu(false); ui.el.panel.hidden = true; ui.battle(true); audio.start()
   game.state = 'play'; capture()
@@ -196,7 +226,7 @@ function battle(dt) {
   // 敌人
   ses.state.players.forEach((p, i) => {
     if (!i) return
-    const c = chars[i - 1]; c.update(mid(p, p.prev ? t : 1), dt, time); if (c.root.visible) casters.push(c.root)
+    const c = chars[i - 1]; c.update(mid(p, p.prev ? t : 1), dt, time); c.rimU.value.w = 0.42 * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); if (c.root.visible) casters.push(c.root)
   })
   contacts(casters.map((r) => (r === body.root ? body : chars.find((c) => c.root === r))), cam.position)
   fx.update(dt, cam); audio.listener(cam); if (dt) audio.life(dt, cam.position)
@@ -211,19 +241,19 @@ function battle(dt) {
   const scoped = gunOf(me).scope && m.ads > 0.72, ahead = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
   stage.render(time, { showView: me.alive && !scoped, casters, near: new THREE.Vector3(m.pos[0], m.pos[1] + 0.6, m.pos[2]), far: new THREE.Vector3(m.pos[0], 1, m.pos[2]).addScaledVector(ahead, 9) })
 }
-const IDLE = { pos: [-1.2, 0, -7.4], vel: [0, 0, 0], yaw: 0, pitch: 0, crouch: 0, ads: 0, ground: true, reloadT: 0 }
+const IDLE = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, crouch: 0, ads: 0, ground: true, reloadT: 0 }
 function menuScene(dt) {
   const cam = stage.camera, w = innerWidth / innerHeight, t = time * 0.07, tall = w < 1
-  const yw = 0.62 + Math.sin(t) * 0.05, sx = -Math.sin(yw), sz = -Math.cos(yw)                 // 镜头在人物正前偏侧
+  const yw = MAPS[mapId].menuYaw + Math.sin(t) * 0.05, sx = -Math.sin(yw), sz = -Math.cos(yw)                 // 镜头在人物正前偏侧
   cam.position.set(IDLE.pos[0] + sx * 3.5, 1.38 + Math.sin(t * 0.7) * 0.05, IDLE.pos[2] + sz * 3.5)
   cam.fov = tall ? 58 : 40; const off = tall ? 0 : 1.05; cam.lookAt(IDLE.pos[0] - sz * off, tall ? 0.7 : 1.2, IDLE.pos[2] + sx * off); cam.updateProjectionMatrix(); cam.updateMatrixWorld()
-  IDLE.yaw = 0.95; IDLE.pitch = -0.12; IDLE.gun = prefs.loadout[0]; poser.root.visible = true; poser.update(IDLE, dt, time)
+  IDLE.yaw = yw + 0.33; IDLE.pitch = -0.12; IDLE.gun = prefs.loadout[0]; poser.root.visible = true; poser.rimU.value.w = 0.12; poser.update(IDLE, dt, time)
   contacts([poser], cam.position); fx.update(dt, cam)
   return { showView: false, casters: [poser.root], near: new THREE.Vector3(IDLE.pos[0], 0.9, IDLE.pos[2]) }
 }
 function frame(now) {
   requestAnimationFrame(frame)
-  if (window.__nx?.frozen) return
+  if (window.__nx?.frozen || game.state === 'load') { last = now; return }
   step(Math.min(0.1, (now - last) / 1000 || 0.016), now - last); last = now
 }
 function step(dt, ms = 16) {

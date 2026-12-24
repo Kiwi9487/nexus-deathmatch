@@ -47,7 +47,7 @@ export class Audio {
   }
   volumes() {
     if (!this.ctx) return
-    this.master.gain.value = settings.volume; this.sfx.gain.value = settings.volSfx; this.ui.gain.value = settings.volUI * 0.85; this.amb.gain.value = settings.volMusic * 0.5
+    this.master.gain.value = settings.volume; this.sfx.gain.value = settings.volSfx; this.ui.gain.value = settings.volUI * 0.85; this.amb.gain.value = settings.volMusic * 0.8
   }
   /* 脉冲响应：几次砖墙回声 + 衰减的扩散尾音（与声卡同采样率，否则卷积器抛错） */
   _ir(len, decay, walls) {
@@ -135,17 +135,53 @@ export class Audio {
       lose: v(1, 2.4, (N, T, { bell }) => { T('sine', 98, 36, 0.002, 0.8, 0.7); for (const [f, t] of [[440, 0], [349.23, 0.2], [293.66, 0.42]]) bell(f, 1.5, 1, 0.22, 1.3, t); N('lowpass', 500, 0.7, 0.1, 0.2, 1.4) }, 2),
       bird: v(4, 0.7, (N, T) => { const f = rnd(2600, 4200); let t = 0; for (let i = 0; i < 2 + Math.random() * 4; i++) { T('sine', f * rnd(0.9, 1.15), f * rnd(0.75, 1.3), 0.012, 0.16, rnd(0.04, 0.1), t); t += rnd(0.08, 0.15) } }),
     }
+    Object.assign(j, {
+      // 海鸥：一声滑落的长鸣，接几声短促的叫
+      gull: v(4, 1.8, (N, T) => { const f = rnd(1250, 1600); let t = 0; for (let i = 0; i < 3 + Math.random() * 3; i++) { const d = i ? rnd(0.09, 0.14) : 0.34; T('sawtooth', f * (i ? 1.12 : 1.25), f * 0.78, 0.03, 0.05, d, t); T('triangle', f * 2 * (i ? 1.1 : 1.22), f * 1.6, 0.03, 0.07, d, t); t += d + rnd(0.05, 0.1) } }),
+      horn: v(2, 4.2, (N, T) => { const f = rnd(82, 96); for (const [k, g] of [[1, 0.5], [2, 0.3], [3, 0.16], [4.02, 0.08]]) T('triangle', f * k, f * k * 0.985, 0.35, g, 3.2); N('lowpass', 260, 0.8, 0.3, 0.12, 2.6) }),
+      creak: v(3, 1.4, (N, T) => { const f = rnd(210, 330); for (let i = 0; i < 9; i++) N('bandpass', f * rnd(0.9, 1.6), 14, 0.01, 0.4, 0.07, i * rnd(0.09, 0.13)); T('sine', f * 2.1, f * 1.7, 0.2, 0.05, 0.9) }),
+      bell: v(2, 4.5, (N, T) => { const f = rnd(228, 236); for (let i = 0; i < 2; i++) for (const [k, g, d] of [[0.5, 0.25, 2.6], [1, 0.3, 1.9], [1.19, 0.2, 1.4], [1.5, 0.12, 1.1], [2, 0.18, 0.9], [2.66, 0.08, 0.5]]) T('sine', f * k, f * k * 0.999, 0.003, g, d, i * 1.6) }),
+      swift: v(4, 0.9, (N, T) => { const f = rnd(4600, 5600); for (let i = 0; i < 7; i++) T('sine', f * rnd(0.94, 1.08), f * rnd(0.86, 0.95), 0.01, 0.05, 0.055, i * 0.085) }),
+    })
     for (let i = 0; i < 6; i++) { j['kill' + i] = Promise.all([this._kill(i, false)]); j['killh' + i] = Promise.all([this._kill(i, true)]) }
     for (const id in GUN) { j['shot_' + id] = Promise.all([0, 0, 0].map(() => this._shot(id, false))); j['far_' + id] = Promise.all([0, 0].map(() => this._shot(id, true))) }
     for (const k in j) this.buf[k] = await j[k]
   }
-  _ambience() {
-    const SR = this.ctx.sampleRate, n = SR * 6, b = this.ctx.createBuffer(2, n, SR)
-    for (let ch = 0; ch < 2; ch++) { const d = b.getChannelData(ch); let a = 0, c = 0; for (let i = 0; i < n; i++) { a += ((Math.random() * 2 - 1) - a) * 0.02; c += ((Math.random() * 2 - 1) - c) * 0.12; d[i] = a * 1.1 * (0.75 + 0.25 * Math.sin(i / n * 6.283 * 2 + ch)) + c * 0.05 } for (let i = 0; i < 4000; i++) { const k = i / 4000; d[i] = d[i] * k + d[n - 4000 + i] * (1 - k) } }
-    const s = this.ctx.createBufferSource(); s.buffer = b; s.loop = true; s.loopEnd = (n - 4000) / SR; s.connect(this.amb); s.start()
+  /* 循环环境声：gain(秒, 声道) 给出包络，tone 是低通系数（越小越闷），首尾交叉淡化 */
+  _bed(len, tone, hiss, gain) {
+    const SR = this.ctx.sampleRate, n = SR * len | 0, x = SR * 0.6 | 0, b = this.ctx.createBuffer(2, n, SR)
+    for (let ch = 0; ch < 2; ch++) {
+      const o = new Float32Array(n + x); let a = 0, c = 0
+      for (let i = 0; i < n + x; i++) { const w = Math.random() * 2 - 1; a += (w - a) * tone; c += (w - c) * 0.35; o[i] = (a / Math.sqrt(tone) * 0.16 + (w - c) * hiss) * gain(i / SR, ch) }
+      const d = b.getChannelData(ch); for (let i = 0; i < n; i++) d[i] = i < x ? o[i] * Math.sqrt(i / x) + o[n + i] * Math.sqrt(1 - i / x) : o[i]
+    }
+    return b
   }
-  /* 偶尔的鸟叫，让环境不是一条直线 */
-  life(dt, pos) { this.nextBird = (this.nextBird ?? 4) - dt; if (this.nextBird < 0) { this.nextBird = rnd(5, 15); const a = rnd(0, 6.28); this.play('bird', { pos: [pos.x + Math.cos(a) * 18, 9, pos.z + Math.sin(a) * 18], gain: rnd(0.5, 1.2), bus: 'amb', wet: 0.4 }) } }
+  _loop(buf, gain, pos, ref = 3) {
+    const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = buf; s.loop = true; g.gain.value = 0; g.gain.setTargetAtTime(gain, c.currentTime, 0.8); s.connect(g); let out = g, pan = null
+    if (pos) { pan = c.createPanner(); pan.panningModel = 'equalpower'; pan.distanceModel = 'inverse'; pan.refDistance = ref; pan.rolloffFactor = 1.1; g.connect(pan); out = pan }
+    out.connect(this.amb); s.start(0, Math.random() * buf.duration); return { s, g, pan, pos }
+  }
+  /* 换地图时换环境声：place = { beds: [[种类, 位置|null]], calls: [[叫声, 最短间隔, 最长间隔]] } */
+  scene(place) { this.place = place; if (this.ok) this._ambience() }
+  _ambience() {
+    const T = 6.2832, KIND = {
+      wind: () => [this._bed(9, 0.02, 0.004, (t, ch) => 0.72 + 0.28 * Math.sin(t / 9 * T * 2 + ch)), 0.8],
+      // 浪：缓慢涌起，碎在码头上时带一点沙沙声
+      sea: () => [this._bed(14, 0.07, 0.05, (t, ch) => { const s = Math.max(0, Math.sin(t / 14 * T * 2 + ch * 0.5)), k = Math.max(0, Math.sin(t / 14 * T * 3 + 1.7 - ch * 0.4)); return 0.28 + 0.8 * s ** 3 + 0.45 * k ** 4 }), 1.5, 9],
+      fountain: () => [this._bed(5, 0.3, 0.16, (t) => 0.8 + 0.12 * Math.sin(t / 5 * T * 7) + 0.08 * Math.sin(t / 5 * T * 17)), 1.1, 2.4],
+      city: () => [this._bed(11, 0.006, 0, (t) => 0.8 + 0.2 * Math.sin(t / 11 * T)), 0.7],
+    }
+    for (const l of this.beds || []) { l.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25); l.s.stop(this.ctx.currentTime + 1.5) }
+    this.beds = (this.place?.beds || [['wind']]).map(([k, pos]) => { const [b, g, ref] = (this.bedBuf ||= {})[k] ||= KIND[k](); return this._loop(b, g, pos, ref) })
+    this.calls = (this.place?.calls || [['bird', 5, 15]]).map(([n, a, b]) => ({ n, a, b, t: rnd(2, b) }))
+  }
+  /* 偶尔的鸟叫、汽笛、钟声，让环境不是一条直线；岸线上的浪声跟着人平移 */
+  life(dt, pos) {
+    if (!this.ok) return
+    for (const l of this.beds) if (l.pan) { const x = l.pos[0] ?? pos.x, z = l.pos[2] ?? pos.z; if (l.pan.positionX) { l.pan.positionX.value = x; l.pan.positionY.value = l.pos[1]; l.pan.positionZ.value = z } else l.pan.setPosition(x, l.pos[1], z) }
+    for (const c of this.calls) if ((c.t -= dt) < 0) { c.t = rnd(c.a, c.b); const a = rnd(0, 6.28), far = c.n === 'horn' || c.n === 'bell' ? 40 : 18; this.play(c.n, { pos: [pos.x + Math.cos(a) * far, 10, pos.z + Math.sin(a) * far], gain: rnd(1.8, 3.4) * (far > 20 ? 2.5 : 1), bus: 'amb', wet: 0.4 }) }
+  }
   listener(cam) {
     if (!this.ok) return
     const l = this.ctx.listener, e = cam.matrixWorld.elements, t = this.ctx.currentTime, p = cam.position; this.at = [p.x, p.y, p.z]
