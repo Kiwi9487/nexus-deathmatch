@@ -11,6 +11,7 @@
     "test:gameplay": "node test/gameplay.mjs"
   },
   "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
     "three": "^0.169.0"
   },
   "devDependencies": {

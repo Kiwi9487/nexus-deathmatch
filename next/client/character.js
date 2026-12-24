@@ -1,0 +1,212 @@
+/* 敌人外观：动作片段混合下半身 + 程序化瞄准上半身 + 双手 IK 握枪 + 倒地布娃娃 */
+import * as THREE from 'three'
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
+import { POSES, Rig, basisQuat, mixPose } from './rig.js'
+import { patch, probeUniform } from './shading.js'
+import { clamp, damp, lerp, wrap } from '../core/math.js'
+import { RIFLE } from '../core/constants.js'
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion()
+const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1)
+const LOWER = ['Pelvis', 'Spine', 'LThigh', 'LCalf', 'LFoot', 'LToe0', 'RThigh', 'RCalf', 'RFoot', 'RToe0']
+
+export function rifleMaterial(src, q, probe) {
+  const m = src.clone(); m.envMapIntensity = 1
+  return patch(m, 'probe', { taps: Math.min(q.taps, 5), probe, spec: 1.8 })
+}
+
+export class Character {
+  constructor(assets, q) {
+    this.clips = assets.clips; this.probes = assets.probes
+    this.root = new THREE.Group()
+    this.body = clone(assets.enemy.scene)
+    this.probe = probeUniform()
+    this.rimU = { value: new THREE.Vector4(1, 0.10, 0.06, 0.4) }
+    this.body.traverse((o) => {
+      if (!o.isMesh) return
+      o.frustumCulled = false
+      o.material = patch(o.material.clone(), 'probe', { taps: Math.min(q.taps, 5), probe: this.probe, rim: this.rimU, spec: 1.6 })
+      o.material.metalnessMap = null; o.material.metalness = 0; o.material.color.setScalar(1.12)
+    })
+    this.rig = new Rig(this.body)
+    this.gun = new THREE.Group()
+    for (const o of assets.rifle.scene.children) { const c = o.clone(); c.material = rifleMaterial(o.material, q, this.probe); c.frustumCulled = false; this.gun.add(c) }
+    this.root.add(this.body, this.gun)
+    this.t = 0; this.phase = 0; this.speed = 0; this.dir = 0; this.kick = 0; this.flinch = 0; this.flinchDir = 1
+    this.pelvis = V(); this.dead = false; this.lean = 0; this.reload = 0; this.fade = 1; this.back = 0
+  }
+  _clip(name, u, out, pos) {
+    const c = this.clips[name], f = ((u % 1) + 1) % 1 * (c.n - 1), i = Math.floor(f), k = f - i
+    for (const b of LOWER) {
+      const r = c.rot[b], a = r[i], n = r[Math.min(i + 1, c.n - 1)]
+      out[b] = Q().set(a[0], a[1], a[2], a[3]).slerp(Q().set(n[0], n[1], n[2], n[3]), k)
+    }
+    const a = c.pos[i], n = c.pos[Math.min(i + 1, c.n - 1)]
+    pos.set(lerp(a[0], n[0], k), lerp(a[1], n[1], k), lerp(a[2], n[2], k))
+  }
+  _loco(dt) {
+    const s = this.speed, C = this.clips
+    const stops = [['idle', 0], ['walk', 1.4], ['run', C.run.speed], ['sprint', C.sprint.speed]]
+    let i = 0; while (i < 2 && s > stops[i + 1][1]) i++
+    const k = clamp((s - stops[i][1]) / (stops[i + 1][1] - stops[i][1]), 0, 1), [a] = stops[i], [b] = stops[i + 1]
+    const len = (n) => C[n].n / C[n].fps * (C[n].speed || 0)
+    const stride = lerp(len(a) || len(b), len(b), k)
+    this.phase += (this.back ? -1 : 1) * s * dt / Math.max(0.5, stride)
+    const A = {}, B = {}, pa = V(), pb = V()
+    this._clip(a, a === 'idle' ? this.t / (C.idle.n / C.idle.fps) : this.phase, A, pa); this._clip(b, this.phase, B, pb)
+    for (const n of LOWER) A[n].slerp(B[n], k)
+    return { D: A, pos: pa.lerp(pb, k) }
+  }
+  /* s: 模拟里的玩家状态（可插值） */
+  update(s, dt, time) {
+    this.t += dt
+    this.probes.sample(s.pos[0], s.pos[2], this.probe.value)
+    this.root.position.set(...s.pos)
+    if (this.dead) return this._ragdoll(dt)
+    this.root.rotation.set(0, s.yaw + Math.PI, 0)
+    const fwd = -Math.sin(s.yaw) * s.vel[0] - Math.cos(s.yaw) * s.vel[2], right = Math.cos(s.yaw) * s.vel[0] - Math.sin(s.yaw) * s.vel[2]
+    const sp = Math.hypot(fwd, right)
+    this.speed = damp(this.speed, sp, 16, dt)
+    if (sp > 0.4) {
+      let th = Math.atan2(-right, fwd)                               // 模型面朝 +Z，右手在 -X
+      const back = Math.abs(th) > 1.9 || (this.back && Math.abs(th) > 1.4)
+      this.back = back ? 1 : 0
+      if (back) th = wrap(th + Math.PI)
+      this.dir += wrap(clamp(th, -1.45, 1.45) - this.dir) * (1 - Math.exp(-12 * dt))
+    } else this.dir = damp(this.dir, 0, 8, dt)
+    this.kick = damp(this.kick, 0, 14, dt); this.flinch = damp(this.flinch, 0, 9, dt)
+    this.lean = damp(this.lean, clamp(sp / RIFLE.speed, 0, 1), 8, dt)
+
+    const { D, pos } = this._loco(dt), R = this.rig, cr = s.crouch, turn = Q().setFromAxisAngle(Y, this.dir)
+    const air = s.ground ? 0 : 1; this.air = damp(this.air || 0, air, 12, dt)
+    pos.applyQuaternion(turn); pos.y += 0.012 - cr * 0.36
+    // 1) 站立动作里的双脚位置 → 2) 骨盆压低后用腿部 IK 把脚留在原处
+    R.begin(pos)
+    for (const n of LOWER) R.setD(n, Q().copy(turn).multiply(D[n]))
+    if (cr > 0.01 || this.air > 0.01) {
+      const low = pos.clone(); pos.y += cr * 0.36
+      R.fk()
+      const feet = ['L', 'R'].map((k) => ({ k, p: R.by[k + 'Foot'].p.clone(), D: R.by[k + 'Foot'].D.clone(), T: R.by[k + 'Toe0'].D.clone() }))
+      R.rootPos = low; R.fk()
+      for (const f of feet) {
+        const sx = f.k === 'L' ? 1 : -1, st = V(sx * 0.07 * cr, this.air * (0.16 + (sx > 0 ? 0.08 : 0)), (sx > 0 ? 0.16 : -0.2) * cr * (1 - this.lean)).applyQuaternion(turn)
+        f.p.add(st)
+        R.ik(R.leg[f.k], f.p, V(sx * 0.35, 0.1, 1).applyQuaternion(turn))
+        R.setD(f.k + 'Foot', f.D); R.setD(f.k + 'Toe0', f.T)
+      }
+    }
+    // 上半身：侧身据枪，跟随俯仰
+    const pitch = s.pitch + this.kick * 0.03, blade = -0.52
+    const up = (y, p, r = 0) => Q().setFromAxisAngle(Y, y).multiply(Q().setFromAxisAngle(X, p)).multiply(Q().setFromAxisAngle(Z, r))
+    const breath = Math.sin(time * 1.7) * 0.012, tilt = 0.1 + this.lean * 0.12 + cr * 0.2, fl = this.flinch * 0.22
+    R.setD('Spine', Q().copy(R.by.Spine.D).slerp(up(blade * 0.4 + this.dir * 0.35, tilt * 0.6), 0.6))
+    R.setD('Spine1', up(blade * 0.8 + this.dir * 0.12, tilt - pitch * 0.35 + breath - fl, this.flinchDir * fl * 0.4))
+    R.setD('Spine2', up(blade, tilt - pitch * 0.6 - fl, this.flinchDir * fl * 0.6))
+    R.setD('Neck', up(blade * 0.35, 0.16 - pitch * 0.8 - fl * 0.5))
+    R.setD('Head', up(-0.05, 0.1 - pitch - fl, -0.14))
+    R.setD('LClavicle', up(blade * 0.8, tilt - pitch * 0.6, 0.06)); R.setD('RClavicle', up(blade * 0.9, tilt - pitch * 0.6, -0.04))
+    R.fk()
+    // 枪：瞄具贴着眼睛，奔跑时略微放低
+    const low = lerp(0.055, 0.02, s.ads) + this.lean * 0.035, head = R.by.Head
+    const eye = V(-0.032, 0.075, 0.09).applyQuaternion(head.D).add(head.p)
+    const aim = V(0, Math.sin(pitch), Math.cos(pitch)), upv = V(0, Math.cos(pitch), -Math.sin(pitch))
+    const o = eye.addScaledVector(aim, 0.13 - this.kick * 0.03).addScaledVector(upv, -0.072 - low)
+    const re = this.reload = s.reloadT > 0 ? Math.min(1, this.reload + dt * 5) : Math.max(0, this.reload - dt * 5)
+    const M = new THREE.Matrix4().makeBasis(V(-1, 0, 0), upv, aim.clone().negate())
+    M.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(re * 0.25, 0, re * 0.35))); M.setPosition(o.addScaledVector(upv, -re * 0.05))
+    this.gun.matrixAutoUpdate = false; this.gun.matrix.copy(M); this.gun.matrixWorldNeedsUpdate = true
+    R.hand('R', POSES.grip, M, V(-0.75, -0.75, -0.1))
+    const q = s.reloadT > 0 ? Math.sin(clamp((RIFLE.reload - s.reloadT) / RIFLE.reloadCommit, 0, 1) * Math.PI) : 0
+    R.hand('L', q > 0 ? mixPose(POSES.support, POSES.mag, Math.min(1, q * 1.6)) : POSES.support, M, V(0.55, -0.85, 0.1))
+    R.write()
+  }
+  hit(dir) { this.flinch = 1; this.flinchDir = Math.random() < 0.5 ? -1 : 1 }
+  fire() { this.kick = 1 }
+  muzzle(out) { return out.set(0, 0, -0.47).applyMatrix4(this.gun.matrix).applyMatrix4(this.root.matrixWorld) }
+  setVisible(v) { this.root.visible = v }
+  revive() { this.dead = false; this.speed = this.dir = this.kick = this.flinch = this.lean = 0; this.gun.visible = true }
+
+  /* ---------- 布娃娃：关节点 + 距离约束 ---------- */
+  die(world, s, dir, zone) {
+    if (this.dead) return
+    this.root.updateMatrixWorld(true); this.dead = true; this.world = world
+    const R = this.rig, m = this.root.matrixWorld, P = {}
+    const names = { pel: 'Pelvis', chest: 'Spine2', neck: 'Neck', head: 'Head', ls: 'LUpperArm', rs: 'RUpperArm', le: 'LForearm', re: 'RForearm', lh: 'LHand', rh: 'RHand', lp: 'LThigh', rp: 'RThigh', lk: 'LCalf', rk: 'RCalf', lf: 'LFoot', rf: 'RFoot' }
+    const d = V(...dir), vel = V(...s.vel)
+    const push = { head: { head: 5.5, neck: 3.2, chest: 1.6 }, body: { chest: 3.4, neck: 2.4, pel: 1.4, ls: 2.6, rs: 2.2 }, legs: { lk: 3, rk: 3, pel: 0.5 } }[zone] || {}
+    for (const k in names) {
+      const p = R.by[names[k]].p.clone(); if (k === 'head') p.add(V(0, 0.13, 0.03).applyQuaternion(R.by.Head.D))
+      p.applyMatrix4(m)
+      const v = vel.clone().multiplyScalar(0.8).addScaledVector(d, push[k] || 0.35); v.y += 0.2
+      P[k] = { p, o: p.clone().addScaledVector(v, -1 / 90), r: k === 'pel' || k === 'chest' ? 0.13 : k === 'head' ? 0.12 : 0.06 }
+    }
+    const link = (a, b, k = 1, min = 0) => ({ a: P[a], b: P[b], l: P[a].p.distanceTo(P[b].p) * (min || 1), k, min: !!min })
+    this.links = [
+      ...[['pel', 'chest'], ['chest', 'neck'], ['neck', 'head'], ['chest', 'ls'], ['chest', 'rs'], ['neck', 'ls'], ['neck', 'rs'], ['ls', 'rs'], ['pel', 'lp'], ['pel', 'rp'], ['lp', 'rp'], ['chest', 'lp'], ['chest', 'rp'], ['ls', 'rp'], ['rs', 'lp'], ['ls', 'le'], ['le', 'lh'], ['rs', 're'], ['re', 'rh'], ['lp', 'lk'], ['lk', 'lf'], ['rp', 'rk'], ['rk', 'rf']].map(([a, b]) => link(a, b)),
+      link('head', 'ls', 0.4), link('head', 'rs', 0.4), link('head', 'pel', 0.5, 0.82), link('lp', 'lf', 0.6, 0.55), link('rp', 'rf', 0.6, 0.55), link('ls', 'lh', 0.5, 0.6), link('rs', 'rh', 0.5, 0.6), link('lk', 'rk', 0.5, 0.7), link('lf', 'rf', 0.4, 0.8),
+    ]
+    // 每块骨头记住“死亡瞬间的方向 → 当前方向”，据此还原旋转
+    this.P = P; this.D0 = {}; for (const b of R.bones) this.D0[b.name] = b.D.clone()
+    this.rq = this.root.quaternion.clone(); this.rqi = this.rq.clone().invert()
+    this.frames = {}
+    const F = { Pelvis: ['pel', 'chest', 'lp', 'rp'], Spine2: ['chest', 'neck', 'ls', 'rs'], Head: ['neck', 'head', 'ls', 'rs'], LUpperArm: ['ls', 'le', 'chest', 'neck'], LForearm: ['le', 'lh', 'chest', 'neck'], RUpperArm: ['rs', 're', 'chest', 'neck'], RForearm: ['re', 'rh', 'chest', 'neck'], LThigh: ['lp', 'lk', 'lp', 'rp'], LCalf: ['lk', 'lf', 'lp', 'rp'], RThigh: ['rp', 'rk', 'lp', 'rp'], RCalf: ['rk', 'rf', 'lp', 'rp'] }
+    for (const b in F) this.frames[b] = { k: F[b], i: this._frame(F[b]).invert() }
+    this.acc = 0; this.dt0 = 1 / 90; this.age = 0
+    this.gunV = vel.clone().addScaledVector(d, 0.8).add(V(0, 0.8, 0)); this.gunW = V(Math.random() * 4 - 2, 2, Math.random() * 6 - 3)
+    this.gunM = new THREE.Matrix4().multiplyMatrices(m, this.gun.matrix); this.gunP = V(); this.gunQ = Q(); this.gunM.decompose(this.gunP, this.gunQ, V()); this.gunRest = false
+  }
+  _frame([a, b, c, d]) { return basisQuat(V().subVectors(this.P[b].p, this.P[a].p), V().subVectors(this.P[d].p, this.P[c].p)) }
+  _ragdoll(dt) {
+    this.age += dt; this.acc = Math.min(this.acc + dt, 0.05)
+    const h = this.dt0, W = this.world
+    while (this.acc >= h) {
+      this.acc -= h
+      const settle = this.age > 1.4 ? 0.9 : 0.992
+      for (const k in this.P) {
+        const n = this.P[k], v = V().subVectors(n.p, n.o).multiplyScalar(settle)
+        n.o.copy(n.p); n.p.add(v); n.p.y -= 11 * h * h
+      }
+      for (let i = 0; i < 9; i++) {
+        for (const l of this.links) {
+          const x = V().subVectors(l.b.p, l.a.p), d = x.length() || 1e-4
+          if (l.min && d > l.l) continue
+          x.multiplyScalar((d - l.l) / d * 0.5 * l.k); l.a.p.add(x); l.b.p.sub(x)
+        }
+        if (i % 3 === 2) for (const k in this.P) {
+          const n = this.P[k], a = [n.p.x, n.p.y - n.r, n.p.z], vv = [0, 0, 0]
+          W.resolve(a, vv, n.r * 0.8, n.r * 2, 0.12); n.p.x = a[0]; n.p.z = a[2]
+          const g = W.groundAt(n.p.x, n.p.z, n.p.y + 0.25) + n.r
+          if (n.p.y < g) { n.p.y = g; n.o.x = lerp(n.o.x, n.p.x, 0.45); n.o.z = lerp(n.o.z, n.p.z, 0.45); n.o.y = n.p.y }
+        }
+      }
+    }
+    const R = this.rig, inv = this.root.matrix.compose(this.root.position, this.rq, V(1, 1, 1)).clone().invert()
+    this.root.quaternion.copy(this.rq); this.root.updateMatrixWorld(true)
+    R.begin(this.P.pel.p.clone().applyMatrix4(inv))
+    const rel = (b) => Q().copy(this.rqi).multiply(this._frame(this.frames[b].k)).multiply(this.frames[b].i).multiply(this.rq)
+    const set = (n, src) => R.setD(n, rel(src).multiply(this.D0[n]))
+    set('Pelvis', 'Pelvis'); set('Spine2', 'Spine2')
+    R.setD('Spine', rel('Pelvis').multiply(this.D0.Spine)); R.setD('Spine1', rel('Pelvis').slerp(rel('Spine2'), 0.5).multiply(this.D0.Spine1))
+    for (const n of ['Neck', 'LClavicle', 'RClavicle']) set(n, 'Spine2')
+    set('Head', 'Head')
+    for (const s of ['L', 'R']) {
+      set(s + 'UpperArm', s + 'UpperArm'); set(s + 'Forearm', s + 'Forearm'); set(s + 'Thigh', s + 'Thigh'); set(s + 'Calf', s + 'Calf'); set(s + 'Foot', s + 'Calf'); set(s + 'Toe0', s + 'Calf')
+      const relax = Math.min(1, this.age * 2.5)
+      for (const b of R.bones) if (b.name.startsWith(s + 'Hand') || b.name.startsWith(s + 'Finger')) { const q = rel(s + 'Forearm').multiply(this.D0[b.name]); if (b.name !== s + 'Hand') q.slerp(rel(s + 'Forearm').multiply(this.D0[s + 'Hand']), relax * 0.45); R.setD(b.name, q) }
+    }
+    R.write()
+    // 枪脱手落地
+    if (!this.gunRest) {
+      this.gunV.y -= 11 * dt; this.gunP.addScaledVector(this.gunV, dt)
+      const g = W.groundAt(this.gunP.x, this.gunP.z, this.gunP.y + 0.3) + 0.035, w = this.gunW.length()
+      if (w > 0.01) this.gunQ.premultiply(Q().setFromAxisAngle(this.gunW.clone().divideScalar(w), w * dt))
+      if (this.gunP.y < g) {
+        this.gunP.y = g; this.gunV.multiplyScalar(0.3); this.gunV.y = Math.abs(this.gunV.y) > 0.5 ? this.gunV.y * -0.4 : 0; this.gunW.multiplyScalar(0.5)
+        const r = V(1, 0, 0).applyQuaternion(this.gunQ), t = V(0, r.y < 0 ? -1 : 1, 0)          // 侧躺
+        this.gunQ.premultiply(Q().setFromUnitVectors(r, r.clone().lerp(t, 0.5).normalize()))
+        if (Math.abs(r.y) > 0.995) this.gunRest = true
+      }
+    }
+    this.gun.matrix.compose(this.gunP, this.gunQ, V(1, 1, 1)).premultiply(inv); this.gun.matrixWorldNeedsUpdate = true
+  }
+}

@@ -1,0 +1,31 @@
+/* 设置：起点沿用原版的存档（灵敏度、语言、音量…），但只写自己的键，不影响线上原版 */
+import { loadSettings, settings } from '../../src/config.js'
+const KEY = 'nexus-next-settings'
+const FIELDS = ['lang', 'touchSens', 'sens', 'fov', 'volume', 'volSfx', 'volUI', 'volMusic', 'crossColor', 'showCross', 'invertY', 'showFps']
+export const prefs = { level: 'normal', enemies: 1, quality: 'auto' }
+
+export function loadPrefs() {
+  const had = (() => { try { return !!localStorage.getItem('nexus-dm-settings') } catch { return false } })()
+  loadSettings(); settings.resolution = 100; settings.showFps = false
+  if (!had) { const l = (navigator.language || 'en').slice(0, 2); settings.lang = ['zh', 'es'].includes(l) ? l : 'en' }
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY) || '{}')
+    for (const k of FIELDS) if (k in d && typeof d[k] === typeof settings[k]) settings[k] = d[k]
+    for (const k in prefs) if (typeof d[k] === typeof prefs[k]) prefs[k] = d[k]
+  } catch { /* 存档损坏时用默认值 */ }
+}
+export function savePrefs() {
+  try { localStorage.setItem(KEY, JSON.stringify({ ...Object.fromEntries(FIELDS.map((k) => [k, settings[k]])), ...prefs })) } catch { /* 隐私模式 */ }
+}
+export function pickTier() {
+  const q = new URLSearchParams(location.search).get('q')
+  if (['high', 'medium', 'low'].includes(q)) return q
+  if (prefs.quality !== 'auto') return prefs.quality
+  const coarse = matchMedia('(pointer: coarse)').matches
+  if (coarse) return 'low'
+  const c = document.createElement('canvas').getContext('webgl2'), e = c?.getExtension('WEBGL_debug_renderer_info'), n = e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''
+  c?.getExtension('WEBGL_lose_context')?.loseContext()
+  if (/swiftshader|llvmpipe|software|basic render/i.test(n)) return 'low'
+  if (/intel|uhd|iris|mali|adreno/i.test(n) && !/arc/i.test(n)) return 'medium'
+  return 'high'
+}
