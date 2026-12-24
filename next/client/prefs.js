@@ -1,8 +1,9 @@
 /* 设置：起点沿用原版的存档（灵敏度、语言、音量…），但只写自己的键，不影响线上原版 */
 import { loadSettings, settings } from '../../src/config.js'
+import { DEFAULT_LOADOUT, validLoadout } from '../core/weapons.js'
 const KEY = 'nexus-next-settings'
 const FIELDS = ['lang', 'touchSens', 'sens', 'fov', 'volume', 'volSfx', 'volUI', 'volMusic', 'crossColor', 'showCross', 'invertY', 'showFps']
-export const prefs = { level: 'normal', enemies: 1, quality: 'auto' }
+export const prefs = { level: 'normal', enemies: 1, quality: 'auto', loadout: [...DEFAULT_LOADOUT] }
 
 export function loadPrefs() {
   const had = (() => { try { return !!localStorage.getItem('nexus-dm-settings') } catch { return false } })()
@@ -12,6 +13,8 @@ export function loadPrefs() {
     const d = JSON.parse(localStorage.getItem(KEY) || '{}')
     for (const k of FIELDS) if (k in d && typeof d[k] === typeof settings[k]) settings[k] = d[k]
     for (const k in prefs) if (typeof d[k] === typeof prefs[k]) prefs[k] = d[k]
+    if (!validLoadout(prefs.loadout)) prefs.loadout = [...DEFAULT_LOADOUT]
+    if (!['easy', 'normal', 'hard', 'elite'].includes(prefs.level)) prefs.level = 'normal'
   } catch { /* 存档损坏时用默认值 */ }
 }
 export function savePrefs() {

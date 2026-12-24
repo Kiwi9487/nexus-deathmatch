@@ -1,23 +1,25 @@
 /* 敌人外观：动作片段混合下半身 + 程序化瞄准上半身 + 双手 IK 握枪 + 倒地布娃娃 */
 import * as THREE from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
-import { POSES, Rig, basisQuat, mixPose } from './rig.js'
+import { LOOK } from './arsenal.js'
+import { POSES, Rig, basisQuat, mixPose, supportPose } from './rig.js'
 import { patch, probeUniform } from './shading.js'
 import { clamp, damp, lerp, wrap } from '../core/math.js'
-import { RIFLE } from '../core/constants.js'
+import { WEAPONS } from '../core/weapons.js'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion()
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1)
 const LOWER = ['Pelvis', 'Spine', 'LThigh', 'LCalf', 'LFoot', 'LToe0', 'RThigh', 'RCalf', 'RFoot', 'RToe0']
 
-export function rifleMaterial(src, q, probe) {
+export function rifleMaterial(src, q, probe, solo = false) {
   const m = src.clone(); m.envMapIntensity = 1
-  return patch(m, 'probe', { taps: Math.min(q.taps, 5), probe, spec: 1.8 })
+  return patch(m, 'probe', { taps: Math.min(q.taps, 5), probe, spec: 1.8, solo })
 }
 
 export class Character {
-  constructor(assets, q) {
-    this.clips = assets.clips; this.probes = assets.probes
+  /* self：自己的身体。镜头里只露出腰和腿，完整的身体只用来投影 */
+  constructor(assets, q, self = false) {
+    this.arsenal = assets.arsenal; this.q = q; this.self = self; this.clips = assets.clips; this.probes = assets.probes
     this.root = new THREE.Group()
     this.body = clone(assets.enemy.scene)
     this.probe = probeUniform()
@@ -25,15 +27,42 @@ export class Character {
     this.body.traverse((o) => {
       if (!o.isMesh) return
       o.frustumCulled = false
-      o.material = patch(o.material.clone(), 'probe', { taps: Math.min(q.taps, 5), probe: this.probe, rim: this.rimU, spec: 1.6 })
+      o.material = patch(o.material.clone(), 'probe', { taps: Math.min(q.taps, 5), probe: this.probe, rim: self ? null : this.rimU, spec: 1.6 })
       o.material.metalnessMap = null; o.material.metalness = 0; o.material.color.setScalar(1.12)
     })
     this.rig = new Rig(this.body)
     this.gun = new THREE.Group()
-    for (const o of assets.rifle.scene.children) { const c = o.clone(); c.material = rifleMaterial(o.material, q, this.probe); c.frustumCulled = false; this.gun.add(c) }
+    this.guns = {}; this.hold('nx4')
     this.root.add(this.body, this.gun)
+    if (self) this._legsOnly()
     this.t = 0; this.phase = 0; this.speed = 0; this.dir = 0; this.kick = 0; this.flinch = 0; this.flinchDir = 1
     this.pelvis = V(); this.dead = false; this.lean = 0; this.reload = 0; this.fade = 1; this.back = 0
+  }
+  hold(id) {
+    if (this.gunId === id) return
+    if (!this.guns[id]) {
+      const g = this.guns[id] = new THREE.Group()
+      for (const o of this.arsenal.get(id, 'tp').children) { if (o.name === 'rifle_glass') continue; const c = o.clone(); c.material = rifleMaterial(o.material, this.q, this.probe); c.frustumCulled = false; if (this.self) { c.visible = false; c.userData.shadowOnly = true } g.add(c) }
+      this.gun.add(g)
+    }
+    if (this.gunId) this.guns[this.gunId].visible = false
+    this.gunId = id; this.guns[id].visible = true; this.L = LOOK[id]; this.w = WEAPONS[id]; this.support = supportPose(this.L)
+    this.magHand = this.L.mag ? { ...POSES.mag, p: this.L.mag.p } : { ...POSES.shell, p: [this.L.shellAt[0], this.L.shellAt[1] - 0.05, this.L.shellAt[2] + 0.08] }
+  }
+  _legsOnly() {
+    const keep = /Pelvis|Thigh|Calf|Foot|Toe/, add = []
+    this.body.traverse((o) => {
+      if (!o.isMesh) return
+      if (o.isSkinnedMesh) {
+        const g = o.geometry, I = g.index.array, J = g.attributes.skinIndex, W = g.attributes.skinWeight, ok = new Uint8Array(J.count), out = []
+        const low = o.skeleton.bones.map((b) => keep.test(b.name))
+        for (let i = 0; i < J.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (low[J.getComponent(i, k)]) w += W.getComponent(i, k); ok[i] = w > 0.5 }
+        for (let i = 0; i < I.length; i += 3) if (ok[I[i]] && ok[I[i + 1]] && ok[I[i + 2]]) out.push(I[i], I[i + 1], I[i + 2])
+        if (out.length) { const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(out); const c = o.clone(); c.geometry = h; c.skeleton = o.skeleton; c.userData = { noShadow: true }; add.push([o.parent, c]) }
+      }
+      o.visible = false; o.userData.shadowOnly = true
+    })
+    for (const [p, c] of add) p.add(c)
   }
   _clip(name, u, out, pos) {
     const c = this.clips[name], f = ((u % 1) + 1) % 1 * (c.n - 1), i = Math.floor(f), k = f - i
@@ -59,7 +88,8 @@ export class Character {
   }
   /* s: 模拟里的玩家状态（可插值） */
   update(s, dt, time) {
-    this.t += dt
+    this.t += dt; if (s.gun && !this.dead) this.hold(s.gun)
+    const w = this.w
     this.probes.sample(s.pos[0], s.pos[2], this.probe.value)
     this.root.position.set(...s.pos)
     if (this.dead) return this._ragdoll(dt)
@@ -75,7 +105,7 @@ export class Character {
       this.dir += wrap(clamp(th, -1.45, 1.45) - this.dir) * (1 - Math.exp(-12 * dt))
     } else this.dir = damp(this.dir, 0, 8, dt)
     this.kick = damp(this.kick, 0, 14, dt); this.flinch = damp(this.flinch, 0, 9, dt)
-    this.lean = damp(this.lean, clamp(sp / RIFLE.speed, 0, 1), 8, dt)
+    this.lean = damp(this.lean, clamp(sp / w.speed, 0, 1), 8, dt)
 
     const { D, pos } = this._loco(dt), R = this.rig, cr = s.crouch, turn = Q().setFromAxisAngle(Y, this.dir)
     const air = s.ground ? 0 : 1; this.air = damp(this.air || 0, air, 12, dt)
@@ -110,19 +140,19 @@ export class Character {
     const low = lerp(0.055, 0.02, s.ads) + this.lean * 0.035, head = R.by.Head
     const eye = V(-0.032, 0.075, 0.09).applyQuaternion(head.D).add(head.p)
     const aim = V(0, Math.sin(pitch), Math.cos(pitch)), upv = V(0, Math.cos(pitch), -Math.sin(pitch))
-    const o = eye.addScaledVector(aim, 0.13 - this.kick * 0.03).addScaledVector(upv, -0.072 - low)
+    const o = eye.addScaledVector(aim, (this.L.pistol ? 0.34 : 0.13) - this.kick * 0.03).addScaledVector(upv, -this.L.sight - low - (this.L.pistol ? 0.02 : 0))
     const re = this.reload = s.reloadT > 0 ? Math.min(1, this.reload + dt * 5) : Math.max(0, this.reload - dt * 5)
     const M = new THREE.Matrix4().makeBasis(V(-1, 0, 0), upv, aim.clone().negate())
     M.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(re * 0.25, 0, re * 0.35))); M.setPosition(o.addScaledVector(upv, -re * 0.05))
     this.gun.matrixAutoUpdate = false; this.gun.matrix.copy(M); this.gun.matrixWorldNeedsUpdate = true
     R.hand('R', POSES.grip, M, V(-0.75, -0.75, -0.1))
-    const q = s.reloadT > 0 ? Math.sin(clamp((RIFLE.reload - s.reloadT) / RIFLE.reloadCommit, 0, 1) * Math.PI) : 0
-    R.hand('L', q > 0 ? mixPose(POSES.support, POSES.mag, Math.min(1, q * 1.6)) : POSES.support, M, V(0.55, -0.85, 0.1))
+    const q = s.reloadT > 0 ? Math.sin(clamp(w.shell ? 1 - s.reloadT / w.shell.each : (w.reload - s.reloadT) / w.reloadCommit, 0, 1) * Math.PI) : 0
+    R.hand('L', q > 0 ? mixPose(this.support, this.magHand, Math.min(1, q * 1.6)) : this.support, M, V(0.55, -0.85, 0.1))
     R.write()
   }
   hit(dir) { this.flinch = 1; this.flinchDir = Math.random() < 0.5 ? -1 : 1 }
-  fire() { this.kick = 1 }
-  muzzle(out) { return out.set(0, 0, -0.47).applyMatrix4(this.gun.matrix).applyMatrix4(this.root.matrixWorld) }
+  fire() { this.kick = Math.min(2.2, this.L.kick ** 0.7) }
+  muzzle(out) { return out.set(...this.L.muzzle).applyMatrix4(this.gun.matrix).applyMatrix4(this.root.matrixWorld) }
   setVisible(v) { this.root.visible = v }
   revive() { this.dead = false; this.speed = this.dir = this.kick = this.flinch = this.lean = 0; this.gun.visible = true }
 

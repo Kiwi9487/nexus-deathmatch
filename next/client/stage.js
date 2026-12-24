@@ -28,7 +28,7 @@ export class Stage {
     pm.dispose(); a.env.dispose()
     this.scene.environment = this.env; this.view.environment = this.env
     this.shadows = new Shadows(this.r, this.q.shadow)
-    this.shadows.renderDynamic(new THREE.Group(), SUN_DIR)
+    this.shadows.renderDynamic([new THREE.Group()], SUN_DIR, SUN_DIR); U.nxDynOn.value = 0
     this.shadows.renderStatic(a.map)
   }
   /* 并行编译全部着色器，避免进场时长时间卡住 */
@@ -46,12 +46,12 @@ export class Stage {
     this.camera.aspect = this.vcam.aspect = w / h
     this.camera.updateProjectionMatrix(); this.vcam.updateProjectionMatrix()
   }
-  render(time, { showView = true, charRoot = null, charAt = null } = {}) {
+  render(time, { showView = true, casters = [], near = null, far = null } = {}) {
     const r = this.r
     r.info.reset()
     U.nxTime.value = time
     this.camera.updateMatrixWorld()
-    if (charRoot) this.shadows.renderDynamic(charRoot, charAt); else U.nxDynOn.value = 0
+    this.shadows.renderDynamic(casters, near, far || near)
     r.setRenderTarget(this.post ? this.post.main : null)
     r.clear()
     r.render(this.scene, this.camera)

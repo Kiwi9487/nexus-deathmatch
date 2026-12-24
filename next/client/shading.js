@@ -5,11 +5,13 @@ import * as THREE from 'three'
 export const SUN_DIR = new THREE.Vector3(-0.6036, 0.6428, 0.4716).normalize()
 export const IRR_SCALE = 3.0            // 与烘焙导出脚本的编码上限一致
 
+export const CONTACTS = 5              // 同时有接触阴影的角色数
+
 export const U = {
-  nxSunMap: { value: null }, nxDynMap: { value: null },
-  nxSunMat: { value: new THREE.Matrix4() }, nxDynMat: { value: new THREE.Matrix4() },
+  nxSunMap: { value: null }, nxDynMap: { value: null }, nxDynMap2: { value: null },
+  nxSunMat: { value: new THREE.Matrix4() }, nxDynMat: { value: new THREE.Matrix4() }, nxDynMat2: { value: new THREE.Matrix4() },
   nxDynOn: { value: 0 },
-  nxChars: { value: [new THREE.Vector4(0, -99, 0, 0), new THREE.Vector4(0, -99, 0, 0)] },
+  nxChars: { value: Array.from({ length: CONTACTS }, () => new THREE.Vector4(0, -99, 0, 0)) },
   nxFlash: { value: new THREE.Vector4(0, 0, 0, 0) },
   nxTime: { value: 0 },
 }
@@ -38,9 +40,11 @@ nxLm = uv1x;
 const PARS_F = `
 varying vec3 nxP;
 uniform highp sampler2DShadow nxSunMap;
-uniform highp sampler2DShadow nxDynMap;
+#ifndef NX_NODYN
+uniform highp sampler2DShadow nxDynMap; uniform highp sampler2DShadow nxDynMap2; uniform mat4 nxDynMat2;
+#endif
 uniform mat4 nxSunMat; uniform mat4 nxDynMat; uniform float nxDynOn;
-uniform vec4 nxChars[2]; uniform vec4 nxFlash;
+uniform vec4 nxChars[${CONTACTS}]; uniform vec4 nxFlash;
 #ifdef NX_VERTEX_IRR
 varying vec3 nxIrrV;
 #endif
@@ -68,10 +72,14 @@ float nxSunVis(vec3 n, float ndl){
   vec3 p = nxP + n * mix(0.035, 0.012, clamp(ndl, 0.0, 1.0));
   vec3 s = (nxSunMat * vec4(p, 1.0)).xyz * 0.5 + 0.5;
   float v = nxTap(nxSunMap, vec3(s.xy, s.z - 0.0002), 0.00085, a);
+  #ifndef NX_NODYN
   if (nxDynOn > 0.5) {
+    // 近处一张细的（自己和身边的人），远处一张粗的
     vec3 d = (nxDynMat * vec4(p, 1.0)).xyz * 0.5 + 0.5;
-    if (all(greaterThan(d.xy, vec2(0.01))) && all(lessThan(d.xy, vec2(0.99))) && d.z < 1.0) v = min(v, nxTap(nxDynMap, vec3(d.xy, d.z - 0.0012), 0.006, a));
+    if (all(greaterThan(d.xy, vec2(0.01))) && all(lessThan(d.xy, vec2(0.99)))) { if (d.z < 1.0) v = min(v, nxTap(nxDynMap, vec3(d.xy, d.z - 0.0012), 0.0045, a)); }
+    else { d = (nxDynMat2 * vec4(p, 1.0)).xyz * 0.5 + 0.5; if (all(greaterThan(d.xy, vec2(0.005))) && all(lessThan(d.xy, vec2(0.995))) && d.z < 1.0) v = min(v, nxTap(nxDynMap2, vec3(d.xy, d.z - 0.0008), 0.0016, a)); }
   }
+  #endif
   return v;
 }
 vec3 nxAmbient(vec3 n){
@@ -90,7 +98,7 @@ vec3 nxAmbient(vec3 n){
 #ifndef NX_PROBE
 float nxContact(){
   float o = 1.0;
-  for (int i = 0; i < 2; i++) {
+  for (int i = 0; i < ${CONTACTS}; i++) {
     vec4 c = nxChars[i]; vec3 d = nxP - c.xyz;
     float k = smoothstep(0.62, 0.05, length(d.xz)) * smoothstep(1.3, 0.0, abs(d.y));
     o *= 1.0 - 0.72 * c.w * k;
@@ -126,9 +134,10 @@ if (nxFlash.w > 0.0) {
 }`
 
 /* 给标准材质装上样板的光照。mode: 'lightmap' | 'vertex' | 'probe' */
-export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, spec = 2.4 } = {}) {
+export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, spec = 2.4, solo = false } = {}) {
   mat.defines = { ...mat.defines, NX_TAPS: taps, NX_SPEC: spec.toFixed(2), [{ lightmap: 'NX_LIGHTMAP', vertex: 'NX_VERTEX_IRR', probe: 'NX_PROBE' }[mode]]: '' }
   if (rim) mat.defines.NX_RIM = ''
+  if (solo) mat.defines.NX_NODYN = ''                       // 第一人称模型不接收自己身体的影子
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U)
     if (lm) s.uniforms.nxLmMap = { value: lm }
@@ -146,7 +155,7 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
       .replace('#include <lights_fragment_end>', END + (rim ? `
         { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * f; }` : ''))
   }
-  mat.customProgramCacheKey = () => mode + taps + spec + (rim ? 'r' : '')
+  mat.customProgramCacheKey = () => mode + taps + spec + (rim ? 'r' : '') + (solo ? 's' : '')
   return mat
 }
 
@@ -168,11 +177,11 @@ const viewProj = (c) => new THREE.Matrix4().multiplyMatrices(c.projectionMatrix,
 export class Shadows {
   constructor(renderer, size) {
     this.r = renderer
-    this.stat = shadowTarget(size); this.dyn = shadowTarget(size >= 4096 ? 1024 : 512)
+    this.stat = shadowTarget(size); this.dyn = shadowTarget(size >= 4096 ? 1536 : 1024); this.dyn2 = shadowTarget(size >= 4096 ? 2048 : 1024)
     this.cam = sunCamera(23, 20, 90)
     this.cam.position.copy(SUN_DIR).multiplyScalar(45); this.cam.lookAt(0, 0, 0); this.cam.updateMatrixWorld()
-    this.dcam = sunCamera(2.6, 2.6, 30)
-    U.nxSunMap.value = this.stat.depthTexture; U.nxDynMap.value = this.dyn.depthTexture
+    this.dcam = sunCamera(3.4, 3.4, 40); this.dcam2 = sunCamera(15, 15, 90)
+    U.nxSunMap.value = this.stat.depthTexture; U.nxDynMap.value = this.dyn.depthTexture; U.nxDynMap2.value = this.dyn2.depthTexture
     U.nxSunMat.value.copy(viewProj(this.cam))
     this.over = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false })
   }
@@ -188,21 +197,24 @@ export class Shadows {
     this._draw(this.stat, scene, this.cam)
     for (const [o, m] of swapped) { o.material = m; o.visible = true }
   }
-  /* 角色阴影：跟着离镜头最近的敌人走 */
-  renderDynamic(root, at) {
-    U.nxDynOn.value = at ? 1 : 0
-    if (!at) return
-    const c = this.dcam
-    c.position.copy(at).addScaledVector(SUN_DIR, 8); c.lookAt(at); c.updateMatrixWorld()
-    U.nxDynMat.value.copy(viewProj(c))
-    root.traverse((o) => { if (o.isMesh) { o.userData.m = o.material; o.material = this.over } })
-    this._draw(this.dyn, root, c)
-    root.traverse((o) => { if (o.isMesh) o.material = o.userData.m })
+  /* 角色阴影：near 以自己为中心，far 覆盖前方一大片。roots 是要投影的角色 */
+  renderDynamic(roots, near, far) {
+    U.nxDynOn.value = roots.length ? 1 : 0
+    if (!roots.length) return
+    const swap = []
+    for (const root of roots) root.traverse((o) => { if (o.isMesh) { swap.push([o, o.material, o.visible]); o.material = this.over; if (o.userData.shadowOnly) o.visible = true; if (o.userData.noShadow) o.visible = false } })
+    for (const [t, c, at, mat, half] of [[this.dyn, this.dcam, near, U.nxDynMat, 3.4], [this.dyn2, this.dcam2, far, U.nxDynMat2, 15]]) {
+      const h = c === this.dcam ? 14 : 40
+      c.position.copy(at).addScaledVector(SUN_DIR, h); c.lookAt(at); c.updateMatrixWorld()
+      mat.value.copy(viewProj(c))
+      this._draw(t, roots.filter((r) => Math.hypot(r.position.x - at.x, r.position.z - at.z) < half * 1.5 + 1), c)
+    }
+    for (const [o, m, v] of swap) { o.material = m; o.visible = v }
   }
   _draw(target, scene, cam) {
     const r = this.r, prev = r.getRenderTarget(), auto = r.autoClear
     r.autoClear = true
-    r.setRenderTarget(target); r.clear(); r.render(scene, cam); r.setRenderTarget(prev); r.autoClear = auto
+    r.setRenderTarget(target); r.clear(); r.autoClear = false; for (const s of Array.isArray(scene) ? scene : [scene]) r.render(s, cam); r.setRenderTarget(prev); r.autoClear = auto
   }
 }
 

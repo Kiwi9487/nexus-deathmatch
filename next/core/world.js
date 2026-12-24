@@ -2,7 +2,7 @@
 import { BODY } from './constants.js'
 
 export function createWorld(layout) {
-  const ox = 15, oy = 12                                     // Blender 坐标 → 以地图中心为原点
+  const [sx, sz] = layout.size || [30, 24], ox = sx / 2, oy = sz / 2       // Blender 坐标 → 以地图中心为原点
   const boxes = layout.colliders.map((b) => {
     const yaw = b.yaw || 0
     const h = [b.h[0], b.h[2], b.h[1]]
@@ -12,17 +12,40 @@ export function createWorld(layout) {
     return { c, h, cos, sin, mat: b.mat, x0: c[0] - ex, x1: c[0] + ex, z0: c[2] - ez, z1: c[2] + ez, y0: c[1] - h[1], y1: c[1] + h[1] }
   })
   const spawns = layout.spawns.map(([x, y, yaw]) => ({ x: x - ox, z: -(y - oy), yaw: yaw * Math.PI / 180 }))
-  const w = { boxes, spawns, raycast, groundAt, blocked, resolve }
+  // 粗筛网格：大地图上每次查询只看附近的盒子
+  const C = 3, G0x = -ox - 12, G0z = -oy - 12, GW = Math.ceil((sx + 24) / C), GH = Math.ceil((sz + 24) / C)
+  const grid = Array.from({ length: GW * GH }, () => []), mark = new Uint32Array(boxes.length); let stamp = 0
+  const cx = (x) => Math.max(0, Math.min(GW - 1, Math.floor((x - G0x) / C))), cz = (z) => Math.max(0, Math.min(GH - 1, Math.floor((z - G0z) / C)))
+  boxes.forEach((b, i) => { b.i = i; for (let v = cz(b.z0 - 0.5); v <= cz(b.z1 + 0.5); v++) for (let u = cx(b.x0 - 0.5); u <= cx(b.x1 + 0.5); u++) grid[v * GW + u].push(b) })
+  const near = (x, z) => grid[cz(z) * GW + cx(x)]                                // 半径不超过 0.5 的查询只需要一格
+  const w = { boxes, spawns, size: [sx, sz], navY: layout.navY || 0.8, start: layout.start || [-8, 1], raycast, groundAt, blocked, resolve }
   for (const s of spawns) {                                  // 朝向地图中部开阔处
     s.yaw = Math.atan2(s.x, s.z)
-    s.y = groundAt(s.x, s.z, 1.5, BODY.radius)
+    s.y = groundAt(s.x, s.z, Math.max(1.5, w.navY + 0.1), BODY.radius)
   }
   return w
 
   /* 世界 → 盒子局部（绕 Y 旋转 yaw 的逆） */
   function raycast(o, d, max) {
-    let best = max, n = null, mat = null
-    for (const b of boxes) {
+    const R = { t: max, n: null, mat: null }
+    stamp++
+    let u = cx(o[0]), v = cz(o[2])
+    const su = d[0] > 0 ? 1 : -1, sv = d[2] > 0 ? 1 : -1, ix = d[0] ? 1 / Math.abs(d[0]) : Infinity, iz = d[2] ? 1 / Math.abs(d[2]) : Infinity
+    let tx = ix === Infinity ? Infinity : (d[0] > 0 ? G0x + (u + 1) * C - o[0] : o[0] - G0x - u * C) * ix, tz = iz === Infinity ? Infinity : (d[2] > 0 ? G0z + (v + 1) * C - o[2] : o[2] - G0z - v * C) * iz
+    for (;;) {
+      cast(grid[v * GW + u], o, d, R)
+      const t = Math.min(tx, tz)
+      if (t >= R.t) break
+      if (tx < tz) { u += su; tx += C * ix } else { v += sv; tz += C * iz }
+      if (u < 0 || v < 0 || u >= GW || v >= GH) break
+    }
+    return R
+  }
+  function cast(list, o, d, R) {
+    let best = R.t
+    for (const b of list) {
+      if (mark[b.i] === stamp) continue
+      mark[b.i] = stamp
       const px = o[0] - b.c[0], py = o[1] - b.c[1], pz = o[2] - b.c[2]
       const lo = [px * b.cos - pz * b.sin, py, px * b.sin + pz * b.cos]
       const ld = [d[0] * b.cos - d[2] * b.sin, d[1], d[0] * b.sin + d[2] * b.cos]
@@ -36,16 +59,15 @@ export function createWorld(layout) {
         if (t0 > t1) { ok = false; break }
       }
       if (!ok || ax < 0 || t0 >= best) continue
-      best = t0; mat = b.mat
-      n = ax === 1 ? [0, sg, 0] : ax === 0 ? [sg * b.cos, 0, -sg * b.sin] : [sg * b.sin, 0, sg * b.cos]
+      best = R.t = t0; R.mat = b.mat
+      R.n = ax === 1 ? [0, sg, 0] : ax === 0 ? [sg * b.cos, 0, -sg * b.sin] : [sg * b.sin, 0, sg * b.cos]
     }
-    return { t: best, n, mat }
   }
 
   /* (x,z) 处、不高于 maxY 的最高支撑面 */
   function groundAt(x, z, maxY, r = 0) {
     let y = -10
-    for (const b of boxes) {
+    for (const b of near(x, z)) {
       if (b.y1 > maxY || b.y1 <= y) continue
       if (x < b.x0 - r || x > b.x1 + r || z < b.z0 - r || z > b.z1 + r) continue
       const px = x - b.c[0], pz = z - b.c[2]
@@ -57,7 +79,7 @@ export function createWorld(layout) {
   }
 
   function blocked(x, z, y0, y1, r) {
-    for (const b of boxes) {
+    for (const b of near(x, z)) {
       if (b.y0 >= y1 || b.y1 <= y0) continue
       if (x < b.x0 - r || x > b.x1 + r || z < b.z0 - r || z > b.z1 + r) continue
       const px = x - b.c[0], pz = z - b.c[2]
@@ -72,7 +94,7 @@ export function createWorld(layout) {
   function resolve(p, v, r, height, stepH) {
     for (let it = 0; it < 3; it++) {
       let hit = false
-      for (const b of boxes) {
+      for (const b of near(p[0], p[2])) {
         if (b.y1 <= p[1] + stepH || b.y0 >= p[1] + height) continue
         if (p[0] < b.x0 - r || p[0] > b.x1 + r || p[2] < b.z0 - r || p[2] > b.z1 + r) continue
         const px = p[0] - b.c[0], pz = p[2] - b.c[2]
