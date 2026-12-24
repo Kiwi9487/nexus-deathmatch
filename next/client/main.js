@@ -45,6 +45,8 @@ async function boot() {
     poser = chars[0]
     input.attach(canvas); touch.init({ game, player: avatar })
     // 预编译着色器并各画一帧，避免第一次开枪时卡顿
+    chars.forEach((c) => { c.root.visible = true })
+    await stage.warm(); ui.loading(0.97)
     vm.fl.visible = true; fx.fl.visible = true; fx.impact([0, -5, 0], [0, 1, 0], 'metal', [0, -1, 0]); fx.tracer(new THREE.Vector3(0, -5, 0), new THREE.Vector3(9, -5, 0), stage.camera); fx.update(0.001, stage.camera)
     menuScene(0.016); vm.update({ pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, crouch: 0, ads: 0, ground: true, reloadT: 0, equipT: 0 }, { dx: 0, dy: 0 }, stage.camera, 0.016, 0)
     stage.render(0, { showView: true, charRoot: poser.root, charAt: poser.root.position }); fx.clear(); vm.flash = 0

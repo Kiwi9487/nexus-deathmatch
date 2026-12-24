@@ -44,6 +44,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99) {
       if (best) { if (foe !== best) { aimHead = rand(r) < L.head } foe = best } else foe = null
     }
     if (foe?.alive) { seenT += DT; lostT = 0; last = [...foe.pos] } else { seenT = Math.max(0, seenT - DT * 2); lostT += DT; foe = null }
+    if (s.phase !== 'live') seenT = 0                          // 倒计时里不许预瞄，开战后双方同时开始反应
 
     let ty = yaw, tp = 0, want = null
     if (foe) {

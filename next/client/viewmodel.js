@@ -15,7 +15,7 @@ class Spring {
   step(dt) { for (let n = Math.max(1, Math.ceil(dt / 0.004)), h = dt / n, i = 0; i < n; i++) { this.v += ((this.to - this.x) * this.k - this.v * this.c) * h; this.x += this.v * h } return this.x }
 }
 
-const HIP = { p: V(0.118, -0.150, -0.365), r: new THREE.Euler(0.012, 0.035, -0.035) }
+const HIP = { p: V(0.116, -0.140, -0.375), r: new THREE.Euler(0.012, 0.035, -0.035) }
 const ADS = { p: V(0, -0.0722, -0.185), r: new THREE.Euler(0, 0, 0) }
 const MAG_AXIS = V(0, -1, -0.12).normalize()
 
@@ -43,7 +43,7 @@ export class ViewModel {
     this._shells()
   }
   _glass() {
-    this.reticle = { value: new THREE.Color(1, 0.16, 0.06) }
+    this.reticle = { value: new THREE.Color(0.12, 1, 0.22) }
     return new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { col: this.reticle },
       vertexShader: 'varying vec3 p; varying vec3 r; varying vec3 u; varying vec3 f; varying vec3 l; void main(){ vec4 m = modelViewMatrix * vec4(position, 1.0); p = m.xyz; l = position; r = normalize(mat3(modelViewMatrix) * vec3(1,0,0)); u = normalize(mat3(modelViewMatrix) * vec3(0,1,0)); f = normalize(mat3(modelViewMatrix) * vec3(0,0,-1)); gl_Position = projectionMatrix * m; }',
@@ -55,7 +55,7 @@ export class ViewModel {
           float ring = 1.0 - smoothstep(0.0011, 0.0011 + w * 1.2, abs(d - 0.0235)); ring *= smoothstep(0.35, 0.5, abs(fract(atan(a.y, a.x) / 1.5707963 + 0.5) - 0.5) + 0.12);
           float k = max(dotm, ring * 0.85);
           vec3 tint = mix(vec3(0.05, 0.10, 0.11), vec3(0.22, 0.12, 0.05), smoothstep(-0.02, 0.02, l.y - 0.072)) * 0.55;
-          gl_FragColor = vec4(mix(tint, col * 6.0, k), max(0.10, min(1.0, k * 1.6)));
+          gl_FragColor = vec4(mix(tint, col * 4.0, k), max(0.10, min(1.0, k * 1.6)));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -117,8 +117,8 @@ export class ViewModel {
     const pose = { r: POSES.grip, l: POSES.support }; let mag = 0, magVisible = true
     if (s.reloadT > 0) {
       const t = RIFLE.reload - s.reloadT, tilt = seg(t, 0, 0.28) * (1 - seg(t, 1.8, 2.25)), tug = Math.sin(seg(t, 0.38, 0.6) * Math.PI), tap = Math.sin(seg(t, 1.42, 1.72) * Math.PI)
-      p.x += tilt * -0.012; p.y += tilt * 0.028 - tug * 0.012 + tap * 0.014; p.z += tilt * 0.025
-      e[0] += tilt * 0.20 + tap * 0.05 - tug * 0.03; e[1] += tilt * 0.13; e[2] += tilt * -0.42 + tug * 0.05 - tap * 0.07
+      p.x += tilt * -0.035; p.y += tilt * 0.075 - tug * 0.012 + tap * 0.014; p.z += tilt * 0.025
+      e[0] += tilt * 0.30 + tap * 0.05 - tug * 0.03; e[1] += tilt * 0.22; e[2] += tilt * -0.30 + tug * 0.05 - tap * 0.07
       const out = seg(t, 0.4, 0.78), back = seg(t, 0.95, 1.5)
       mag = out * (1 - back) * 0.34; magVisible = !(t > 0.8 && t < 0.93)
       const toMag = seg(t, 0.06, 0.36), toFore = seg(t, 1.72, 2.2)

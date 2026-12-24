@@ -78,7 +78,7 @@ export function createSim(world, state) {
     state.tick++
     if (state.phase === 'countdown') {
       state.phaseT -= DT
-      if (state.phaseT <= 0) { state.phase = 'live'; ev.push({ t: 'go' }) }
+      if (state.phaseT <= 0) { state.phase = 'live'; for (const p of state.players) p.invuln = MATCH.invuln; ev.push({ t: 'go' }) }
     } else if (state.phase === 'live') {
       state.timeLeft = Math.max(0, state.timeLeft - DT)
       const top = [...state.players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)[0]

@@ -96,3 +96,14 @@ Features include a 3–7 bot deathmatch, a training range, four weapons (M4A1, D
 Run it with `npm install` and `npm run dev`, then open `http://localhost:5173/`.
 
 Licensed under **CC BY-NC-SA 4.0** — see [LICENSE](LICENSE).
+
+## 重做样板（`next/`）
+
+单人样板，页面在 `/next/`，与上面的现有版本互不影响。
+
+- `next/core/`：不依赖浏览器的固定步长（64 Hz）模拟、碰撞、命中判定、AI；同样的指令必然得到同样的结果，留给以后做联机。`npm run test:core` 运行测试。
+- `next/client/`：画面、手感、音效、界面。`session.js` 是对局接口，联机时替换它。
+- `public/next/`：压缩后的素材，来源与授权见 `public/next/LICENSES.txt`。
+- `next/tools/`：素材制作脚本与单文件打包工具。
+
+本地试玩：`npm run dev` 后打开 `http://localhost:5173/next/`，网址后加 `?q=high|medium|low` 可指定画质。

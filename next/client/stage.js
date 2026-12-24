@@ -22,20 +22,21 @@ export class Stage {
   setAssets(a) {
     this.map = a.map; this.sky = a.sky
     this.scene.add(a.map, a.sky)
-    this.shadows = new Shadows(this.r, this.q.shadow)
-    this.shadows.renderStatic(a.map)
-    this.shadows.renderDynamic(new THREE.Group(), SUN_DIR)
-    // 反射环境：在院子中央实拍一张立方体，再预滤波
-    const pm = new THREE.PMREMGenerator(this.r), tm = this.r.toneMapping
-    this.r.toneMapping = THREE.NoToneMapping
-    const rt = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true })
-    const cc = new THREE.CubeCamera(0.1, 100, rt); cc.position.set(4.5, 2.2, 1.5)
-    const auto = this.r.autoClear; this.r.autoClear = true
-    cc.update(this.r, this.scene)
-    this.env = pm.fromCubemap(rt.texture).texture
-    this.r.autoClear = auto; this.r.toneMapping = tm
-    rt.dispose(); pm.dispose()
+    // 反射环境：离线在院子中央拍好的全景（重拍方法见 next/tools/README.md），这里只做预滤波
+    const pm = new THREE.PMREMGenerator(this.r)
+    this.env = pm.fromEquirectangular(a.env).texture
+    pm.dispose(); a.env.dispose()
     this.scene.environment = this.env; this.view.environment = this.env
+    this.shadows = new Shadows(this.r, this.q.shadow)
+    this.shadows.renderDynamic(new THREE.Group(), SUN_DIR)
+    this.shadows.renderStatic(a.map)
+  }
+  /* 并行编译全部着色器，避免进场时长时间卡住 */
+  async warm() {
+    this.r.setRenderTarget(this.post ? this.post.main : null)
+    const jobs = [this.r.compileAsync(this.scene, this.camera), this.r.compileAsync(this.view, this.vcam)]
+    this.r.setRenderTarget(null)
+    await Promise.all(jobs)
   }
   resize(w, h, resolution = 100) {
     this.w = w; this.h = h; this.res = resolution

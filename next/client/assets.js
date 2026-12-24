@@ -5,12 +5,18 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { Probes, SUN_DIR, patch } from './shading.js'
 
 // 资源与页面同目录（public/next/ → …/next/）
-const url = (p) => new URL(p, document.baseURI).href
+let base = ''
+const url = (p) => new URL(base + p, document.baseURI).href
 
-export async function loadAssets(q, onProgress) {
+export async function loadAssets(q, onProgress, from = '') {
+  base = from
   let done = 0, total = 0
   const track = (p) => { total++; return p.then((v) => { done++; onProgress(done / total); return v }) }
-  const get = async (p, kind) => { const r = await fetch(url(p)); if (!r.ok) throw new Error(`${p}: ${r.status}`); return r[kind]() }
+  const get = async (p, kind) => {
+    const pack = globalThis.__nxFiles                  // 单文件试玩版把资源内嵌在页面里
+    if (pack) return new Response(Uint8Array.from(atob(pack[p]), (c) => c.charCodeAt(0)))[kind]()
+    const r = await fetch(url(p)); if (!r.ok) throw new Error(`${p}: ${r.status}`); return r[kind]()
+  }
   const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const glb = async (p) => gltf.parseAsync(await get(p, 'arrayBuffer'), '')
   const texture = async (p, { srgb = false, repeat = true, aniso = q.aniso } = {}) => {
@@ -21,6 +27,7 @@ export async function loadAssets(q, onProgress) {
     t.anisotropy = aniso; t.needsUpdate = true
     return t
   }
+  if (globalThis.__nxFiles) q.tex = 'hi'
   const hi = q.tex === 'hi'
   const defs = await get('map/materials.json', 'json')
   for (const n in TWEAK) Object.assign(defs[n], TWEAK[n])
@@ -29,14 +36,14 @@ export async function loadAssets(q, onProgress) {
   for (const d of Object.values(defs)) { if (d.diff) names.set(d.diff, true); if (d.nor) names.set(d.nor, false); if (d.arm) names.set(d.arm, false) }
   const tex = {}
   const jobs = [...names].map(([n, srgb]) => track(texture(`map/${q.tex}/${n}.webp`, { srgb }).then((t) => { tex[n] = t })))
-  const [map, enemy, arms, rifle, clips, lm, probes, sky] = await Promise.all([
+  const [map, enemy, arms, rifle, clips, lm, probes, sky, env] = await Promise.all([
     track(glb('map/map.glb')), track(glb(`enemy.${q.tex}.glb`)), track(glb(`arms.${q.tex}.glb`)), track(glb(`rifle.${q.tex}.glb`)),
     track(get('clips.json', 'json')), track(texture(hi ? 'map/lm.webp' : 'map/lm.lo.webp', { repeat: false, aniso: 1 })),
-    track(get('map/probes.bin', 'arrayBuffer')), track(texture(`sky.${q.tex}.webp`, { aniso: 1 })), ...jobs,
+    track(get('map/probes.bin', 'arrayBuffer')), track(texture(`sky.${q.tex}.webp`, { aniso: 1 })), track(get('map/env.webp', 'blob').then(envTexture)), ...jobs,
   ])
   lm.generateMipmaps = false; lm.minFilter = THREE.LinearFilter
   sky.generateMipmaps = false; sky.minFilter = THREE.LinearFilter; sky.wrapT = THREE.ClampToEdgeWrapping
-  return { map: buildMap(map.scene, defs, tex, lm, q), enemy, arms, rifle, clips, probes: new Probes(new Uint8Array(probes)), sky: buildSky(sky) }
+  return { map: buildMap(map.scene, defs, tex, lm, q), enemy, arms, rifle, clips, probes: new Probes(new Uint8Array(probes)), sky: buildSky(sky), env }
 }
 
 /* 个别材质在实时画面里需要与离线预览不同的处理 */
@@ -80,6 +87,19 @@ function buildMap(root, defs, tex, lm, q) {
   }
   group.updateMatrixWorld(true)
   return group
+}
+
+/* 院子全景：8 位平方根编码 → 半浮点线性 */
+export const ENV_MAX = 16
+async function envTexture(blob) {
+  const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
+  const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height
+  const g = c.getContext('2d'); g.drawImage(bmp, 0, 0)
+  const d = g.getImageData(0, 0, c.width, c.height).data, o = new Uint16Array(d.length)
+  for (let i = 0; i < d.length; i++) o[i] = THREE.DataUtils.toHalfFloat(i % 4 === 3 ? 1 : (d[i] / 255) ** 2 * ENV_MAX)
+  const t = new THREE.DataTexture(o, c.width, c.height, THREE.RGBAFormat, THREE.HalfFloatType)
+  t.mapping = THREE.EquirectangularReflectionMapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true
+  return t
 }
 
 /* 天空：把 HDR 里的太阳转到阳光方向上 */

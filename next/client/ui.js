@@ -82,7 +82,7 @@ export class UI {
       <p>Textures, props, sky: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>, CC0.</p>
       <p>Character and movement clips: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a>, © 2020 Microsoft, MIT License. Recoloured and re-posed.</p>
       <p>Barlow Condensed: © 2017 The Barlow Project Authors, SIL OFL 1.1.</p><p>three.js: MIT License.</p>
-      <p><a href="./LICENSES.txt" target="_blank">LICENSES.txt</a></p><div class="btns"><button class="go" data-do="close">${s('done')}</button></div></div>`
+      ${globalThis.__nxFiles ? '' : '<p><a href="./LICENSES.txt" target="_blank">LICENSES.txt</a></p>'}<div class="btns"><button class="go" data-do="close">${s('done')}</button></div></div>`
   }
   result(me, state) {
     this.view = 'end'; this.el.panel.hidden = false
