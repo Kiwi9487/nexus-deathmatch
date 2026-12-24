@@ -5,8 +5,8 @@
 **Deathmatch táctico 3D con acabado realista, directo en el navegador.**<br>
 Gratis, sin instalar nada, en ordenador y móvil.
 
-[![Jugar ahora](https://img.shields.io/badge/▶_JUGAR_AHORA-ff7a33?style=for-the-badge)](https://kiwi9487.github.io/nexus-deathmatch/next/)
-[![Versión clásica](https://img.shields.io/badge/Versión_clásica-3a3632?style=for-the-badge)](https://kiwi9487.github.io/nexus-deathmatch/)
+[![Jugar ahora](screenshots/button-play.svg)](https://kiwi9487.github.io/nexus-deathmatch/next/)
+[![Versión clásica](screenshots/button-classic.svg)](https://kiwi9487.github.io/nexus-deathmatch/)
 
 **Español** · [English](#english) · [中文](#中文)
 
