@@ -1,0 +1,122 @@
+/* 界面：战斗 HUD、菜单、设置、结算。全部是 DOM，文字走三语词典。 */
+import { LANGUAGES } from '../../src/i18n.js'
+import { settings } from '../../src/config.js'
+import { prefs, savePrefs } from './prefs.js'
+import { s } from './strings.js'
+import { MATCH, BODY, RIFLE } from '../core/constants.js'
+
+const $ = (q, r = document) => r.querySelector(q)
+const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const GUN = '<svg viewBox="0 0 64 20"><path d="M0 7h13V5h3v2h9V3h9v4h10l2 1h11l7-2v8l-9-1-5-2h-5l2 8h-6l-2-7h-3l-2 6h-6l1-7H16v-2H0z" transform="matrix(-1 0 0 1 64 0)"/></svg>'
+
+export class UI {
+  constructor(root, on) {
+    this.on = on; this.root = root
+    root.innerHTML = `
+      <div id="hud" class="layer" hidden>
+        <div id="cross"><i></i><i></i><i></i><i></i></div>
+        <svg id="marker" viewBox="0 0 44 44"><path d="M8 8l8 8M36 8l-8 8M8 36l8-8M36 36l-8-8"/></svg>
+        <div id="dirs"></div>
+        <div id="top"><div class="s me"><b></b><small></small></div><div id="clock"><b></b><small></small></div><div class="s foe"><b></b><small></small></div></div>
+        <div id="vital"><b></b><span></span><div class="bar"><i></i></div></div>
+        <div id="ammo"><b></b><span></span><small>NX-4</small></div>
+        <div id="note" hidden><span></span><div class="r"><i></i></div></div>
+        <div id="feed"></div><div id="kill"></div><div id="big" hidden></div><div id="fps" hidden></div><div id="board" hidden></div>
+      </div>
+      <div id="menu" class="layer" hidden></div><div id="panel" class="layer" hidden></div>
+      <div id="load" class="layer"><h1>NEXUS</h1><div class="bar"><i></i></div><div class="msg"></div></div>`
+    this.el = Object.fromEntries(['hud', 'cross', 'marker', 'dirs', 'top', 'clock', 'vital', 'ammo', 'note', 'feed', 'kill', 'big', 'fps', 'board', 'menu', 'panel', 'load'].map((k) => [k, $('#' + k, root)]))
+    this.cache = {}; this.arcs = []; this.mk = 0; this.kt = 0
+    root.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-do]'); if (!b) return
+      on.click(); const [a, v] = b.dataset.do.split(':'); this[a] ? this[a](v, b) : on[a]?.(v)
+    })
+    root.addEventListener('input', (e) => {
+      const k = e.target.dataset.set; if (!k) return
+      settings[k] = +e.target.value; e.target.parentNode.querySelector('output').textContent = this._fmt(k); savePrefs(); on.setting(k)
+    })
+    this.loading(0)
+  }
+  loading(p, msg) { $('.bar i', this.el.load).style.transform = `scaleX(${p})`; $('.msg', this.el.load).textContent = msg || s('loading') }
+  fail(msg) { this.loading(0, msg); $('.bar', this.el.load).hidden = true }
+  loaded() { this.el.load.style.opacity = 0; setTimeout(() => { this.el.load.hidden = true }, 500) }
+
+  _seg(act, list, cur) { return `<div class="seg">${list.map(([v, l]) => `<button data-do="${act}:${v}" class="${String(v) === String(cur) ? 'on' : ''}" aria-pressed="${String(v) === String(cur)}">${l}</button>`).join('')}</div>` }
+  menu(show = true) {
+    this.view = show ? 'menu' : null; this.el.menu.hidden = !show; if (!show) return
+    document.documentElement.lang = settings.lang
+    this.el.menu.innerHTML = `<div>
+      <h1>NEXUS</h1><p class="sub">${s('sub')} · ${s('first', { n: MATCH.firstTo })}</p><p class="rotate">${s('rotateHint')}</p>
+      <div class="row"><span>${s('diff')}</span>${this._seg('level', ['easy', 'normal', 'hard'].map((k) => [k, s(k)]), prefs.level)}</div>
+      <div class="row"><span>${s('enemies')}</span>${this._seg('count', [1, 2, 3].map((k) => [k, k]), prefs.enemies)}</div>
+      <div class="row"><span>${s('language')}</span>${this._seg('lang', LANGUAGES.map((l) => [l.code, l.label]), settings.lang)}</div>
+      <div class="row" style="margin:22px 0 0"><button class="go" data-do="play">${s('play')}</button><button class="alt" data-do="settings:menu">${s('settings')}</button><button class="alt" data-do="credits">${s('credits')}</button></div></div>
+      <div id="keys">${s('keys').map(([a, b]) => `<b>${a}</b><span>${b}</span>`).join('')}</div>`
+  }
+  level(v) { prefs.level = v; savePrefs(); this.menu() }
+  count(v) { prefs.enemies = +v; savePrefs(); this.menu() }
+  // 不用 i18n 的 setLanguage：它会改写原版的存档
+  lang(v) { settings.lang = v; savePrefs(); window.dispatchEvent(new Event('nexus-language-change')); this.cache = {}; this.view === 'menu' ? this.menu() : this.settings(this.from) }
+  _fmt(k) { return k === 'fov' ? settings.fov + '°' : k === 'sens' || k === 'touchSens' ? settings[k].toFixed(2) : k === 'resolution' ? settings[k] + '%' : Math.round(settings[k] * 100) + '%' }
+  _range(k, label, a, b, st) { return `<div class="row"><span>${label}</span><label><input type="range" aria-label="${label}" data-set="${k}" min="${a}" max="${b}" step="${st}" value="${settings[k]}"><output>${this._fmt(k)}</output></label></div>` }
+  settings(from) {
+    this.from = from; this.view = 'settings'; const onoff = (k) => this._seg('tog', [[k + '.1', s('on')], [k + '.', s('off')]], k + '.' + (settings[k] ? 1 : ''))
+    const col = [['#ffffff', 'swatchWhite'], ['#4df3ff', 'swatchCyan'], ['#6bff7a', 'swatchGreen'], ['#ffe14d', 'swatchYellow'], ['#ff7ad9', 'swatchPink']]
+    this.el.panel.hidden = false
+    this.el.panel.innerHTML = `<div><h2>${from === 'pause' ? s('paused') : s('settings')}</h2>
+      ${document.body.classList.contains('touch') ? this._range('touchSens', s('setTouchSens'), 0.2, 3, 0.05) : this._range('sens', s('setSens'), 0.05, 4, 0.01)}
+      ${this._range('fov', s('setFov'), 80, 115, 1)}${this._range('volume', s('setMaster'), 0, 1, 0.01)}${this._range('volMusic', s('setMusic'), 0, 1, 0.01)}
+      <div class="row"><span>${s('setCross')}</span><div class="sw">${col.map(([c, n]) => `<button data-do="color:${c.slice(1)}" aria-label="${s(n)}" style="background:${c}" class="${settings.crossColor === c ? 'on' : ''}"></button>`).join('')}</div></div>
+      <div class="row"><span>${s('setInvert')}</span>${onoff('invertY')}</div><div class="row"><span>${s('setFps')}</span>${onoff('showFps')}</div>
+      <div class="row"><span>${s('language')}</span>${this._seg('lang', LANGUAGES.map((l) => [l.code, l.label]), settings.lang)}</div>
+      ${from === 'menu' ? `<div class="row"><span>${s('setQuality')}</span>${this._seg('quality', [['auto', s('auto')], ['high', s('qualityHigh')], ['medium', s('qualityMedium')], ['low', s('qualityLow')]], prefs.quality)}</div><p class="hint">${s('reloadNote')}</p>` : ''}
+      <div class="btns">${from === 'pause' ? `<button class="go" data-do="resume">${s('resume')}</button><button class="alt" data-do="quit">${s('toMenu')}</button>` : `<button class="go" data-do="close">${s('done')}</button>`}</div></div>`
+  }
+  tog(v) { const [k, x] = v.split('.'); settings[k] = !!x; savePrefs(); this.on.setting(k); this.settings(this.from) }
+  color(v) { settings.crossColor = '#' + v; savePrefs(); this.settings(this.from) }
+  quality(v) { if (v === prefs.quality) return; prefs.quality = v; savePrefs(); location.reload() }
+  close() { this.el.panel.hidden = true; if (this.from === 'menu' || this.view === 'credits') { this.view = 'menu'; this.menu() } }
+  credits() {
+    this.view = 'credits'; this.el.panel.hidden = false
+    this.el.panel.innerHTML = `<div id="credits"><h2>${s('credits')}</h2>
+      <p>Textures, props, sky: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>, CC0.</p>
+      <p>Character and movement clips: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a>, © 2020 Microsoft, MIT License. Recoloured and re-posed.</p>
+      <p>Barlow Condensed: © 2017 The Barlow Project Authors, SIL OFL 1.1.</p><p>three.js: MIT License.</p>
+      ${globalThis.__nxFiles ? '' : '<p><a href="./LICENSES.txt" target="_blank">LICENSES.txt</a></p>'}<div class="btns"><button class="go" data-do="close">${s('done')}</button></div></div>`
+  }
+  result(me, state) {
+    this.view = 'end'; this.el.panel.hidden = false
+    const win = state.winner === me.id, pct = (a, b) => (b ? Math.round(a / b * 100) : 0) + '%'
+    this.el.panel.innerHTML = `<div><h2>${win ? s('win') : s('lose')}</h2><div class="stats">${[[me.kills, s('k')], [me.deaths, s('d')], [pct(me.heads, me.hits), s('hs')], [pct(me.hits, me.shots), s('acc')], [me.best, s('best')]].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join('')}</div>
+      <div class="btns"><button class="go" data-do="play">${s('rematch')}</button><button class="alt" data-do="quit">${s('toMenu')}</button></div></div>`
+  }
+
+  /* ---------- 战斗中 ---------- */
+  battle(on) { this.el.hud.hidden = !on; if (on) { this.el.feed.innerHTML = ''; this.el.kill.style.opacity = 0; this.el.big.hidden = true; this.arcs.forEach((a) => a.e.remove()); this.arcs = []; this.cache = {}; this.feedN = [] } }
+  _set(k, v, f) { if (this.cache[k] !== v) { this.cache[k] = v; f(v) } }
+  frame(me, state, view, dt) {
+    const E = this.el, set = this._set.bind(this), top = state.players.filter((p) => p !== me).sort((a, b) => b.kills - a.kills)[0]
+    set('mk', me.kills, (v) => { $('.me b', E.top).textContent = v }); set('fk', top.kills, (v) => { $('.foe b', E.top).textContent = v })
+    set('mn', s('you'), (v) => { $('.me small', E.top).textContent = v; $('small', E.clock).textContent = s('first', { n: MATCH.firstTo }) }); set('fn', top.name, (v) => { $('.foe small', E.top).textContent = v })
+    const t = Math.ceil(state.timeLeft); set('t', t, (v) => { $('b', E.clock).textContent = `${v / 60 | 0}:${String(v % 60).padStart(2, '0')}` })
+    set('hp', Math.ceil(me.hp), (v) => { $('b', E.vital).textContent = v; $('.bar i', E.vital).style.transform = `scaleX(${v / BODY.hp})`; E.vital.classList.toggle('low', v <= 35) }); set('ar', Math.ceil(me.armor), (v) => { $('span', E.vital).textContent = v || '' })
+    set('mag', me.mag, (v) => { $('b', E.ammo).textContent = v; $('span', E.ammo).textContent = '/ ' + RIFLE.mag; E.ammo.classList.toggle('low', v <= 8 && v > 0); E.ammo.classList.toggle('empty', !v) })
+    const rel = me.reloadT > 0, low = !rel && me.alive && me.mag <= 5
+    set('note', rel ? 1 : low ? 2 : 0, (v) => { E.note.hidden = !v; $('span', E.note).textContent = v === 1 ? s('reloading') : s('low'); $('.r', E.note).hidden = v !== 1 }); if (rel) $('.r i', E.note).style.transform = `scaleX(${1 - me.reloadT / RIFLE.reload})`
+    // 准星：间隙就是真实散布
+    const show = me.alive && settings.showCross && view.ads < 0.5; set('xs', show, (v) => { E.cross.style.display = v ? '' : 'none' })
+    if (show) {
+      const g = Math.round(Math.max(3, Math.min(90, view.gap))); set('g', g + settings.crossColor, () => { const L = 7, W = 2, q = E.cross.children; E.cross.style.color = settings.crossColor; const r = [[-g - L, -W / 2, L, W], [g, -W / 2, L, W], [-W / 2, -g - L, W, L], [-W / 2, g, W, L]]; r.forEach(([x, y, w, h], i) => { q[i].style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px` }) })
+    }
+    if (this.mk > 0) { this.mk -= dt; E.marker.style.opacity = Math.max(0, Math.min(1, this.mk * 7)); E.marker.style.transform = `scale(${1 + Math.max(0, this.mk - 0.16) * 3})` }
+    if (this.kt > 0) { this.kt -= dt; E.kill.style.opacity = Math.max(0, Math.min(1, this.kt * 3)) }
+    this.arcs = this.arcs.filter((a) => { a.t -= dt; if (a.t <= 0) { a.e.remove(); return false } a.e.style.opacity = Math.min(1, a.t * 1.4); a.e.style.transform = `rotate(${(view.yaw - Math.atan2(-(a.p[0] - view.pos.x), -(a.p[2] - view.pos.z))) * 57.2958}deg)`; return true })
+  }
+  hitMark(zone, kill) { this.mk = kill ? 0.42 : 0.24; const m = this.el.marker; m.setAttribute('class', kill ? 'kill' : zone === 'head' ? 'head' : '') }
+  killed(name, head) { this.kt = 1.6; this.el.kill.innerHTML = s('by', { n: esc(name) }) + (head ? `<small>${s('head')}</small>` : '') }
+  from3d(p) { const e = document.createElement('div'); this.el.dirs.append(e); this.arcs.push({ e, p, t: 1.3 }); if (this.arcs.length > 4) this.arcs.shift().e.remove() }
+  kill(a, b, head, mine) { const e = document.createElement('div'); e.className = mine ? 'mine' : ''; e.innerHTML = `${esc(a)} ${GUN}${head ? `<em>${s('head')}</em>` : ''} ${esc(b)}`; this.el.feed.append(e); setTimeout(() => e.remove(), 4500); while (this.el.feed.children.length > 4) this.el.feed.firstChild.remove() }
+  big(t, sub = '') { this._set('big', t + sub, () => { this.el.big.hidden = !t; this.el.big.innerHTML = t ? `${esc(t)}${sub ? `<small>${esc(sub)}</small>` : ''}` : '' }) }
+  fps(v) { this.el.fps.hidden = !settings.showFps; this.el.fps.textContent = v + ' FPS' }
+  board(on, state, me) { this.el.board.hidden = !on; if (on) this.el.board.innerHTML = `<table><tr><th>${s('scoreboard')}</th><th>${s('k')}</th><th>${s('d')}</th><th>${s('hs')}</th></tr>${[...state.players].sort((a, b) => b.kills - a.kills).map((p) => `<tr class="${p === me ? 'me' : ''}"><td>${esc(p === me ? s('you') : p.name)}</td><td>${p.kills}</td><td>${p.deaths}</td><td>${p.hits ? Math.round(p.heads / p.hits * 100) : 0}%</td></tr>`).join('')}</table>` }
+}

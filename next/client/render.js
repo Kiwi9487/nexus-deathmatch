@@ -1,0 +1,88 @@
+/* 渲染管线。高/中画质：HDR + MSAA → 泛光 → 调色；低画质：直接画到屏幕，用同一条色调曲线。 */
+import * as THREE from 'three'
+
+export const TIERS = {
+  high: { dpr: 1.6, tex: 'hi', shadow: 4096, taps: 10, post: true, msaa: 4, aniso: 8 },
+  medium: { dpr: 1.25, tex: 'hi', shadow: 2048, taps: 5, post: true, msaa: 4, aniso: 4 },
+  low: { dpr: 1.0, tex: 'lo', shadow: 2048, taps: 1, post: false, msaa: 0, aniso: 2 },
+}
+
+export const EXPOSURE = 0.74
+/* 曲线：中间调保持自然、亮部柔和收束，暗部留一点冷色，亮部偏暖 */
+const TONE = `
+vec3 nxTone(vec3 c){
+  c *= ${EXPOSURE.toFixed(3)};
+  float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+  c = max(mix(vec3(l), c, 1.10), 0.0);
+  const float a = 2.51, b = 0.05, d = 2.43, e = 0.60, f = 0.12;
+  vec3 t = clamp((c * (a * c + b)) / (c * (d * c + e) + f), 0.0, 1.0);
+  t = mix(t, vec3(dot(t, vec3(0.2126, 0.7152, 0.0722))), smoothstep(0.75, 1.0, l * 0.25) * 0.3);
+  float m = dot(t, vec3(0.3333));
+  t *= mix(vec3(0.965, 1.0, 1.045), vec3(1.02, 1.0, 0.972), smoothstep(0.02, 0.55, m));
+  return t;
+}`
+
+export function createRenderer(canvas, tier) {
+  const q = TIERS[tier]
+  if (!q.post) {
+    THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', TONE + '\nvec3 CustomToneMapping( vec3 color ) { return nxTone(color); }')
+  }
+  const r = new THREE.WebGLRenderer({ canvas, antialias: !q.post, powerPreference: 'high-performance', stencil: false, depth: true, alpha: false })
+  r.toneMapping = q.post ? THREE.NoToneMapping : THREE.CustomToneMapping
+  r.outputColorSpace = THREE.SRGBColorSpace
+  r.autoClear = false
+  r.info.autoReset = false
+  return r
+}
+
+const quad = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)))
+quad.frustumCulled = false
+const qcam = new THREE.Camera()
+const VS = 'varying vec2 v; void main(){ v = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }'
+const mk = (fs, uniforms) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms, depthTest: false, depthWrite: false, toneMapped: false })
+
+export class Post {
+  constructor(r, q) {
+    this.r = r; this.q = q
+    const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }
+    this.main = new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: true, samples: q.msaa })
+    this.down = Array.from({ length: 5 }, () => new THREE.WebGLRenderTarget(4, 4, o))
+    this.up = Array.from({ length: 4 }, () => new THREE.WebGLRenderTarget(4, 4, o))
+    this.dm = mk(`varying vec2 v; uniform sampler2D t; uniform vec2 px; uniform float first;
+      vec3 s(vec2 o){ vec3 c = min(texture2D(t, v + o * px).rgb, vec3(24.0)); if (first > 0.5) { float l = max(c.r, max(c.g, c.b)); c *= smoothstep(1.2, 4.5, l); } return c; }
+      void main(){ gl_FragColor = vec4(s(vec2(0.0)) * 0.25 + (s(vec2(-1.0,-1.0)) + s(vec2(1.0,-1.0)) + s(vec2(-1.0,1.0)) + s(vec2(1.0,1.0))) * 0.125 + (s(vec2(-2.0,0.0)) + s(vec2(2.0,0.0)) + s(vec2(0.0,-2.0)) + s(vec2(0.0,2.0))) * 0.0625, 1.0); }`,
+      { t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } })
+    this.um = mk(`varying vec2 v; uniform sampler2D t; uniform sampler2D b; uniform vec2 px;
+      void main(){ vec3 c = vec3(0.0); for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) c += texture2D(t, v + vec2(x, y) * px).rgb * (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0) / 16.0;
+      gl_FragColor = vec4(c * 0.85 + texture2D(b, v).rgb, 1.0); }`, { t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() } })
+    this.fm = mk(`varying vec2 v; uniform sampler2D t; uniform sampler2D b; uniform vec2 px; uniform float time, hurt, dead, sharp;
+      ${TONE}
+      float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + time) * 43758.5453); }
+      vec3 g(vec2 u){ return nxTone(texture2D(t, u).rgb + texture2D(b, u).rgb * 0.055); }
+      void main(){
+        vec3 c = g(v);
+        if (sharp > 0.0) { vec3 n = (g(v + vec2(px.x, 0.0)) + g(v - vec2(px.x, 0.0)) + g(v + vec2(0.0, px.y)) + g(v - vec2(0.0, px.y))) * 0.25; c = clamp(c + clamp(c - n, -0.12, 0.12) * sharp, 0.0, 1.0); }
+        vec2 q = v - 0.5; float r2 = dot(q, q);
+        c *= 1.0 - r2 * 0.42;
+        c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(0.92, 0.95, 1.0) * 0.8, dead);
+        c = mix(c, vec3(0.45, 0.02, 0.01), clamp(hurt * smoothstep(0.08, 0.5, r2), 0.0, 0.6));
+        c = pow(c, vec3(1.0 / 2.2));
+        c += (h(gl_FragCoord.xy) - 0.5) * 0.016;
+        gl_FragColor = vec4(c, 1.0);
+      }`, { t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() }, time: { value: 0 }, hurt: { value: 0 }, dead: { value: 0 }, sharp: { value: 0.45 } })
+  }
+  setSize(w, h) {
+    this.main.setSize(w, h)
+    for (let i = 0; i < 5; i++) { const s = 2 << i; this.down[i].setSize(Math.max(2, w / s | 0), Math.max(2, h / s | 0)); if (i < 4) this.up[i].setSize(Math.max(2, w / s | 0), Math.max(2, h / s | 0)) }
+    this.fm.uniforms.px.value.set(1 / w, 1 / h)
+  }
+  _pass(m, target) { quad.material = m; this.r.setRenderTarget(target); this.r.render(quad, qcam) }
+  finish(time, hurt, dead) {
+    let src = this.main
+    this.down.forEach((d, i) => { const u = this.dm.uniforms; u.t.value = src.texture; u.px.value.set(1 / src.width, 1 / src.height); u.first.value = i ? 0 : 1; this._pass(this.dm, d); src = d })
+    for (let i = 3; i >= 0; i--) { const u = this.um.uniforms; u.t.value = src.texture; u.b.value = this.down[i].texture; u.px.value.set(1 / src.width, 1 / src.height); this._pass(this.um, this.up[i]); src = this.up[i] }
+    const f = this.fm.uniforms
+    f.t.value = this.main.texture; f.b.value = src.texture; f.time.value = time % 10; f.hurt.value = hurt; f.dead.value = dead
+    this._pass(this.fm, null)
+  }
+}

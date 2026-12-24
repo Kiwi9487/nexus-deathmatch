@@ -1,0 +1,39 @@
+import * as THREE from 'three'
+import { loadAssets } from '../client/assets.js'
+import { Stage } from '../client/stage.js'
+const P = new URLSearchParams(location.search)
+const st = new Stage(document.getElementById('c'), P.get('t') || 'high')
+window.st = st; window.THREE = THREE
+const t0 = performance.now()
+loadAssets(st.q, () => {}, '/next/').then((a) => {
+  window.a = a; st.setAssets(a); st.resize(innerWidth, innerHeight)
+  window.shot = (p, t, o = {}) => { st.camera.fov = o.fov || 70; st.camera.position.set(...p); st.camera.lookAt(...t); st.camera.updateProjectionMatrix(); st.render(1, { showView: false, ...o }) }
+  window.ready = performance.now() - t0
+}).catch((e) => { console.error(e); window.ready = -1 })
+import { Character } from '../client/character.js'
+import { createWorld } from '../core/world.js'
+import layout from '../core/layout.json'
+window.mk = () => {
+  const c = window.ch = new Character(window.a, st.q); st.scene.add(c.root); window.world = createWorld(layout)
+  window.S = { pos: [-1, 0, -7.5], yaw: 0, pitch: 0, vel: [0, 0, 0], crouch: 0, ads: 0, ground: true, reloadT: 0 }
+  window.pose = (o, n = 40) => { Object.assign(S, o); for (let i = 0; i < n; i++) c.update(S, 1 / 60, i / 60); c.root.updateMatrixWorld(true) }
+  window.cshot = (d, yaw, o = {}) => { const [x, y, z] = S.pos; shot([x - Math.sin(yaw) * d, y + (o.h || 1.4), z - Math.cos(yaw) * d], [x, y + (o.th ?? 1.0), z], { fov: 40, charRoot: c.root, charAt: c.root.position.clone().setY(.9), ...o }) }
+}
+import { ViewModel } from '../client/viewmodel.js'
+window.mv = () => {
+  const vm = window.vm = new ViewModel(window.a, st.q, st.view)
+  window.G = { pos: [-1, 0, -7.5], yaw: 0, pitch: 0, vel: [0, 0, 0], crouch: 0, ads: 0, ground: true, reloadT: 0, equipT: 0 }
+  window.vshot = (o, at = [-1, 1.62, -7.5], t = [3, 1.5, 0], n = 60, fire = 0) => { Object.assign(G, o); G.pos = [at[0], 0, at[2]]; st.camera.fov = o.ads ? 57 : 70.5; st.camera.position.set(...at); st.camera.lookAt(...t); st.camera.updateProjectionMatrix(); st.camera.updateMatrixWorld()
+    for (let i = 0; i < n; i++) vm.update(G, { dx: 0, dy: 0 }, st.camera, 1 / 60, i / 60)
+    if (fire) { vm.fire(0); vm.update(G, { dx: 0, dy: 0 }, st.camera, 0.012, 1) } st.render(1, {}) }
+}
+
+import { ENV_MAX } from '../client/assets.js'
+window.capture = () => {
+  const r = st.r, rt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(0.1, 100, rt); cc.position.set(4.5, 2.2, 1.5)
+  r.autoClear = true; cc.update(r, st.scene)
+  const W = 512, H = 256, o = new THREE.WebGLRenderTarget(W, H), m = new THREE.ShaderMaterial({ uniforms: { t: { value: rt.texture } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: 'varying vec2 v; uniform samplerCube t; void main(){ float a = (v.x - 0.5) * 6.2831853, b = (v.y - 0.5) * 3.14159265; vec3 d = vec3(cos(a) * cos(b), sin(b), sin(a) * cos(b)); gl_FragColor = vec4(sqrt(clamp(textureLod(t, d, 0.5).rgb / ' + ENV_MAX.toFixed(1) + ', 0.0, 1.0)), 1.0); }' })
+  const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m)); r.setRenderTarget(o); r.render(s, new THREE.Camera()); const px = new Uint8Array(W * H * 4); r.readRenderTargetPixels(o, 0, 0, W, H, px); r.setRenderTarget(null); r.autoClear = false
+  let q = ''; for (let i = 0; i < px.length; i += 32768) q += String.fromCharCode(...px.subarray(i, i + 32768)); return btoa(q)
+}

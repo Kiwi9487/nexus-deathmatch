@@ -8,9 +8,11 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node test/gameplay.mjs && node test/features.mjs && node test/training.mjs && node test/smoke.mjs",
+    "test:core": "node test/core.mjs",
     "test:gameplay": "node test/gameplay.mjs"
   },
   "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
     "three": "^0.169.0"
   },
   "devDependencies": {
