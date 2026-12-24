@@ -24,6 +24,8 @@ import { ViewModel } from './viewmodel.js'
 loadPrefs()
 const NAMES = ['VEGA', 'ORION', 'NOX']
 const canvas = document.getElementById('stage'), audio = new Audio()
+// 来电、切后台会让手机把声音挂起，下一次触碰或按键时恢复
+for (const t of ['pointerup', 'touchend', 'keydown']) addEventListener(t, () => { if (audio.ctx && audio.ctx.state !== 'running') audio.start() }, { passive: true, capture: true })
 const game = { state: 'load', pause }                       // touch.js 读取 state 与 pause()
 const avatar = { alive: false }
 let stage, vm, fx, ses, chars = [], poser, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0

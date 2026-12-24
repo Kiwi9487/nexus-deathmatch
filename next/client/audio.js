@@ -10,6 +10,7 @@ export class Audio {
     if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); return }
     const AC = window.AudioContext || window.webkitAudioContext
     if (!AC) return
+    if (navigator.audioSession) navigator.audioSession.type = 'playback' // iPhone 拨到静音时网页音效默认也被静音
     const c = this.ctx = new AC({ latencyHint: 'interactive' })
     c.resume().catch(() => {})
     this.master = c.createGain()
@@ -17,7 +18,7 @@ export class Audio {
     this.master.connect(comp).connect(c.destination)
     this.sfx = c.createGain(); this.ui = c.createGain(); this.amb = c.createGain()
     for (const g of [this.sfx, this.ui, this.amb]) g.connect(this.master)
-    this.rev = c.createConvolver(); this.rev.buffer = this._ir(); this.wet = c.createGain(); this.wet.gain.value = 0.5; this.rev.connect(this.wet).connect(this.sfx)
+    this.rev = c.createConvolver(); try { this.rev.buffer = this._ir() } catch (e) { console.warn('混响不可用', e) } this.wet = c.createGain(); this.wet.gain.value = 0.5; this.rev.connect(this.wet).connect(this.sfx)
     this.volumes()
     await this._bake(); this.ok = true; this._ambience()
   }
@@ -27,11 +28,11 @@ export class Audio {
   }
   /* 院子的脉冲响应：几次砖墙回声 + 衰减的扩散尾音 */
   _ir() {
-    const n = SR * 1.5 | 0, b = this.ctx.createBuffer(2, n, SR)
+    const R = this.ctx.sampleRate, n = R * 1.5 | 0, b = this.ctx.createBuffer(2, n, R) // 卷积器只接受与声卡同采样率的缓冲，写死 44100 会在 48000 的设备上抛错
     for (let ch = 0; ch < 2; ch++) {
       const d = b.getChannelData(ch); let lp = 0
-      for (let i = 0; i < n; i++) { const t = i / SR; lp += ((Math.random() * 2 - 1) - lp) * Math.max(0.05, 0.55 - t * 0.6); d[i] = lp * Math.exp(-t * 5.2) * Math.min(1, t * 40) * 0.5 }
-      for (const [t, g] of [[0.031, 0.8], [0.052, 0.55], [0.078, 0.5], [0.113, 0.32], [0.17, 0.2]]) { const s = (t * (ch ? 1.06 : 1)) * SR | 0; for (let i = 0; i < 90; i++) d[s + i] += (Math.random() * 2 - 1) * g * Math.exp(-i / 22) }
+      for (let i = 0; i < n; i++) { const t = i / R; lp += ((Math.random() * 2 - 1) - lp) * Math.max(0.05, 0.55 - t * 0.6); d[i] = lp * Math.exp(-t * 5.2) * Math.min(1, t * 40) * 0.5 }
+      for (const [t, g] of [[0.031, 0.8], [0.052, 0.55], [0.078, 0.5], [0.113, 0.32], [0.17, 0.2]]) { const s = (t * (ch ? 1.06 : 1)) * R | 0; for (let i = 0; i < 90; i++) d[s + i] += (Math.random() * 2 - 1) * g * Math.exp(-i / 22) }
     }
     return b
   }
