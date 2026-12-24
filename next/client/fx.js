@@ -5,7 +5,7 @@ import { clamp } from '../core/math.js'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const rnd = (a, b) => a + Math.random() * (b - a)
-const MAX = 260, HOLES = 72, TRACERS = 14
+const MAX = 260, HOLES = 120, TRACERS = 20
 
 const DUST = {
   stone: { c: [0.62, 0.56, 0.48], n: 9, sparks: 3 }, brick: { c: [0.55, 0.30, 0.22], n: 9, sparks: 2 }, plaster: { c: [0.78, 0.72, 0.62], n: 11, sparks: 1 },
@@ -70,7 +70,7 @@ export class Effects {
   }
   _add(o) { if (this.p.length >= MAX) this.p.shift(); this.p.push(o) }
   light(pos, power = 9) { U.nxFlash.value.set(pos.x, pos.y, pos.z, power); this.flashA = 0.05 }
-  enemyFlash(pos) { this.fl.position.copy(pos); this.fl.material.rotation = Math.random() * 6.28; this.fl.scale.setScalar(rnd(0.34, 0.5)); this.fl.visible = true; this.flashT = 0.045; this.light(pos, 7) }
+  enemyFlash(pos, k = 1) { this.fl.position.copy(pos); this.fl.material.rotation = Math.random() * 6.28; this.fl.scale.setScalar(rnd(0.34, 0.5) * k); this.fl.visible = true; this.flashT = 0.045; this.light(pos, 7 * k) }
   tracer(a, b, cam) {
     const o = this.tr[this.ti = (this.ti + 1) % TRACERS], d = a.distanceTo(b)
     if (d < 1.5) return
@@ -83,14 +83,14 @@ export class Effects {
     o.matrixAutoUpdate = false; const n = V().crossVectors(side, dir), w = 0.012 + cam.position.distanceTo(m) * 0.0011
     o.matrix.makeBasis(side.multiplyScalar(w * 2), n, dir.clone().multiplyScalar(-(head - tail))).setPosition(m); o.matrixWorldNeedsUpdate = true
   }
-  impact(at, n, mat, dir, amb) {
-    const k = DUST[mat] || DUST.stone, N = V(...n), P = V(...at).addScaledVector(N, 0.01), D = V(...dir), L = (amb || 0.5) * 1.6
+  impact(at, n, mat, dir, amb, lite = false) {                 // lite：霰弹的其余弹丸，少出一点烟尘
+    const k0 = DUST[mat] || DUST.stone, k = lite ? { ...k0, n: 2, sparks: k0.sparks >> 2 } : k0, N = V(...n), P = V(...at).addScaledVector(N, 0.01), D = V(...dir), L = (amb || 0.5) * 1.6
     const refl = D.clone().addScaledVector(N, -2 * D.dot(N))
     for (let i = 0; i < k.n; i++) {
       const v = N.clone().multiplyScalar(rnd(0.5, 2.6)).add(V(rnd(-0.6, 0.6), rnd(-0.3, 0.7), rnd(-0.6, 0.6)))
       this._add({ p: P.clone(), v, drag: 5, g: 0.6, s: rnd(0.025, 0.06), grow: rnd(0.25, 0.6), c: k.c.map((x) => x * L), a: rnd(0.35, 0.6), life: rnd(0.35, 0.85), t: 0, r: rnd(0, 6.28), rv: rnd(-1, 1) })
     }
-    for (let i = 0; i < 4 && mat !== 'metal'; i++) this._add({ p: P.clone(), v: N.clone().multiplyScalar(rnd(1.5, 4)).add(V(rnd(-1.4, 1.4), rnd(0, 2), rnd(-1.4, 1.4))), drag: 0.4, g: 11, s: rnd(0.006, 0.014), grow: 0, c: k.c.map((x) => x * L * 0.7), a: 1, life: rnd(0.4, 0.7), t: 0, r: 0, rv: 9 })
+    for (let i = 0; i < (lite ? 1 : 4) && mat !== 'metal'; i++) this._add({ p: P.clone(), v: N.clone().multiplyScalar(rnd(1.5, 4)).add(V(rnd(-1.4, 1.4), rnd(0, 2), rnd(-1.4, 1.4))), drag: 0.4, g: 11, s: rnd(0.006, 0.014), grow: 0, c: k.c.map((x) => x * L * 0.7), a: 1, life: rnd(0.4, 0.7), t: 0, r: 0, rv: 9 })
     for (let i = 0; i < k.sparks; i++) this._add({ p: P.clone(), v: refl.clone().multiplyScalar(rnd(2, 7)).add(V(rnd(-2.5, 2.5), rnd(-1.5, 3), rnd(-2.5, 2.5))), drag: 1.5, g: 9, s: rnd(0.003, 0.006), c: [9, 5, 1.8], a: 1, life: rnd(0.12, 0.4), t: 0, spark: 1 })
     const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), N).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), rnd(0, 6.28))), sz = mat === 'metal' ? rnd(0.05, 0.07) : rnd(0.08, 0.13)
     this.holes.setMatrixAt(this.hi, new THREE.Matrix4().compose(P.addScaledVector(N, -0.004), q, V(sz, sz, sz))); this.hi = (this.hi + 1) % HOLES

@@ -3,12 +3,17 @@ import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
 import { Probes, SUN_DIR, patch } from './shading.js'
+import { Arsenal, LOOK } from './arsenal.js'
 
 // 资源与页面同目录（public/next/ → …/next/）
 let base = ''
 const url = (p) => new URL(base + p, document.baseURI).href
 
-export async function loadAssets(q, onProgress, from = '') {
+/* 图片地址：在线版直接用网址，单文件版从内嵌数据生成 */
+const blobs = {}
+export function imageUrl(p) { const pack = globalThis.__nxFiles; return pack ? (blobs[p] ||= URL.createObjectURL(new Blob([Uint8Array.from(atob(pack[p]), (c) => c.charCodeAt(0))], { type: 'image/webp' }))) : url(p) }
+
+export async function loadAssets(q, onProgress, from = '', guns = ['nx4', 'p9']) {
   base = from
   let done = 0, total = 0
   const track = (p) => { total++; return p.then((v) => { done++; onProgress(done / total); return v }) }
@@ -36,14 +41,15 @@ export async function loadAssets(q, onProgress, from = '') {
   for (const d of Object.values(defs)) { if (d.diff) names.set(d.diff, true); if (d.nor) names.set(d.nor, false); if (d.arm) names.set(d.arm, false) }
   const tex = {}
   const jobs = [...names].map(([n, srgb]) => track(texture(`map/${q.tex}/${n}.webp`, { srgb }).then((t) => { tex[n] = t })))
-  const [map, enemy, arms, rifle, clips, lm, probes, sky, env] = await Promise.all([
-    track(glb('map/map.glb')), track(glb(`enemy.${q.tex}.glb`)), track(glb(`arms.${q.tex}.glb`)), track(glb(`rifle.${q.tex}.glb`)),
+  const arsenal = new Arsenal(glb, q)
+  const [map, enemy, arms, clips, lm, probes, sky, env] = await Promise.all([
+    track(glb('map/map.glb')), track(glb(`enemy.${q.tex}.glb`)), track(glb(`arms.${q.tex}.glb`)),
     track(get('clips.json', 'json')), track(texture(hi ? 'map/lm.webp' : 'map/lm.lo.webp', { repeat: false, aniso: 1 })),
-    track(get('map/probes.bin', 'arrayBuffer')), track(texture(`sky.${q.tex}.webp`, { aniso: 1 })), track(get('map/env.webp', 'blob').then(envTexture)), ...jobs,
+    track(get('map/probes.bin', 'arrayBuffer')), track(texture(`sky.${q.tex}.webp`, { aniso: 1 })), track(get('map/env.webp', 'blob').then(envTexture)), ...jobs, ...guns.map((g) => track(arsenal.load(g, 'fp'))), ...Object.keys(LOOK).map((g) => track(arsenal.load(g, 'tp'))),
   ])
   lm.generateMipmaps = false; lm.minFilter = THREE.LinearFilter
   sky.generateMipmaps = false; sky.minFilter = THREE.LinearFilter; sky.wrapT = THREE.ClampToEdgeWrapping
-  return { map: buildMap(map.scene, defs, tex, lm, q), enemy, arms, rifle, clips, probes: new Probes(new Uint8Array(probes)), sky: buildSky(sky), env }
+  return { map: buildMap(map.scene, defs, tex, lm, q), enemy, arms, arsenal, clips, probes: new Probes(new Uint8Array(probes)), sky: buildSky(sky), env }
 }
 
 /* 个别材质在实时画面里需要与离线预览不同的处理 */

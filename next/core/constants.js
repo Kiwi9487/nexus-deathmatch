@@ -42,35 +42,9 @@ export const MOVE = {
   crouchRate: 7.5,
 }
 
-const src = CFG.weapons.m4
-export const RIFLE = {
-  id: 'nx4', name: 'NX-4',
-  mag: src.mag,
-  interval: 60 / src.rpm,
-  dmg: { head: 160, body: 39, legs: 33 },
-  range: 120,
-  speed: src.speed,
-  reload: 2.35,
-  reloadCommit: 1.65,    // 过了这一刻弹匣已换好，可以取消后摇
-  equip: 0.55,
-  adsTime: 0.2,
-  adsZoom: 1.3,
-  spreadHip: 0.22, spreadAds: 0.04, spreadCrouch: 0.75,
-  spreadMove: 2.6, spreadWalk: 0.9, spreadAir: 5.5,   // 度
-  accurateSpeed: 0.27,   // 低于全速的这个比例算“已停稳”
-  bloom: 0.075, bloomMax: 0.75, bloomRecover: 5.5,
-  recoilAds: 0.82, recoilCrouch: 0.88,
-  recoilRecover: 9.5,    // 停火后准星回落速度
-  recoilHold: 0.13,      // 最后一发后多久开始回落
-}
 
-/* 后坐力图案（度，累计增量）：前 8 发上抬，之后左右摆动。固定图案，可以练。 */
-export const RECOIL = (() => {
-  const p = []
-  for (let i = 0; i < 30; i++) {
-    const up = i < 1 ? 0.42 : i < 4 ? 0.72 : i < 9 ? 0.86 : i < 13 ? 0.34 : 0.07
-    const side = i < 3 ? 0.05 * (i % 2 ? -1 : 1) : i < 9 ? -0.13 : Math.sin((i - 9) * 0.52) * 0.62
-    p.push([up, side])
-  }
-  return p
-})()
+export const AIM = {
+  accurateSpeed: 0.27,   // 低于全速的这个比例算“已停稳”
+  recoilCrouch: 0.88,
+  buffer: 0.11,          // 半自动枪提前这么久点击也算数
+}

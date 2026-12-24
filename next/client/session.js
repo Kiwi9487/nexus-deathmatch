@@ -5,14 +5,15 @@ import { createWorld } from '../core/world.js'
 import { createNav } from '../core/nav.js'
 import { createBot } from '../core/bot.js'
 import { addPlayer, createSim, createState } from '../core/sim.js'
+import { WEAPONS } from '../core/weapons.js'
 import layout from '../core/layout.json'
 
 export class LocalSession {
   constructor() { this.world = createWorld(layout); this.nav = createNav(this.world); this.events = [] }
-  start({ name, enemies, level }) {
+  start({ name, enemies, level, load }) {
     const seed = (Math.random() * 2 ** 31) | 0
     this.state = createState(seed); this.sim = createSim(this.world, this.state)
-    this.me = addPlayer(this.state, 1, name)
+    this.me = addPlayer(this.state, 1, name, false, load)
     this.bots = enemies.map((n, i) => { addPlayer(this.state, i + 2, n, true); return createBot(this.sim, this.nav, i + 2, level, seed + i * 77) })
     for (const p of this.state.players) this.sim.spawn(p)
     this.events = []; this.acc = 0
@@ -28,7 +29,7 @@ export class LocalSession {
       const ev = this.sim.step(cmds)
       for (const e of ev) for (const [i, b] of this.bots.entries()) {
         if (e.id === i + 2) continue
-        if (e.t === 'shot') b.hear(e.from, 30); else if (e.t === 'step' && e.loud) b.hear(e.pos, 11); else if (e.t === 'land') b.hear(e.pos, 9)
+        if (e.t === 'shot') b.hear(e.from, WEAPONS[e.gun].loud); else if (e.t === 'step' && e.loud) b.hear(e.pos, 11); else if (e.t === 'land') b.hear(e.pos, 9)
       }
       this.events.push(...ev)
     }

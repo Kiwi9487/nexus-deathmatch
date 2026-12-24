@@ -1,104 +1,171 @@
-/* AI 只产生输入指令，和真人走同一条通道；换成联机玩家时模拟代码不用改 */
-import { BTN, DT, RIFLE } from './constants.js'
-import { RAD, clamp, rand, wrap } from './math.js'
+/* AI 只产生输入指令，和真人走同一条通道；换成联机玩家时模拟代码不用改。
+ * 各档位的差别不只是枪法：反应、视野、听力、急停、压枪、找掩体、架枪和选枪都不同。 */
+import { AIM, BTN, DT } from './constants.js'
+import { WEAPONS, gunOf } from './weapons.js'
+import { RAD, clamp, lerp, rand, wrap } from './math.js'
 import { eyeHeight, hitboxes } from './sim.js'
 
-const LEVEL = {
-  easy: { react: 0.5, turn: 6, err: 2.8, track: 0.5, head: 0.03, burst: [2, 4], strafe: 0.25 },
-  normal: { react: 0.34, turn: 9, err: 1.8, track: 0.7, head: 0.12, burst: [3, 6], strafe: 0.55 },
-  hard: { react: 0.2, turn: 15, err: 1.0, track: 0.88, head: 0.38, burst: [3, 8], strafe: 0.8 },
+/* react 反应秒数；view 视野半角；err0/err1 刚瞄上/稳定后的误差（度）；settle 稳定所需秒数；comp 压枪比例；
+ * stop 开枪前急停的概率；cover 残血或换弹时找掩体的概率；hold 架枪概率；hear 听力倍率；chase 追击记忆秒数 */
+const dist2 = (a, p) => (a.pos[0] - p.pos[0]) ** 2 + (a.pos[2] - p.pos[2]) ** 2
+
+export const LEVEL = {
+  easy: { react: [0.62, 0.95], view: 0.8, turn: 4.5, err0: 7, err1: 3.4, settle: 1.6, comp: 0.25, head: 0, burst: [2, 4], rest: [0.45, 0.9], strafe: 0.15, stop: 0.35, cover: 0, hold: 0, hear: 0.4, chase: 1.5, walk: 0.45, crouch: 0, lead: 0,
+    guns: ['nx4', 's9', 'b5', 'g12', 'a12', 'h6', 'p9'] },
+  normal: { react: [0.32, 0.5], view: 1.05, turn: 8, err0: 4, err1: 1.7, settle: 0.9, comp: 0.62, head: 0.12, burst: [3, 6], rest: [0.2, 0.45], strafe: 0.6, stop: 0.75, cover: 0.35, hold: 0.12, hear: 0.8, chase: 4, walk: 0.12, crouch: 0.2, lead: 0.5,
+    guns: ['nx4', 'nx4', 'kv7', 'kv7', 's9', 'b5', 'd8', 'g12', 'l7', 'h6'] },
+  hard: { react: [0.2, 0.3], view: 1.3, turn: 13, err0: 2.2, err1: 0.75, settle: 0.5, comp: 0.88, head: 0.42, burst: [3, 7], rest: [0.12, 0.28], strafe: 0.85, stop: 0.95, cover: 0.75, hold: 0.3, hear: 1.1, chase: 7, walk: 0.1, crouch: 0.35, lead: 0.85,
+    guns: ['kv7', 'kv7', 'nx4', 'nx4', 'd8', 'x50', 'l7', 's9'] },
+  elite: { react: [0.13, 0.19], view: 1.55, turn: 19, err0: 1.1, err1: 0.3, settle: 0.28, comp: 0.97, head: 0.8, burst: [2, 5], rest: [0.08, 0.18], strafe: 0.95, stop: 1, cover: 1, hold: 0.4, hear: 1.35, chase: 10, walk: 0.15, crouch: 0.2, lead: 1,
+    guns: ['kv7', 'kv7', 'kv7', 'nx4', 'x50', 'd8'] },
 }
+/* 每类枪的舒适距离：远了就靠近，近了就拉开 */
+const REACH = { shotgun: [0, 6], smg: [2, 14], rifle: [4, 40], heavy: [5, 32], sniper: [10, 90], sidearm: [2, 16] }
 
 export function createBot(sim, nav, id, level = 'normal', seed = 99) {
-  const L = LEVEL[level], r = { seed }, R = (a, b) => a + rand(r) * (b - a)
-  let seq = 0, path = [], goal = null, repath = 0, seenT = 0, lostT = 9, last = null, foe = null, aimHead = false
-  let errX = 0, errY = 0, errT = 0, burst = 0, pause = 0, side = 1, sideT = 0, stop = 0, yaw = 0, pitch = 0, vy = 0, vp = 0, wasAlive = false, stuck = 0, look = 0, jump = 0, hold = 0
+  const L = LEVEL[level], r = { seed }, R = (a, b) => a + rand(r) * (b - a), W = sim.world
+  let seq = 0, path = [], goal = null, repath = 0, seenT = 0, lostT = 9, last = null, foe = null, aimHead = false, need = 0.4, load = null
+  let eX = 0, eY = 0, errT = 0, burst = 0, pause = 0, side = 1, sideT = 0, yaw = 0, pitch = 0, vy = 0, vp = 0, wasAlive = false, stuck = 0, jump = 0, held = 0, hide = null, hideT = 0, camp = 0, stopping = true, duck = false, sweep = 0, slowT = 0, tap = 0, hp = 100
   return { think, hear }
 
   function me() { return sim.state.players.find((p) => p.id === id) }
-  /* 听到枪声或脚步：只知道大概位置 */
+  /* 听到枪声或脚步：只知道大概位置，水平越高越准 */
   function hear(pos, dist) {
     const p = me()
     if (!p?.alive || seenT > 0) return
-    const d = Math.hypot(pos[0] - p.pos[0], pos[2] - p.pos[2])
-    if (d < dist) { last = [pos[0] + R(-1.5, 1.5), pos[1], pos[2] + R(-1.5, 1.5)]; lostT = 0; repath = 0 }
+    const d = Math.hypot(pos[0] - p.pos[0], pos[2] - p.pos[2]), e = lerp(3.5, 0.8, clamp(L.hear, 0, 1)) * (0.4 + d * 0.05)
+    if (d < dist * L.hear) { last = [pos[0] + R(-e, e), pos[1], pos[2] + R(-e, e)]; lostT = 0; repath = Math.min(repath, 0.15); camp = 0 }
   }
+  function clear(o, t) { const d = [t[0] - o[0], t[1] - o[1], t[2] - o[2]], l = Math.hypot(...d) || 1; return W.raycast(o, [d[0] / l, d[1] / l, d[2] / l], l).t >= l - 0.1 }
   function sees(p, q) {
-    const o = [p.pos[0], p.pos[1] + eyeHeight(p), p.pos[2]], hb = hitboxes(q.pos, q.yaw, q.crouch)
-    for (const t of [hb.head.c, hb.body.b, hb.legs.b]) {
-      const d = [t[0] - o[0], t[1] - o[1], t[2] - o[2]], l = Math.hypot(...d)
-      if (Math.abs(wrap(Math.atan2(-d[0], -d[2]) - p.yaw)) > (seenT > 0 ? 1.7 : 1.05) && l > 2.5) continue
-      if (sim.world.raycast(o, [d[0] / l, d[1] / l, d[2] / l], l).t >= l - 0.1) return true
-    }
-    return false
+    const o = [p.pos[0], p.pos[1] + eyeHeight(p), p.pos[2]], dx = q.pos[0] - o[0], dz = q.pos[2] - o[2], l = Math.hypot(dx, dz)
+    if (Math.abs(wrap(Math.atan2(-dx, -dz) - p.yaw)) > (seenT > 0 && q === foe ? Math.max(1.4, L.view) : L.view) && l > 2) return false
+    const hb = hitboxes(q.pos, q.yaw, q.crouch)
+    return clear(o, hb.head.c) || clear(o, hb.body.b) || clear(o, hb.legs.b)
   }
+  /* 附近找一处对方看不到的位置 */
+  function findCover(p, from) {
+    const eye = [from[0], from[1] + 1.6, from[2]]; let best = null, bs = 1e9
+    for (let i = 0; i < 26; i++) {
+      const a = R(0, 6.283), d = R(1.5, 9), c = nav.nearest(p.pos[0] + Math.cos(a) * d, p.pos[2] + Math.sin(a) * d); if (c < 0) continue
+      const t = [nav.X(c), nav.h[c], nav.Z(c)]; if (clear(eye, [t[0], t[1] + 1.4, t[2]])) continue
+      const s = Math.hypot(t[0] - p.pos[0], t[2] - p.pos[2]) - Math.hypot(t[0] - from[0], t[2] - from[2]) * 0.35; if (s < bs) { bs = s; best = t }
+    }
+    return best
+  }
+  function roam() { const i = nav.free[Math.floor(rand(r) * nav.free.length)]; return [nav.X(i), nav.h[i], nav.Z(i)] }
+  function reset(p) {
+    yaw = p.yaw; pitch = 0; path = []; last = null; lostT = 9; seenT = 0; repath = 0; vy = vp = 0; goal = null; hide = null; camp = 0; burst = 0; hp = p.hp
+    const g = L.guns[Math.floor(rand(r) * L.guns.length)]
+    load = WEAPONS[g].slot ? [p.load[0], g] : [g, rand(r) < 0.4 ? 'r44' : 'p9']
+    load.slot = WEAPONS[g].slot
+  }
+
   function think() {
     const p = me(), s = sim.state
     seq++
     if (!p?.alive) { wasAlive = false; return { seq, buttons: 0, yaw, pitch } }
-    if (!wasAlive) { wasAlive = true; yaw = p.yaw; pitch = 0; path = []; last = null; lostT = 9; seenT = 0; repath = 0; vy = vp = 0; goal = null }
-    let b = 0
+    if (!wasAlive) { wasAlive = true; reset(p) }
+    const w = gunOf(p), [rMin, rMax] = REACH[w.cls]
+    let b = 0, slot = load.slot
     if (seq % 4 === 0) {
       let best = null, bd = 1e9
-      for (const q of s.players) if (q.id !== id && q.alive && sees(p, q)) { const d = Math.hypot(q.pos[0] - p.pos[0], q.pos[2] - p.pos[2]); if (d < bd) { bd = d; best = q } }
-      if (best) { if (foe !== best) { aimHead = rand(r) < L.head } foe = best } else foe = null
+      for (const q of s.players) if (q.id !== id && q.alive && sees(p, q)) { const d = Math.hypot(q.pos[0] - p.pos[0], q.pos[2] - p.pos[2]) * (q === foe ? 0.7 : 1); if (d < bd) { bd = d; best = q } }
+      if (best !== foe) {
+        if (best) { aimHead = rand(r) < L.head * (w.cls === 'shotgun' || w.scope === 2 ? 0.2 : 1); need = R(...L.react) * (last && lostT < 2 ? 0.75 : 1); const e = L.err0; eX = R(-e, e); eY = R(-e, e) * 0.5; stopping = rand(r) < L.stop; duck = rand(r) < L.crouch }
+        foe = best
+      }
     }
+    // 突然被打：水平越高，越快找到子弹来的方向
+    if (p.hp < hp && !foe && p.hp > 0) { const k = s.players.filter((q) => q.id !== id && q.alive).sort((a, c) => dist2(a, p) - dist2(c, p))[0]; if (k && rand(r) < 0.25 + L.hear * 0.5) { last = [...k.pos]; lostT = 0; repath = 0 } }
+    hp = p.hp
     if (foe?.alive) { seenT += DT; lostT = 0; last = [...foe.pos] } else { seenT = Math.max(0, seenT - DT * 2); lostT += DT; foe = null }
     if (s.phase !== 'live') seenT = 0                          // 倒计时里不许预瞄，开战后双方同时开始反应
+    const danger = lostT < 2.5 && last, weak = p.hp < 40 || p.reloadT > 0 || p.mag === 0
+    hideT -= DT
+    if (danger && weak && hideT <= 0) { hideT = 2.2; hide = rand(r) < L.cover ? findCover(p, last) : null; if (hide) { path = nav.path(p.pos, hide); repath = 3 } }
+    if (hide && (!weak || hideT <= 0)) { hide = null; path = [] }
 
-    let ty = yaw, tp = 0, want = null
+    let ty = yaw, tp = 0
     if (foe) {
-      errT -= DT
-      if (errT <= 0) { errT = R(0.25, 0.5); const m = L.err * (seenT < 0.5 ? 1.8 : 1); errX = R(-m, m); errY = R(-m, m) * 0.6 }
       const hb = hitboxes(foe.pos, foe.yaw, foe.crouch), t = aimHead ? hb.head.c : hb.body.b, e = p.pos[1] + eyeHeight(p)
-      const lead = 0.05 * L.track, dx = t[0] + foe.vel[0] * lead - p.pos[0], dy = t[1] - e, dz = t[2] + foe.vel[2] * lead - p.pos[2], dist = Math.hypot(dx, dz)
-      ty = Math.atan2(-dx, -dz) + errX * RAD - p.recY * RAD * L.track
-      tp = Math.atan2(dy, dist) + errY * RAD - p.recP * RAD * L.track
+      const lead = 0.06 * L.lead, dx = t[0] + foe.vel[0] * lead - p.pos[0], dy = t[1] - e, dz = t[2] + foe.vel[2] * lead - p.pos[2], dist = Math.hypot(dx, dz)
+      // 误差随盯住目标的时间收敛；对方横移越快越难跟
+      const run = Math.hypot(foe.vel[0], foe.vel[2]) / 5.6, m = lerp(L.err0, L.err1, clamp((seenT - need * 0.5) / L.settle, 0, 1)) * (1 + run * 0.5)
+      errT -= DT
+      if (errT <= 0) { errT = R(0.22, 0.45); eX = R(-m, m); eY = R(-m, m) * 0.55 }
+      const ex = clamp(eX, -m, m), ey = clamp(eY, -m, m)
+      ty = Math.atan2(-dx, -dz) + ex * RAD - p.recY * RAD * L.comp
+      tp = Math.atan2(dy, dist) + ey * RAD - p.recP * RAD * L.comp
       const off = Math.hypot(wrap(Math.atan2(-dx, -dz) - yaw - p.recY * RAD), Math.atan2(dy, dist) - pitch - p.recP * RAD) * dist
-      const ready = seenT > L.react
-      pause -= DT; sideT -= DT; stop -= DT
-      if (sideT <= 0) { sideT = R(0.35, 0.9); side = rand(r) < 0.5 ? -1 : 1; if (rand(r) > L.strafe) side = 0 }
-      const fast = Math.hypot(p.vel[0], p.vel[2]) > RIFLE.speed * RIFLE.accurateSpeed
-      if (ready && off < 0.42 + 0.02 * dist && pause <= 0 && p.mag > 0) {
-        if (burst <= 0) { burst = Math.round(R(...L.burst) * (dist < 7 ? 2 : 1)); hold = p.mag }
-        if (fast && dist > 5) b |= brake(p)                     // 急停后再开枪
-        else { b |= BTN.FIRE; if (hold - p.mag >= burst) { burst = 0; pause = R(0.18, 0.42) } }
-      } else if (side) b |= side > 0 ? BTN.RIGHT : BTN.LEFT
-      if (dist > 11 && ready) b |= BTN.ADS
-      if (dist > 9 && burst > 0 && aimHead) b |= BTN.CROUCH
+      const ready = seenT > need, tol = w.pellets > 1 ? 0.6 + dist * 0.04 : w.scope ? 0.24 : (aimHead ? 0.26 : 0.4) + 0.02 * dist * (2 - L.comp)
+      pause -= DT; sideT -= DT; tap -= DT
+      if (sideT <= 0) { sideT = R(0.3, 0.85); side = rand(r) > L.strafe ? 0 : rand(r) < 0.5 ? -1 : 1 }
+      const fast = Math.hypot(p.vel[0], p.vel[2]) > w.speed * AIM.accurateSpeed, scoped = !w.scope || dist < 4 || p.ads > 0.97
+      if (ready && off < tol && pause <= 0 && p.mag > 0 && scoped) {
+        if (burst <= 0) { burst = Math.round(R(...L.burst) * (dist < 7 ? 2 : dist > 25 ? 0.6 : 1)); held = p.mag }
+        if (fast && dist > 4 && stopping && w.cls !== 'shotgun') b |= brake(p)                                                   // 急停后再开枪
+        else if (w.mode === 'auto') { b |= BTN.FIRE; if (held - p.mag >= burst) { burst = 0; pause = R(...L.rest) } }
+        else if (tap <= 0) { b |= BTN.FIRE; tap = Math.max(w.interval, 0.1) * (w.mode === 'semi' ? R(1.05, 1.7 - L.comp * 0.5) : 1) }
+      } else if (dist > rMax && !hide) b |= BTN.FWD | (side > 0 ? BTN.RIGHT : side < 0 ? BTN.LEFT : 0)
+      else if (dist < rMin) b |= BTN.BACK
+      else if (side) b |= side > 0 ? BTN.RIGHT : BTN.LEFT
+      if (w.cls === 'shotgun' && dist > 5) b = (b & ~BTN.BACK) | BTN.FWD
+      if (w.scope ? dist > 4 : dist > 11 && ready) b |= BTN.ADS
+      if (duck && burst > 0 && dist > 6) b |= BTN.CROUCH
+      if (p.mag === 0 && !w.shell && w.slot === 0 && dist < 12 && L.comp > 0.5) slot = 1                                          // 打空就切手枪
+      if (hide) b = (b & ~(BTN.FWD | BTN.BACK | BTN.LEFT | BTN.RIGHT | BTN.CROUCH)) | steer(p, yaw)
     } else {
-      burst = 0
-      if (p.mag < 12 && lostT > 0.7 && !p.reloadT) b |= BTN.RELOAD
-      const hunt = last && lostT < 6
-      want = hunt ? last : goal
-      repath -= DT
-      if (!want || repath <= 0 || !path.length) {
-        if (!hunt) { const i = nav.free[Math.floor(rand(r) * nav.free.length)]; goal = [nav.X(i), nav.h[i], nav.Z(i)]; want = goal }
-        path = nav.path(p.pos, want); repath = hunt ? 1.2 : 7
-        if (hunt && !path.length) last = null
-      }
-      const n = path[0]
-      if (n) {
-        const dx = n[0] - p.pos[0], dz = n[2] - p.pos[2], d = Math.hypot(dx, dz)
-        if (d < 0.45) path.shift()
-        const dir = Math.atan2(-dx, -dz)
-        const far = path[1] && d < 2 ? path[1] : n
-        ty = hunt && lostT < 2.5 ? Math.atan2(-(last[0] - p.pos[0]), -(last[2] - p.pos[2])) : Math.atan2(-(far[0] - p.pos[0]), -(far[2] - p.pos[2]))
-        look -= DT
-        const rel = wrap(dir - yaw)
-        if (Math.cos(rel) > 0.38) b |= BTN.FWD; else if (Math.cos(rel) < -0.38) b |= BTN.BACK
-        if (Math.sin(rel) > 0.38) b |= BTN.LEFT; else if (Math.sin(rel) < -0.38) b |= BTN.RIGHT
-        if (hunt && lostT > 1 && d < 3) b |= BTN.WALK
-        stuck = Math.hypot(p.vel[0], p.vel[2]) < 0.4 ? stuck + DT : 0
-        if (stuck > 0.6) { path = []; repath = 0; goal = null; last = null; stuck = 0; jump = 0.1 }
+      burst = 0; tap = 0
+      if (p.cur === load.slot && p.mag < w.mag * (L.comp > 0.5 ? 0.6 : 0.25) && lostT > lerp(0.2, 0.9, L.comp) && !p.reloadT) b |= BTN.RELOAD
+      const hunt = last && lostT < L.chase && !hide
+      repath -= DT; camp -= DT; slowT -= DT
+      if (camp > 0 && !hunt) {                                                                                                    // 架住一个角度
+        sweep += DT; ty = goal ? goal[3] + Math.sin(sweep * 0.8) * 0.25 : yaw
+        if (w.scope) b |= BTN.ADS
+      } else {
+        if (repath <= 0 || !path.length) {
+          if (!hunt && !hide) {
+            if (goal && !path.length && rand(r) < L.hold * (w.scope ? 2 : 1)) { camp = R(1.5, 4); goal[3] = open(p) } else goal = null
+            if (!goal) goal = roam()
+            if (slowT <= 0) slowT = rand(r) < L.walk ? R(2, 5) : -1
+          }
+          if (camp <= 0) path = nav.path(p.pos, hide || (hunt ? last : goal))
+          repath = hunt ? 1 : 7
+          if (hunt && !path.length) last = null
+        }
+        const n = path[0]
+        if (n) {
+          const d = Math.hypot(n[0] - p.pos[0], n[2] - p.pos[2]); if (d < 0.45) path.shift()
+          const far = path[1] && d < 2.2 ? path[1] : n
+          // 追击时盯着最后看到的位置；高水平会提前瞄向下一个拐角
+          const see = last && lostT < (L.hold ? 3 : 1), to = see ? last : L.lead > 0.7 && path[1] ? path[1] : far
+          ty = Math.atan2(-(to[0] - p.pos[0]), -(to[2] - p.pos[2]))
+          b |= steer(p, yaw)
+          if (hunt && L.hear > 0.7 && lostT > 1 && d < 3) b |= BTN.WALK
+          if (slowT > 0 && !hunt && !hide) b |= BTN.WALK
+          stuck = Math.hypot(p.vel[0], p.vel[2]) < 0.4 && !p.equipT ? stuck + DT : 0
+          if (stuck > 0.6) { path = []; repath = 0; goal = null; last = null; hide = null; stuck = 0; jump = 0.1 }
+        }
       }
     }
     jump -= DT; if (jump > 0) b |= BTN.JUMP
     // 视角：带惯性的跟踪，看起来像人手在甩枪
-    const k = L.turn * (foe ? 1 : 0.55), c = 2 * Math.sqrt(k * 12)
+    const k = L.turn * (foe ? 1 : 0.6), c = 2 * Math.sqrt(k * 12), cap = lerp(5, 14, clamp(L.turn / 19, 0, 1))
     vy += (wrap(ty - yaw) * k * 12 - vy * c) * DT; vp += ((tp - pitch) * k * 12 - vp * c) * DT
-    yaw = wrap(yaw + clamp(vy, -11, 11) * DT); pitch = clamp(pitch + clamp(vp, -8, 8) * DT, -1.4, 1.4)
-    return { seq, buttons: b, yaw, pitch }
+    yaw = wrap(yaw + clamp(vy, -cap, cap) * DT); pitch = clamp(pitch + clamp(vp, -cap * 0.7, cap * 0.7) * DT, -1.4, 1.4)
+    return { seq, buttons: b, yaw, pitch, slot, load: [load[0], load[1]] }
+  }
+  function steer(p, yaw) {
+    const n = path[0]; if (!n) return 0
+    const rel = wrap(Math.atan2(-(n[0] - p.pos[0]), -(n[2] - p.pos[2])) - yaw)
+    return (Math.cos(rel) > 0.38 ? BTN.FWD : Math.cos(rel) < -0.38 ? BTN.BACK : 0) | (Math.sin(rel) > 0.38 ? BTN.LEFT : Math.sin(rel) < -0.38 ? BTN.RIGHT : 0)
+  }
+  /* 视野最开阔的方向，架枪时朝那边 */
+  function open(p) {
+    let best = yaw, bd = 0
+    for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8 + R(-0.1, 0.1), d = W.raycast([p.pos[0], p.pos[1] + 1.5, p.pos[2]], [-Math.sin(a), 0, -Math.cos(a)], 40).t; if (d > bd) { bd = d; best = a } }
+    return best
   }
   function brake(p) {
     const f = -Math.sin(yaw) * p.vel[0] - Math.cos(yaw) * p.vel[2], r2 = Math.cos(yaw) * p.vel[0] - Math.sin(yaw) * p.vel[2]

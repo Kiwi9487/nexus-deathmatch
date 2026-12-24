@@ -5,8 +5,10 @@ import { createWorld } from '../next/core/world.js'
 import { createNav } from '../next/core/nav.js'
 import { createBot } from '../next/core/bot.js'
 import { addPlayer, createSim, createState, restore, snapshot, spreadDeg } from '../next/core/sim.js'
-import { BTN, DT, MOVE, RIFLE } from '../next/core/constants.js'
+import { AIM, BTN, DT, MOVE } from '../next/core/constants.js'
+import { WEAPONS, damageAt, validLoadout } from '../next/core/weapons.js'
 
+const RIFLE = WEAPONS.nx4
 const layout = JSON.parse(fs.readFileSync(new URL('../next/core/layout.json', import.meta.url)))
 const world = createWorld(layout), nav = createNav(world)
 let n = 0
@@ -25,7 +27,7 @@ test('急停：反向键比松键停得快，且都在 0.12 秒内停稳', () =>
     run(sim, 40, (i) => ({ 1: { seq: i + 1, buttons: BTN.FWD, yaw: -Math.PI / 2, pitch: 0 } }))
     assert.ok(Math.hypot(a.vel[0], a.vel[2]) > RIFLE.speed * 0.97)
     let t = 0
-    while (Math.hypot(a.vel[0], a.vel[2]) > RIFLE.speed * RIFLE.accurateSpeed && t < 64) { sim.step({ 1: { seq: 99 + t, buttons: btn, yaw: -Math.PI / 2, pitch: 0 } }); t++ }
+    while (Math.hypot(a.vel[0], a.vel[2]) > RIFLE.speed * AIM.accurateSpeed && t < 64) { sim.step({ 1: { seq: 99 + t, buttons: btn, yaw: -Math.PI / 2, pitch: 0 } }); t++ }
     return t * DT
   }
   const c = stop(BTN.BACK), f = stop(0)
@@ -62,6 +64,30 @@ test('跳上装卸台、走上台阶', () => {
   run(sim, 90, (i) => ({ 1: { seq: i + 1, buttons: BTN.FWD, yaw: -Math.PI / 2, pitch: 0 } })); assert.ok(a.pos[1] > 0.7, `y=${a.pos[1]} x=${a.pos[0]}`)
   assert.ok(MOVE.jumpV ** 2 / (2 * MOVE.gravity) > 0.8)
 })
+test('每把枪：射速、弹匣、伤害都按表执行', () => {
+  for (const w of Object.values(WEAPONS)) {
+    const { sim, a, b } = fresh(); place(a, -2, 9.5, Math.PI); place(b, 13, -10); a.load = w.slot ? ['nx4', w.id] : [w.id, 'p9']; a.cur = w.slot; a.gun = w.id; a.mag = w.mag; a.mags = a.load.map((g) => WEAPONS[g].mag)
+    const at = []; for (let i = 0; i < 64 * 14 && at.length < w.mag; i++) { a.recP = a.recY = 0; if (sim.step({ 1: { seq: i + 1, buttons: w.mode === 'auto' || i % 2 ? BTN.FIRE : 0, yaw: Math.PI, pitch: 0 } }).some((e) => e.t === 'shot')) at.push(i) }
+    assert.equal(at.length, w.mag, w.id); const rate = (at.at(-1) - at[0]) * DT / (w.mag - 1); assert.ok(Math.abs(rate - w.interval) < DT * 1.1, `${w.id} 间隔 ${rate.toFixed(3)} 应为 ${w.interval.toFixed(3)}`)
+    assert.ok(damageAt(w, 5, 'head') > damageAt(w, 5, 'body') && damageAt(w, 5, 'body') > damageAt(w, 5, 'legs')); assert.ok(damageAt(w, 60, 'body') <= damageAt(w, 5, 'body'))
+  }
+})
+test('霰弹枪贴脸一枪倒，十五米外不行；重狙打身体一枪倒', () => {
+  const shoot = (id, d) => { const { sim, a, b } = fresh(); a.load = [id, 'p9']; a.gun = id; a.mag = WEAPONS[id].mag; place(a, 5, 9.5, 0); place(b, 5, 9.5 - d, Math.PI); a.ads = 1; const ev = run(sim, 2, (i) => ({ 1: { seq: i + 1, buttons: BTN.ADS | (i ? BTN.FIRE : 0), yaw: 0, pitch: Math.atan2(-0.42, d) } })); return ev.filter((e) => e.t === 'hit').reduce((x, e) => x + e.dmg, 0) }
+  assert.ok(shoot('g12', 2) >= 150, 'g12 近'); assert.ok(shoot('g12', 14) < 100, 'g12 远'); assert.ok(shoot('x50', 14) >= 150, 'x50')
+})
+test('换枪、重选武器：弹药各自保留，重选立即生效，非法组合被忽略', () => {
+  const { sim, a, b } = fresh(); place(b, 13, -10); a.mag = 11
+  run(sim, 1, () => ({ 1: { seq: 1, buttons: 0, yaw: 0, pitch: 0, slot: 1 } })); assert.equal(a.gun, 'p9'); assert.equal(a.mag, WEAPONS.p9.mag); assert.ok(a.equipT > 0)
+  run(sim, 1, () => ({ 1: { seq: 2, buttons: 0, yaw: 0, pitch: 0, slot: 0 } })); assert.equal(a.gun, 'nx4'); assert.equal(a.mag, 11)
+  const ev = run(sim, 1, () => ({ 1: { seq: 3, buttons: 0, yaw: 0, pitch: 0, load: ['x50', 'p9'] } })); assert.equal(a.gun, 'x50'); assert.equal(a.mag, 5); assert.equal(ev.filter((e) => e.t === 'draw').length, 1)
+  run(sim, 1, () => ({ 1: { seq: 4, buttons: 0, yaw: 0, pitch: 0, load: ['p9', 'nx4'] } })); assert.equal(a.gun, 'x50'); assert.ok(!validLoadout(['p9', 'nx4']) && !validLoadout(['nope', 'p9']))
+})
+test('逐发装填：一发一发压，中途可以打断开枪', () => {
+  const { sim, a, b } = fresh(); place(b, 13, -10); a.load = ['g12', 'p9']; a.gun = 'g12'; a.mag = 1
+  const ev = run(sim, 100, (i) => ({ 1: { seq: i + 1, buttons: i ? 0 : BTN.RELOAD, yaw: 0, pitch: 0 } })), k = ev.filter((e) => e.t === 'shell').length; assert.ok(k >= 1 && a.mag === 1 + k && a.reloadT > 0)
+  assert.equal(run(sim, 3, (i) => ({ 1: { seq: 200 + i, buttons: BTN.FIRE, yaw: 0, pitch: 0 } })).filter((e) => e.t === 'shot').length, 1)
+})
 const duel = (secs, seed, snapAt) => {
   let s = createState(seed), sim = createSim(world, s); s.phase = 'live'
   addPlayer(s, 1, 'A', true); addPlayer(s, 2, 'B', true)
@@ -80,5 +106,25 @@ test('AI 对战 4 分钟：双方都有击杀，不出界、不卡死', () => {
   const { s, log } = duel(240, 21), c = (k) => log.filter((x) => x === k).length
   console.log('   击杀', s.players.map((p) => `${p.name}:${p.kills}`).join(' '), '开枪', c('shot'), '命中率', s.players.map((p) => (p.hits / p.shots * 100).toFixed(0) + '%').join(' '), '爆头', s.players.map((p) => p.heads).join('/'))
   assert.ok(s.players.every((p) => p.kills > 2)); assert.equal(s.players[0].deaths, s.players[1].kills)
+})
+test('敌人水平逐级变强', () => {
+  const fight = (x, y, seed) => {
+    const s = createState(seed), sim = createSim(world, s); s.phase = 'live'; s.timeLeft = 1e9; addPlayer(s, 1, 'A', true); addPlayer(s, 2, 'B', true)
+    const bots = [createBot(sim, nav, 1, x, seed), createBot(sim, nav, 2, y, seed + 5)]
+    for (let i = 0; i < 200 * 64 && s.phase === 'live'; i++) for (const e of sim.step({ 1: bots[0].think(), 2: bots[1].think() })) if (e.t === 'shot') bots[2 - e.id].hear(e.from, WEAPONS[e.gun].loud); else if (e.t === 'step' && e.loud) bots[2 - e.id].hear(e.pos, 11)
+    return s.players.map((p) => p.kills)
+  }
+  for (const [x, y, need] of [['easy', 'normal', 2], ['normal', 'hard', 2], ['hard', 'elite', 1.5]]) {
+    const r = [3, 14].map((k) => fight(x, y, k)).reduce((m, v) => [m[0] + v[0], m[1] + v[1]]); console.log(`   ${x} ${r[0]} : ${r[1]} ${y}`); assert.ok(r[1] >= r[0] * need, `${x} 对 ${y} 差距不够`)
+  }
+})
+test('多人混战：四种水平、多种枪同场，不报错不出界', () => {
+  const s = createState(5), sim = createSim(world, s), ids = Object.keys(WEAPONS), side = ids.filter((g) => WEAPONS[g].slot), main = ids.filter((g) => !WEAPONS[g].slot); s.phase = 'live'; s.timeLeft = 1e9
+  const lv = ['easy', 'normal', 'hard', 'elite', 'normal', 'hard', 'easy', 'elite', 'normal', 'hard'], bots = lv.map((l, i) => { const p = addPlayer(s, i + 1, 'P' + i, true); p.load = [main[i % main.length], side[i % 2]]; p.gun = p.load[i === 4 ? 1 : 0]; p.mag = WEAPONS[p.gun].mag; return createBot(sim, nav, i + 1, l, i) }), used = new Set()
+  for (let i = 0; i < 90 * 64 && s.phase === 'live'; i++) {
+    for (const e of sim.step(Object.fromEntries(bots.map((b, k) => [k + 1, b.think()])))) if (e.t === 'shot') { used.add(e.gun); bots.forEach((b, k) => { if (k + 1 !== e.id) b.hear(e.from, WEAPONS[e.gun].loud) }) }
+    for (const p of s.players) if (p.alive) assert.ok(Math.abs(p.pos[0]) < world.size[0] / 2 && Math.abs(p.pos[2]) < world.size[1] / 2 && p.pos[1] > -0.01, `出界 ${p.pos}`)
+  }
+  console.log('   击杀', s.players.map((p) => p.kills).join(' '), '用过', used.size, '把枪'); assert.ok(s.players.reduce((a, p) => a + p.kills, 0) > 15)
 })
 console.log(`\n${n} 项通过`)

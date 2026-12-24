@@ -1,17 +1,19 @@
 /* 权威模拟：输入 = 每个玩家每个 tick 一条指令，输出 = 新状态 + 事件。
  * 同样的初始状态和指令序列必然得到同样的结果，因此以后可以原样搬到服务器上跑。 */
-import { BODY, BTN, DT, HISTORY_TICKS, MATCH, MOVE, RECOIL, RIFLE } from './constants.js'
+import { AIM, BODY, BTN, DT, HISTORY_TICKS, MATCH, MOVE } from './constants.js'
+import { DEFAULT_LOADOUT, WEAPONS, damageAt, gunOf, validLoadout } from './weapons.js'
 import { RAD, approach, clamp, dirFrom, lerp, rand, rayCapsule, raySphere } from './math.js'
 
 export function createState(seed = 1) {
   return { tick: 0, seed, phase: 'countdown', phaseT: MATCH.countdown, timeLeft: MATCH.timeSec, winner: null, players: [] }
 }
 
-export function addPlayer(state, id, name, isBot = false) {
+export function addPlayer(state, id, name, isBot = false, load = DEFAULT_LOADOUT) {
   const p = {
     id, name, isBot, pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, ground: true, crouch: 0,
     hp: BODY.hp, armor: BODY.armor, alive: false, respawnT: 0, invuln: 0,
-    mag: RIFLE.mag, reloadT: 0, cool: 0, equipT: 0, ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, trig: false,
+    load: [...load], cur: 0, gun: load[0], mags: load.map((g) => WEAPONS[g].mag),   // 主武器、副武器
+    mag: WEAPONS[load[0]].mag, reloadT: 0, cool: 0, equipT: 0, ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, trig: false, want: 0, burst: 0,
     jumpHeld: false, stepD: 0, killer: null,
     kills: 0, deaths: 0, streak: 0, best: 0, shots: 0, hits: 0, heads: 0, lastSeq: 0,
   }
@@ -40,11 +42,11 @@ export function rayPlayer(o, d, pos, yaw, crouch) {
 }
 
 export function spreadDeg(p) {
-  const sp = Math.hypot(p.vel[0], p.vel[2]) / RIFLE.speed
-  let s = lerp(RIFLE.spreadHip, RIFLE.spreadAds, p.ads) * lerp(1, RIFLE.spreadCrouch, p.crouch)
-  if (sp > RIFLE.accurateSpeed) s += lerp(RIFLE.spreadWalk, RIFLE.spreadMove, clamp((sp - RIFLE.accurateSpeed) / (1 - RIFLE.accurateSpeed), 0, 1)) * lerp(1, 0.8, p.ads)
-  if (!p.ground) s += RIFLE.spreadAir
-  return s + p.bloom
+  const w = gunOf(p), sp = Math.hypot(p.vel[0], p.vel[2]) / w.speed
+  let s = lerp(w.spreadHip, w.spreadAds, p.ads) * lerp(1, w.spreadCrouch, p.crouch)
+  if (sp > AIM.accurateSpeed) s += lerp(w.spreadWalk, w.spreadMove, clamp((sp - AIM.accurateSpeed) / (1 - AIM.accurateSpeed), 0, 1)) * lerp(1, 0.8, p.ads)
+  if (!p.ground) s += w.spreadAir
+  return Math.max(0, s + p.bloom)
 }
 
 export function createSim(world, state) {
@@ -67,10 +69,20 @@ export function createSim(world, state) {
     }
     Object.assign(p, {
       pos: [best.x, best.y, best.z], vel: [0, 0, 0], yaw: best.yaw, pitch: 0, ground: true, crouch: 0,
-      hp: BODY.hp, armor: BODY.armor, alive: true, invuln: MATCH.invuln, mag: RIFLE.mag, reloadT: 0, cool: 0, equipT: RIFLE.equip,
+      hp: BODY.hp, armor: BODY.armor, alive: true, invuln: MATCH.invuln, reloadT: 0, cool: 0, want: 0, burst: 0,
       ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, stepD: 0, killer: null,
     })
+    refill(p); p.cur = 0; draw(p)
     return best
+  }
+  function refill(p) { p.mags = p.load.map((g) => WEAPONS[g].mag); p.mag = p.mags[p.cur] }
+  function draw(p) { p.gun = p.load[p.cur]; p.mag = p.mags[p.cur]; p.equipT = gunOf(p).equip; p.reloadT = 0; p.cool = 0; p.want = 0; p.burst = 0; p.shot = 0; p.bloom = 0; p.ads = 0 }
+  /* 换枪 / 重选武器：死斗里随时可以 */
+  function arm(p, c, ev) {
+    if (c.load && validLoadout(c.load) && (c.load[0] !== p.load[0] || c.load[1] !== p.load[1])) {
+      const k = c.load[p.cur] !== p.load[p.cur] ? p.cur : c.load[0] !== p.load[0] ? 0 : 1
+      p.mags[p.cur] = p.mag; p.load.forEach((g, i) => { if (g !== c.load[i]) p.mags[i] = WEAPONS[c.load[i]].mag }); p.load = [...c.load]; p.cur = k; draw(p); ev.push({ t: 'draw', id: p.id, gun: p.gun })
+    } else if ((c.slot === 0 || c.slot === 1) && c.slot !== p.cur) { p.mags[p.cur] = p.mag; p.cur = c.slot; draw(p); ev.push({ t: 'draw', id: p.id, gun: p.gun }) }
   }
 
   function step(cmds) {
@@ -103,6 +115,7 @@ export function createSim(world, state) {
   function control(p, c, ev) {
     p.invuln = Math.max(0, p.invuln - DT)
     if (c.seq && Number.isFinite(c.yaw) && Number.isFinite(c.pitch)) { p.yaw = c.yaw; p.pitch = clamp(c.pitch, -1.54, 1.54) }
+    arm(p, c, ev)
     const b = c.buttons, live = state.phase === 'live'
     move(p, live ? b : b & BTN.CROUCH, ev)
     weapon(p, live ? b : b & BTN.INSPECT, c, ev)
@@ -118,7 +131,7 @@ export function createSim(world, state) {
     const f = (b & BTN.FWD ? 1 : 0) - (b & BTN.BACK ? 1 : 0), r = (b & BTN.RIGHT ? 1 : 0) - (b & BTN.LEFT ? 1 : 0)
     const l = Math.hypot(f, r) || 1, sy = Math.sin(p.yaw), cy = Math.cos(p.yaw)
     const wx = (-sy * f + cy * r) / l, wz = (-cy * f - sy * r) / l
-    let sp = RIFLE.speed * lerp(1, MOVE.adsMul, p.ads)
+    let sp = gunOf(p).speed * lerp(1, MOVE.adsMul, p.ads)
     if (b & BTN.WALK) sp *= MOVE.walk
     sp *= lerp(1, MOVE.crouch, p.crouch)
     const moving = f || r
@@ -161,72 +174,92 @@ export function createSim(world, state) {
     }
     if (p.ground) {
       p.stepD += Math.hypot(pos[0] - ox, pos[2] - oz)
-      const loud = Math.hypot(vel[0], vel[2]) > RIFLE.speed * 0.62
+      const loud = Math.hypot(vel[0], vel[2]) > gunOf(p).speed * 0.62
       if (p.stepD > (loud ? 2.05 : 1.35)) { p.stepD = 0; ev.push({ t: 'step', id: p.id, loud, pos: [...pos] }) }
     }
   }
 
   function weapon(p, b, c, ev) {
-    p.cool = Math.max(0, p.cool - DT); p.equipT = Math.max(0, p.equipT - DT); p.sinceShot += DT
-    if (p.sinceShot > RIFLE.recoilHold) {
-      const k = Math.exp(-RIFLE.recoilRecover * DT)
+    const w = gunOf(p)
+    p.cool = Math.max(0, p.cool - DT); p.equipT = Math.max(0, p.equipT - DT); p.sinceShot += DT; p.want = Math.max(0, p.want - DT)
+    if (p.sinceShot > Math.max(w.recoilHold, Math.min(0.2, w.interval * 1.1))) {
+      const k = Math.exp(-w.recoilRecover * DT)
       p.recP *= k; p.recY *= k
-      if (p.sinceShot > 0.28) p.shot = 0; else if (p.shot > 0 && Math.abs(p.recP) < 0.4) p.shot = Math.max(0, p.shot - 1)
+      if (p.sinceShot > Math.max(0.28, w.interval * 1.6)) p.shot = 0; else if (p.shot > 0 && Math.abs(p.recP) < 0.4) p.shot = Math.max(0, p.shot - 1)
     }
-    p.bloom = Math.max(0, p.bloom - RIFLE.bloomRecover * DT * (p.sinceShot > RIFLE.interval * 1.2 ? 1 : 0.12))
+    p.bloom = approach(p.bloom, 0, w.bloomRecover * DT * (p.sinceShot > w.interval * 1.2 ? 1 : 0.12))
+    const fire = !!(b & BTN.FIRE), edge = fire && !p.trig, auto = w.mode === 'auto'
+    p.trig = fire
+    if (edge) p.want = Math.max(AIM.buffer, DT * 1.5)
     if (p.reloadT > 0) {
       const was = p.reloadT; p.reloadT -= DT
-      const mark = RIFLE.reload - RIFLE.reloadCommit
-      if (was > mark && p.reloadT <= mark) { p.mag = RIFLE.mag; ev.push({ t: 'magin', id: p.id }) }
-      if (p.reloadT <= 0) p.reloadT = 0
+      if (w.shell) {                                       // 逐发装填：随时可以打断开枪
+        if (edge && p.mag > 0) p.reloadT = 0
+        else if (p.reloadT <= 0) { p.mag++; ev.push({ t: 'shell', id: p.id }); p.reloadT = p.mag < w.mag ? w.shell.each : 0; if (!p.reloadT) { p.cool = Math.max(p.cool, 0.3); ev.push({ t: 'magin', id: p.id }) } }
+      } else {
+        const mark = w.reload - w.reloadCommit
+        if (was > mark && p.reloadT <= mark) { p.mag = w.mag; ev.push({ t: 'magin', id: p.id }) }
+        if (p.reloadT <= 0) p.reloadT = 0
+      }
     }
-    const reloading = p.reloadT > RIFLE.reload - RIFLE.reloadCommit
-    p.ads = approach(p.ads, b & BTN.ADS && !p.reloadT && !p.equipT ? 1 : 0, DT / RIFLE.adsTime)
-    const fire = !!(b & BTN.FIRE), edge = fire && !p.trig
-    p.trig = fire
-    if ((b & BTN.RELOAD || (p.mag === 0 && (edge || p.sinceShot > 0.25))) && !p.reloadT && !p.equipT && p.mag < RIFLE.mag) {
+    const reloading = p.reloadT > (w.shell ? 0 : w.reload - w.reloadCommit), cycling = w.scope === 2 && p.cool > 0.3   // 重狙拉栓时退镜
+    p.ads = approach(p.ads, b & BTN.ADS && !p.reloadT && !p.equipT && !cycling ? 1 : 0, DT / w.adsTime)
+    if ((b & BTN.RELOAD || (p.mag === 0 && (edge || p.sinceShot > Math.max(0.25, w.interval * 0.9)))) && !p.reloadT && !p.equipT && p.mag < w.mag) {
       if (p.mag === 0 && edge) ev.push({ t: 'dry', id: p.id })
-      p.reloadT = RIFLE.reload; ev.push({ t: 'reload', id: p.id, empty: p.mag === 0 })
+      p.burst = 0; p.reloadT = w.shell ? w.shell.start + w.shell.each : w.reload; ev.push({ t: 'reload', id: p.id, empty: p.mag === 0 })
       return
     }
-    if (!fire || p.cool > 0 || p.equipT > 0 || reloading || p.mag <= 0) return
-    p.reloadT = 0; p.invuln = 0
-    shoot(p, c, ev)
+    if (p.mag <= 0) p.burst = 0
+    if (w.burst && p.ads > 0.5 && !p.burst && p.want && p.cool <= 0 && p.mag > 0) p.burst = w.burst.n                    // 开镜三连发
+    const go = p.burst > 0 || (w.burst && p.ads > 0.5 ? false : auto ? fire : p.want > 0)
+    if (!go || p.cool > 0 || p.equipT > 0 || reloading || p.mag <= 0) return
+    p.reloadT = 0; p.invuln = 0; p.want = 0
+    shoot(p, w, c, ev)
+    if (p.burst > 0 && --p.burst === 0) p.cool += w.burst.gap
   }
 
-  function shoot(p, c, ev) {
-    p.mag--; p.cool += RIFLE.interval; p.shots++
-    const a = Math.sqrt(rand(state)) * spreadDeg(p) * RAD, th = rand(state) * Math.PI * 2
-    const yaw = p.yaw + p.recY * RAD, pitch = p.pitch + p.recP * RAD
+  function shoot(p, w, c, ev) {
+    p.mag--; p.cool += w.interval; p.shots++
+    const cone = spreadDeg(p) * RAD, yaw = p.yaw + p.recY * RAD, pitch = p.pitch + p.recP * RAD
     const o = [p.pos[0], p.pos[1] + eyeHeight(p), p.pos[2]]
     const f = dirFrom(yaw, pitch), rt = [Math.cos(yaw), 0, -Math.sin(yaw)]
     const up = [rt[1] * f[2] - rt[2] * f[1], rt[2] * f[0] - rt[0] * f[2], rt[0] * f[1] - rt[1] * f[0]]
-    const sx = Math.cos(th) * Math.tan(a), sy = Math.sin(th) * Math.tan(a)
-    const d = [f[0] + rt[0] * sx + up[0] * sy, f[1] + rt[1] * sx + up[1] * sy, f[2] + rt[2] * sx + up[2] * sy]
-    const n = Math.hypot(...d); d[0] /= n; d[1] /= n; d[2] /= n
-
-    const wall = world.raycast(o, d, RIFLE.range)
-    let t = wall.t, hit = null, zone = null
     // 联机时 c.back 是客户端看到的画面落后服务器几个 tick，本地对局恒为 0
     const back = clamp(c.back | 0, 0, history.length - 1), past = back ? history[history.length - 1 - back] : null
-    for (const q of state.players) {
-      if (q === p || !q.alive) continue
-      const s = past?.find((h) => h.id === q.id && h.alive) || q
-      const r = rayPlayer(o, d, s.pos, s.yaw, s.crouch)
-      if (r.t < t) { t = r.t; hit = q; zone = r.zone }
+    const rays = [], sum = new Map()
+    for (let i = 0; i < w.pellets; i++) {
+      // 霰弹按圈均匀铺开再加扰动，避免全部扎堆；单发枪偏向中心
+      const a = (w.pellets > 1 ? Math.sqrt((i + rand(state)) / w.pellets) : Math.sqrt(rand(state))) * cone, th = w.pellets > 1 ? i * 2.39996 + rand(state) * 1.2 : rand(state) * Math.PI * 2
+      const sx = Math.cos(th) * Math.tan(a), sy = Math.sin(th) * Math.tan(a)
+      const d = [f[0] + rt[0] * sx + up[0] * sy, f[1] + rt[1] * sx + up[1] * sy, f[2] + rt[2] * sx + up[2] * sy]
+      const n = Math.hypot(...d); d[0] /= n; d[1] /= n; d[2] /= n
+      const wall = world.raycast(o, d, w.range)
+      let t = wall.t, hit = null, zone = null
+      for (const q of state.players) {
+        if (q === p || !q.alive) continue
+        const s = past?.find((h) => h.id === q.id && h.alive) || q
+        const r = rayPlayer(o, d, s.pos, s.yaw, s.crouch)
+        if (r.t < t) { t = r.t; hit = q; zone = r.zone }
+      }
+      const end = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t]
+      rays.push({ to: end, dir: d, n: hit ? null : wall.n, mat: hit ? 'flesh' : wall.n ? wall.mat : null })
+      if (hit) {
+        const s = sum.get(hit) || { dmg: 0, zone, at: end, dir: d }
+        s.dmg += damageAt(w, t, zone); if (zone === 'head') s.zone = 'head'
+        sum.set(hit, s)
+      }
     }
-    const end = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t]
-    ev.push({ t: 'shot', id: p.id, from: o, to: end, dir: d, n: hit ? null : wall.n, mat: hit ? 'flesh' : wall.n ? wall.mat : null, i: p.shot })
-    const k = lerp(1, RIFLE.recoilAds, p.ads) * lerp(1, RIFLE.recoilCrouch, p.crouch), [rp, ry] = RECOIL[Math.min(p.shot, RECOIL.length - 1)]
+    ev.push({ t: 'shot', id: p.id, gun: w.id, from: o, i: p.shot, ...rays[0], more: rays.length > 1 ? rays.slice(1) : undefined })
+    const k = lerp(1, w.recoilAds, p.ads) * lerp(1, AIM.recoilCrouch, p.crouch), [rp, ry] = w.pattern[Math.min(p.shot, w.pattern.length - 1)]
     p.recP += rp * k; p.recY += ry * k; p.shot++; p.sinceShot = 0
-    p.bloom = Math.min(RIFLE.bloomMax, p.bloom + RIFLE.bloom)
-    if (hit) damage(hit, p, zone, end, d, ev)
+    p.bloom = w.bloom < 0 ? Math.max(-w.bloomMax, p.bloom + w.bloom) : Math.min(w.bloomMax, p.bloom + w.bloom)
+    if (sum.size) { p.hits++; if ([...sum.values()].some((s) => s.zone === 'head')) p.heads++ }
+    for (const [q, s] of sum) damage(q, p, s, ev)
   }
 
-  function damage(v, by, zone, at, dir, ev) {
-    by.hits++; if (zone === 'head') by.heads++
+  function damage(v, by, { zone, dmg, at, dir }, ev) {
+    if (!v.alive) return
     if (v.invuln > 0) { ev.push({ t: 'hit', id: v.id, by: by.id, zone, dmg: 0, at, dir, block: true }); return }
-    let dmg = RIFLE.dmg[zone]
     const soak = Math.min(v.armor, dmg)
     v.armor -= soak; v.hp -= dmg - soak
     const kill = v.hp <= 0
@@ -234,8 +267,8 @@ export function createSim(world, state) {
     if (!kill) return
     v.hp = 0; v.alive = false; v.deaths++; v.streak = 0; v.respawnT = MATCH.respawn; v.killer = by.id
     by.kills++; by.streak++; by.best = Math.max(by.best, by.streak)
-    by.hp = BODY.hp; by.armor = BODY.armor; by.mag = RIFLE.mag; by.reloadT = 0     // 死斗规则：击杀回满
-    ev.push({ t: 'kill', id: v.id, by: by.id, zone, at, dir })
+    by.hp = BODY.hp; by.armor = BODY.armor; refill(by); by.reloadT = 0             // 死斗规则：击杀回满
+    ev.push({ t: 'kill', id: v.id, by: by.id, zone, at, dir, gun: by.gun })
   }
 }
 
