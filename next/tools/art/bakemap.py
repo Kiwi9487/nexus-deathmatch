@@ -58,9 +58,10 @@ def ground(x,y,top):
         if abs(dx*c+dy*s)<=b['h'][0] and abs(-dx*s+dy*c)<=b['h'][1] and b['c'][2]+b['h'][2]<=top: z=max(z,b['c'][2]+b['h'][2])
     return z
 def probes():
-    bm=bmesh.new()
-    for j in range(D):
-        for i in range(W): bmesh.ops.create_cube(bm,size=.04,matrix=Matrix.Translation((i+.5,j+.5,ground(i+.5,j+.5,lay['navY']+.05)+1.25)))
+    bm=bmesh.new(); up=lay.get('spawnY') or 0          # 有二楼的地图烘两层：楼下一层、楼上一层
+    for top in ([up,lay['navY']+.05] if up else [lay['navY']+.05]):
+        for j in range(D):
+            for i in range(W): bmesh.ops.create_cube(bm,size=.04,matrix=Matrix.Translation((i+.5,j+.5,ground(i+.5,j+.5,top)+1.25)))
     pm=bpy.data.meshes.new('PROBE'); bm.to_mesh(pm); bm.free(); P=bpy.data.objects.new('PROBE',pm); bpy.context.scene.collection.objects.link(P)
     for a in ('visible_diffuse','visible_glossy','visible_shadow'): setattr(P,a,False)
     m=bpy.data.materials.new('w'); m.use_nodes=True; pm.materials.append(m); return P

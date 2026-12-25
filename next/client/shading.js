@@ -10,7 +10,7 @@ export const CONTACTS = 5              // 同时有接触阴影的角色数
 export const U = {
   nxSunMap: { value: null }, nxDynMap: { value: null }, nxDynMap2: { value: null },
   nxSunMat: { value: new THREE.Matrix4() }, nxDynMat: { value: new THREE.Matrix4() }, nxDynMat2: { value: new THREE.Matrix4() },
-  nxDynOn: { value: 0 },
+  nxDynOn: { value: 0 }, nxSelfMap: { value: null }, nxSelfMat: { value: new THREE.Matrix4() },
   nxChars: { value: Array.from({ length: CONTACTS }, () => new THREE.Vector4(0, -99, 0, 0)) },
   nxFlash: { value: new THREE.Vector4(0, 0, 0, 0) },
   nxTime: { value: 0 }, nxSunW: { value: SUN_DIR }, nxSunK: { value: new THREE.Vector3(0.00085, 0.00098, 0.0002) },
@@ -87,6 +87,9 @@ uniform highp sampler2DShadow nxSunMap;
 #ifndef NX_NODYN
 uniform highp sampler2DShadow nxDynMap; uniform highp sampler2DShadow nxDynMap2; uniform mat4 nxDynMat2;
 #endif
+#ifdef NX_SELF
+uniform highp sampler2DShadow nxSelfMap; uniform mat4 nxSelfMat;
+#endif
 uniform mat4 nxSunMat; uniform mat4 nxDynMat; uniform float nxDynOn;
 uniform vec3 nxSunW; uniform vec3 nxSunK; uniform vec4 nxFog; uniform float nxAmb;
 uniform vec4 nxChars[${CONTACTS}]; uniform vec4 nxFlash;
@@ -133,6 +136,13 @@ float nxSunVis(vec3 n, float ndl){
     v = nxTap(nxSunMap, vec3(s.xy, s.z - nxSunK.z), nxSunK.xy, a);
   #endif
   }
+  #ifdef NX_SELF
+  {
+    // 枪和手互相投下的影子：专用的一张小图，每个像素不到一毫米
+    vec3 d = (nxSelfMat * vec4(nxP + n * mix(0.006, 0.0022, clamp(ndl, 0.0, 1.0)), 1.0)).xyz * 0.5 + 0.5;
+    if (all(greaterThan(d.xy, vec2(0.01))) && all(lessThan(d.xy, vec2(0.99))) && d.z < 1.0) v = min(v, nxTap(nxSelfMap, vec3(d.xy, d.z - 0.0009), vec2(0.0032), a));
+  }
+  #endif
   #ifndef NX_NODYN
   if (nxDynOn > 0.5) {
     // 近处一张细的（自己和身边的人），远处一张粗的
@@ -199,6 +209,11 @@ const SURFACE = `
   roughnessFactor = clamp(roughnessFactor + (n2.r - 0.5) * 0.16, 0.05, 1.0);
   float foot = (1.0 - smoothstep(0.05, 0.35 + 0.7 * n2.r, nxP.y)) * (1.0 - smoothstep(0.3, 0.7, a.y));
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.60, 0.56, 0.50), foot);
+  if (a.y < 0.3) {                                 // 雨水年复一年冲下来的竖痕，粗细深浅不一，往下渐淡
+    float r = texture2D(nxNoise, vec2(q.x * 0.9, q.y * 0.035 + 0.2)).g * 0.6 + texture2D(nxNoise, vec2(q.x * 3.7, q.y * 0.06)).r * 0.4;
+    float k = smoothstep(0.56, 0.74, r) * smoothstep(0.25, 0.75, n1.r + 0.12) * (0.45 + 0.55 * n2.r);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(0.66, 0.63, 0.58), k); roughnessFactor = min(1.0, roughnessFactor + 0.08 * k);
+  }
   float near = 1.0 - smoothstep(1.2, 5.0, distance(nxP, cameraPosition));
   if (near > 0.01) {                               // 贴近看时补上细颗粒和微小起伏，贴图不会糊成一片
     vec2 u = q * 2.9, e = vec2(0.0035, 0.0); float h0 = textureLod(nxNoise, u, 0.0).g, m = textureLod(nxNoise, q * 9.7, 0.0).g;
@@ -226,13 +241,21 @@ vec3 nxRoom = vec3(0.0);
   g = abs(g.x) > abs(g.z) ? vec3(sign(g.x), 0.0, 0.0) : vec3(0.0, 0.0, sign(g.z)); vec3 t = vec3(g.z, 0.0, -g.x);
   vec3 S = vec3(3.1, 3.0, 3.8), d = vec3(dot(v, t), v.y, max(dot(v, -g), 0.02)); vec2 p = vec2(dot(nxP, t) + 0.4, nxP.y + 0.05), c = floor(p / S.xy), f = p - c * S.xy;
   vec3 id = vec3(c, dot(nxP, g) > 0.0 ? 1.0 : 2.0) + g * 7.0; float r = nxHash(id), r2 = nxHash(id + 3.7);
-  float tx = ((d.x > 0.0 ? S.x : 0.0) - f.x) / (abs(d.x) < 1e-4 ? 1e-4 : d.x), ty = ((d.y > 0.0 ? S.y : 0.0) - f.y) / (abs(d.y) < 1e-4 ? 1e-4 : d.y), tz = S.z / d.z, m = min(tz, min(tx, ty));
+  float tx = ((d.x > 0.0 ? S.x : 0.0) - f.x) / (d.x > 0.0 ? max(d.x, 1e-4) : min(d.x, -1e-4)), ty = ((d.y > 0.0 ? S.y : 0.0) - f.y) / (d.y > 0.0 ? max(d.y, 1e-4) : min(d.y, -1e-4)), tz = S.z / d.z, m = min(tz, min(tx, ty));
   vec3 h = vec3(f, 0.0) + d * m, wall = mix(vec3(0.34, 0.30, 0.25), vec3(0.24, 0.28, 0.31), r2);
   vec3 k = m == ty ? (d.y > 0.0 ? vec3(0.42) : vec3(0.13, 0.09, 0.06)) : wall * (m == tz ? 1.0 : 0.72);
   if (m == tz) { vec2 q = abs(h.xy - vec2(S.x * (0.3 + 0.4 * r2), 1.45)); if (q.x < 0.42 && q.y < 0.34) k *= 0.35; if (h.y < 0.95 && abs(h.x - S.x * r) < 0.75) k = vec3(0.07, 0.05, 0.035); }      // 墙上的画、靠墙的柜子
+  // 屋里的陈设：书架、立着的植物、吊灯、桌子和椅背；每间随机
+  float r3 = nxHash(id + 9.1), r4 = nxHash(id + 5.3);
+  if (m != ty && r3 > 0.45) { vec2 q = m == tz ? h.xy : vec2(h.z, h.y); q.x -= 0.5 + r4 * 1.4; if (q.x > 0.0 && q.x < 1.15 && q.y < 2.1) { float row = floor(q.y / 0.35), b = nxHash(vec3(floor(q.x * 17.0), row, r)); k = fract(q.y / 0.35) < 0.1 || q.x < 0.04 || q.x > 1.11 ? vec3(0.09, 0.055, 0.03) : fract(q.y / 0.35) < 0.45 + 0.45 * b ? mix(vec3(0.20, 0.07, 0.05), vec3(0.10, 0.16, 0.20), nxHash(vec3(b, row, 2.0))) * (0.5 + b) : vec3(0.03); } }
+  { float z = 1.0 + 1.3 * r4, t0 = z / d.z; if (t0 < m) { vec3 u = vec3(f, 0.0) + d * t0; float x = abs(u.x - S.x * (0.25 + 0.5 * r3)); bool desk = x < 0.7 && u.y < 0.78 && (u.y > 0.72 || x > 0.64), seat = r2 > 0.4 && abs(x - 0.25) < 0.2 && u.y > 0.5 && u.y < 1.05, box = r2 < 0.6 && x < 0.26 && u.y > 0.78 && u.y < 1.16;
+    if (desk || seat || box) { k = box ? vec3(0.03, 0.035, 0.04) : seat ? vec3(0.06, 0.05, 0.045) : vec3(0.16, 0.10, 0.055); h = u; m = t0; } } }
+  { float t1 = 1.9 / d.z; vec3 u = vec3(f, 0.0) + d * t1; if (t1 < m && ((abs(u.x - S.x * 0.5) < 0.012 && u.y > 2.35) || length((u.xy - vec2(S.x * 0.5, 2.3)) * vec2(1.0, 1.9)) < 0.17 && u.y > 2.24)) { k = r < nxLit ? vec3(2.2) : vec3(0.12); h = vec3(u.xy, 1.75); } }
   bool lit = r < nxLit; float lamp = 1.0 / (0.6 + dot(h - vec3(S.x * 0.5, 2.5, 1.9), h - vec3(S.x * 0.5, 2.5, 1.9)));
-  nxRoom = k * (lit ? vec3(1.0, 0.62, 0.30) * lamp * 5.0 : vec3(0.75, 0.85, 1.0) * 0.55 * exp(-h.z * 0.75)) * (0.35 + 0.65 * step(0.03, h.z));
+  nxRoom = k * (lit ? vec3(1.0, 0.62, 0.30) * lamp * 5.0 : vec3(0.75, 0.85, 1.0) * 0.8 * exp(-h.z * 0.55)) * (0.35 + 0.65 * step(0.03, h.z));
   float cur = 0.42 * r2; if (r2 > 0.35 && (f.x < cur * S.x || f.x > (1.0 - cur * 0.8) * S.x)) nxRoom = mix(vec3(0.42, 0.38, 0.31), vec3(0.30, 0.16, 0.13), step(0.7, r)) * (0.55 + 0.45 * sin(f.x * 38.0)) * (lit ? vec3(0.9, 0.55, 0.28) : vec3(0.22, 0.24, 0.27));
+  // 玻璃上的灰和雨点印：边角更脏
+  float grime = texture2D(nxNoise, p * 0.7).r * 0.5 + texture2D(nxNoise, vec2(p.x * 2.1, p.y * 0.12)).g * 0.5; nxRoom = mix(nxRoom, vec3(0.16, 0.155, 0.145), smoothstep(0.4, 0.9, grime) * 0.16); roughnessFactor = clamp(roughnessFactor + smoothstep(0.4, 0.9, grime) * 0.07, 0.03, 1.0);
   vec3 pane = floor(vec3(p / vec2(0.62, 0.8), 1.0)); normal = normalize(normal + (viewMatrix * vec4((nxHash(pane) - 0.5) * 0.05 * t + vec3(0.0, (nxHash(pane + 5.0) - 0.5) * 0.05, 0.0), 0.0)).xyz);
 }`
 
@@ -274,6 +297,7 @@ const BODY = `
 {
   float n = 1.0 - smoothstep(1.0, 4.5, length(vViewPosition)); vec2 d = vec2(0.0);
   #ifdef NX_SKIN
+  { vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.30, 0.56, 0.14)); c = mix(vec3(l), c, 0.66); diffuseColor.rgb = c * vec3(0.97, 1.02, 1.06); }        // 原贴图偏橙，拉回真实肤色
   vec2 u = vNormalMapUv * 9.0; if (n > 0.01) { float h = texture2D(nxNoise, u).g; d = (vec2(texture2D(nxNoise, u + vec2(0.006, 0.0)).g, texture2D(nxNoise, u + vec2(0.0, 0.006)).g) - h) * 0.55; roughnessFactor = clamp(roughnessFactor - 0.10 + (h - 0.5) * 0.22, 0.3, 1.0); diffuseColor.rgb *= 1.0 + (h - 0.5) * 0.12 * n; }
   #elif defined( NX_GUN )
   // 枪：表面的细砂感、手摸出来的油光、几道细划痕
@@ -288,7 +312,22 @@ const BODY = `
   #else
   float sk = 0.0;
   #endif
-  float cloth = smoothstep(0.55, 0.78, roughnessFactor) * (1.0 - sk); vec2 q = vNormalMapUv * 1500.0, w = fwidth(q); float k = n * cloth * (1.0 - smoothstep(0.6, 2.2, max(w.x, w.y)));
+  float cloth = smoothstep(0.55, 0.78, roughnessFactor) * (1.0 - sk);
+  #ifndef NX_ARMS
+  { // 军装：颜色洗旧，褶皱处明暗分明，深浅不一的汗渍和灰
+    vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.30, 0.59, 0.11)), vivid = smoothstep(0.35, 0.6, c.r - c.b); c = mix(vec3(l) * vec3(1.03, 1.0, 0.93), c, mix(0.62, 0.86, vivid));
+    #ifdef NX_BARE
+    float bare = smoothstep(0.22, 0.36, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, 0.01)) * smoothstep(0.08, 0.16, diffuseColor.r) * (1.0 - vivid);      // 露在外面的小臂不是布
+    c = mix(c, mix(vec3(l), diffuseColor.rgb, 0.8), bare); cloth *= 1.0 - bare; roughnessFactor = mix(roughnessFactor, 0.55, bare);
+    #endif
+    vec2 g = vNormalMapUv * vec2(13.0, 8.0) + texture2D(nxNoise, vNormalMapUv * 3.0).rg * 0.35, e = vec2(0.012, 0.0);
+    #define nxFold(p) (1.0 - abs(textureLod(nxNoise, p, 2.0).g * 2.0 - 1.0))
+    float h = nxFold(g), s = texture2D(nxNoise, vNormalMapUv * 2.3 + 0.7).r; vec2 b = vec2(nxFold(g + e.xy), nxFold(g + e.yx)) - h;
+    normal = normalize(normal - (tbn[0] * b.x + tbn[1] * b.y) * 1.2 * cloth);
+    diffuseColor.rgb = c * mix(1.0, mix(0.80, 1.06, smoothstep(0.35, 0.95, h)) * mix(0.82, 1.08, smoothstep(0.3, 0.7, s)), cloth);
+  }
+  #endif
+  vec2 q = vNormalMapUv * 1500.0, w = fwidth(q); float k = n * cloth * (1.0 - smoothstep(0.6, 2.2, max(w.x, w.y)));
   vec2 t = vec2(sin(q.x + q.y), sin(q.x - q.y)); d = t * 0.16 * k; diffuseColor.rgb *= 1.0 + (t.x * t.y * 0.16 + (texture2D(nxNoise, vNormalMapUv * 5.0).g - 0.5) * 0.24) * n * cloth;
   #endif
   normal = normalize(normal + (tbn[0] * d.x + tbn[1] * d.y) * n);
@@ -297,8 +336,8 @@ const BODY_END = `
 { float v = 1.0 - clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0), l = dot(geometryNormal, directLight.direction);
   #if defined( NX_GUN )
   #elif defined( NX_SKIN )
-  reflectedLight.directDiffuse += directLight.color * BRDF_Lambert(material.diffuseColor) * (clamp((l + 0.4) / 1.4, 0.0, 1.0) - clamp(l, 0.0, 1.0)) * vec3(1.0, 0.36, 0.22) * 1.1;
-  reflectedLight.indirectDiffuse += nxE * material.diffuseColor * vec3(0.16, 0.05, 0.03) * 1.2;
+  reflectedLight.directDiffuse += directLight.color * BRDF_Lambert(material.diffuseColor) * (clamp((l + 0.4) / 1.4, 0.0, 1.0) - clamp(l, 0.0, 1.0)) * vec3(1.0, 0.40, 0.27) * 0.8;
+  reflectedLight.indirectDiffuse += nxE * material.diffuseColor * vec3(0.09, 0.035, 0.022);
   #else
   reflectedLight.indirectDiffuse += (nxE * 0.9 + directLight.color * max(l, 0.0) * 0.10) * (material.diffuseColor * 0.7 + 0.03) * v * v * v * smoothstep(0.5, 0.8, material.roughness);
   #endif
@@ -327,10 +366,11 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
   if (wet) mat.defines.NX_WET = ''
   if (wet && ssr) mat.defines.NX_SSR = ''
   if (ao) { mat.defines.NX_AO = ''; mat.defines.NX_AOK = ao.toFixed(2) }
-  if (body) { mat.defines.NX_BODY = ''; if (body === 'skin') mat.defines.NX_SKIN = ''; if (body === 'arms') mat.defines.NX_ARMS = ''; if (body === 'gun') mat.defines.NX_GUN = '' }
+  if (body) { mat.defines.NX_BODY = ''; if (body === 'skin') mat.defines.NX_SKIN = ''; if (body === 'arms') mat.defines.NX_ARMS = ''; if (body === 'bare') mat.defines.NX_BARE = ''; if (body === 'gun') mat.defines.NX_GUN = '' }
   if (sway) mat.defines.NX_SWAY = ''
   if (taps >= 10) mat.defines.NX_PCSS = ''
-  if (surface || body) U.nxNoise.value ||= noiseTexture()
+  if (surface || body || glass) U.nxNoise.value ||= noiseTexture()
+  if (solo === 2) mat.defines.NX_SELF = ''
   if (solo) mat.defines.NX_NODYN = ''                       // 第一人称模型不接收自己身体的影子
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U)
@@ -339,7 +379,7 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
     if (rim) s.uniforms.nxRim = rim
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + PARS_V).replace('#include <project_vertex>', SWAY + '#include <project_vertex>' + MAIN_V)
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>' + PARS_F + (rim ? '\nuniform vec4 nxRim;' : '') + (body ? '\nuniform sampler2D nxNoise;' : '') + (surface ? '\nuniform sampler2D nxNoise; uniform float nxWet; float nxPool = 0.0;' : '') + (wet && ssr ? SSR(ssr) : '') + (glass ? '\n#define NX_GLASS\nuniform float nxLit; float nxHash(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }' : ''))
+      .replace('#include <common>', '#include <common>' + PARS_F + (rim ? '\nuniform vec4 nxRim;' : '') + (body ? '\nuniform sampler2D nxNoise;' : '') + (surface ? '\nuniform sampler2D nxNoise; uniform float nxWet; float nxPool = 0.0;' : '') + (wet && ssr ? SSR(ssr) : '') + (glass ? '\nuniform sampler2D nxNoise;\n#define NX_GLASS\nuniform float nxLit; float nxHash(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }' : ''))
       .replace('#include <normal_fragment_maps>', surface ? SURFACE : body ? BODY : glass ? WINDOW : '#include <normal_fragment_maps>')
       .replace('#include <lights_fragment_begin>', `
         vec3 nxWN = inverseTransformDirection(normal, viewMatrix);
@@ -350,7 +390,7 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
       .replace('#include <lights_fragment_end>', END + (rim ? `
         { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * f; }` : ''))
   }
-  mat.customProgramCacheKey = () => mode + taps + spec + (rim ? 'r' : '') + (solo ? 's' : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '') + (ao ? 'o' : '') + body
+  mat.customProgramCacheKey = () => mode + taps + spec + (rim ? 'r' : '') + (solo ? 's' + solo : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '') + (ao ? 'o' : '') + body
   return mat
 }
 
@@ -416,6 +456,15 @@ export class Shadows {
     }
     for (const [o, m, v] of swap) { o.material = m; o.visible = v }
   }
+  /* 第一人称的枪和手：以 at 为中心、半径 half 米的一小块 */
+  renderSelf(view, at, half) {
+    if (!this.self) { this.self = shadowTarget(1024); this.scam = sunCamera(1, 1, 3); U.nxSelfMap.value = this.self.depthTexture }
+    const c = this.scam, off = []; Object.assign(c, { left: -half, right: half, top: half, bottom: -half }); c.updateProjectionMatrix()
+    c.position.copy(at).addScaledVector(SUN_DIR, 1.5); c.lookAt(at); c.updateMatrixWorld(); U.nxSelfMat.value.copy(viewProj(c))
+    view.traverse((o) => { if (o.isMesh && o.visible && o.material.transparent) { o.visible = false; off.push(o) } })
+    view.overrideMaterial = this.over; this._draw(this.self, view, c); view.overrideMaterial = null
+    for (const o of off) o.visible = true
+  }
   _draw(target, scene, cam) {
     const r = this.r, prev = r.getRenderTarget(), auto = r.autoClear
     r.autoClear = true
@@ -426,21 +475,22 @@ export class Shadows {
 /* ---------- 探针网格 ---------- */
 export class Probes {
   /* 某处的平均亮度，相对整张地图的中位数；用来模拟眼睛适应明暗 */
-  level(x, z) { const o = this.tmp ||= Array.from({ length: 6 }, () => new THREE.Vector3()); this.sample(x, z, o); let v = 0; for (const c of o) v += c.x * 0.3 + c.y * 0.55 + c.z * 0.15; return v / 6 / this.mid }
-  set(bytes, [w, h]) {
-    this.w = w; this.h = h
+  level(x, z, y = 0) { const o = this.tmp ||= Array.from({ length: 6 }, () => new THREE.Vector3()); this.sample(x, z, o, y); let v = 0; for (const c of o) v += c.x * 0.3 + c.y * 0.55 + c.z * 0.15; return v / 6 / this.mid }
+  /* 有二楼的地图存两层：楼下一层、楼上一层，split 是两层交界的高度 */
+  set(bytes, [w, h], split = 0) {
+    this.w = w; this.h = h; this.split = split; this.up = bytes.length >= w * h * 36 ? w * h * 18 : 0
     this.d = new Float32Array(bytes.length)
     for (let i = 0; i < bytes.length; i++) { const v = bytes[i] / 255; this.d[i] = v * v * IRR_SCALE }
     const l = []; for (let i = 0; i < this.d.length; i += 18) { let v = 0; for (let k = 0; k < 18; k += 3) v += this.d[i + k] * 0.3 + this.d[i + k + 1] * 0.55 + this.d[i + k + 2] * 0.15; if (v > 0.05) l.push(v / 6) }
     this.mid = l.sort((a, b) => a - b)[l.length >> 1] || 1
   }
-  sample(x, z, out) {
+  sample(x, z, out, y = 0) {
     const W = this.w, H = this.h, gx = Math.min(W - 1.001, Math.max(0, x + W / 2 - 0.5)), gy = Math.min(H - 1.001, Math.max(0, H / 2 - 0.5 - z))
-    const x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, D = this.d, row = W * 18
+    const x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, D = this.d, row = W * 18, u = this.up ? Math.min(1, Math.max(0, (y - this.split) / 1.1)) : 0
     for (let f = 0; f < 6; f++) for (let c = 0; c < 3; c++) {
       const i = (y0 * W + x0) * 18 + f * 3 + c
-      const v = (D[i] * (1 - fx) + D[i + 18] * fx) * (1 - fy) + (D[i + row] * (1 - fx) + D[i + row + 18] * fx) * fy
-      out[f].setComponent(c, v)
+      const at = (i) => (D[i] * (1 - fx) + D[i + 18] * fx) * (1 - fy) + (D[i + row] * (1 - fx) + D[i + row + 18] * fx) * fy
+      out[f].setComponent(c, u < 1 ? (u ? at(i) * (1 - u) + at(i + this.up) * u : at(i)) : at(i + this.up))
     }
   }
 }

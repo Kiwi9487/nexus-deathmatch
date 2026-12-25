@@ -40,10 +40,10 @@ X0,X1,Y0,Y1=21,36,14,26
 def hall(rows,z,dado):
     for sd,ln,st,row in rows: shell(sd,ln,st,row,z,None,1.0 if z==0 else .6,dado)
 hall((('W',X1,Y0,['WL','ARCH','WL','ARCH']),('E',X0,Y0,['ARCH','WL','ARCH','WL']),('S',Y1,X0,['WL','WL','ARCH','ARCH','WL']),('N',Y0,X0,['WL','ARCH','ARCH','WL','WL'])),0,False)
-hall((('W',X1,Y0,['WL','WL','WL','WL']),('E',X0,Y0,['WL','WL','WL','WL']),('S',Y1,X0,['WL']*5),('N',Y0,X0,['WL']*5)),3,False)
+hall((('W',X1,Y0,['WL','ARCH','WL','WL']),('E',X0,Y0,['WL','ARCH','WL','WL']),('S',Y1,X0,['WL']*5),('N',Y0,X0,['WL']*5)),3,False)
 t=.4
 for z in (0,3):
-    a=(('E',X1-t,Y0,['S','ARCH','S','ARCH'] if z==0 else ['WB']*4),('W',X0+t,Y0,['ARCH','S','ARCH','S'] if z==0 else ['WB']*4),('N',Y1-t,X0,['S','S','ARCH','ARCH','S'] if z==0 else ['WB']*5),('S',Y0+t,X0,['S','ARCH','ARCH','S','S'] if z==0 else ['WB']*5))
+    a=(('E',X1-t,Y0,['S','ARCH','S','ARCH'] if z==0 else ['WB','ARCH','WB','WB']),('W',X0+t,Y0,['ARCH','S','ARCH','S'] if z==0 else ['WB','ARCH','WB','WB']),('N',Y1-t,X0,['S','S','ARCH','ARCH','S'] if z==0 else ['WB']*5),('S',Y0+t,X0,['S','ARCH','ARCH','S','S'] if z==0 else ['WB']*5))
     for r in a: shell(*r,z=z,mat='wash',dado=False,dens=.9 if z==0 else .5)
 for (x,y,r) in ((X0,Y0,0),(X1,Y0,90),(X1,Y1,180),(X0,Y1,270)):
     for z in (0,3): put(F,'wall_pier_corner_01',T(x,y,z,r+90),None,.6)
@@ -54,14 +54,15 @@ for sd,ln,st,n in (('W',X1,Y0,4),('E',X0,Y0,4),('S',Y1,X0,5),('N',Y0,X0,5)):
         if i:
             q=st+3*i
             for z in (0,3): put(F,'wall_pier_standard_01',{'N':T(q,ln,z,0),'S':T(q,ln,z,180),'E':T(ln,q,z,-90),'W':T(ln,q,z,90)}[sd],None,.5)
-def wallcol(side,ln,st,row):   # 拱门处留 2.3 米宽的通道
-    for i,s in enumerate(row):
-        c=st+3*i+1.5; hx,hy=(1.5,.2) if side in 'NS' else (.2,1.5); o=.2 if side in 'NE' else -.2; px,py=(c,ln+o) if side in 'NS' else (ln+o,c)
-        if s!='ARCH': box(px,py,3,hx,hy,3,0,'brick')
-        else:
-            box(px,py,4.4,hx,hy,1.8,0,'brick')
-            for q in (-1.32,1.32): box(px+(q if side in 'NS' else 0),py+(0 if side in 'NS' else q),1.5,.18 if side in 'NS' else .2,.2 if side in 'NS' else .18,1.5,0,'brick')
-wallcol('W',X1,Y0,['WL','ARCH','WL','ARCH']); wallcol('E',X0,Y0,['ARCH','WL','ARCH','WL']); wallcol('S',Y1,X0,['WL','WL','ARCH','ARCH','WL']); wallcol('N',Y0,X0,['WL','ARCH','ARCH','WL','WL'])
+def wallcol(side,ln,st,row,up=()):   # 拱门处留 2.3 米宽的通道；up 是二楼也开门洞的那几段
+    ns=side in 'NS'; o=.2 if side in 'NE' else -.2
+    def seg(c,q,z0,z1,h): px,py=(c+q,ln+o) if ns else (ln+o,c+q); box(px,py,(z0+z1)/2,*((h,.2) if ns else (.2,h)),(z1-z0)/2,0,'brick')
+    for i,k in enumerate(row):
+        c=st+3*i+1.5; top=3 if i in up else 6
+        if k!='ARCH': seg(c,0,0,top,1.5)
+        else: seg(c,0,2.6,top,1.5); [seg(c,q,0,2.6,.18) for q in (-1.32,1.32)]
+        if i in up: seg(c,0,5.6,6,1.5); [seg(c,q,3,5.6,.18) for q in (-1.32,1.32)]
+wallcol('W',X1,Y0,['WL','ARCH','WL','ARCH'],(1,)); wallcol('E',X0,Y0,['ARCH','WL','ARCH','WL'],(1,)); wallcol('S',Y1,X0,['WL','WL','ARCH','ARCH','WL']); wallcol('N',Y0,X0,['WL','ARCH','ARCH','WL','WL'])
 plane('g_hall',X0+.05,Y0+.05,X1-.05,Y1-.05,.015,HAN,3)
 for (a,b,c,e) in ((X0,Y0,X1,16.2),(X0,18.6,X1,21.4),(X0,23.8,X1,Y1),(X0,16.2,X0+1.6,23.8),(X1-1.6,16.2,X1,23.8)): cube('roof',(a+c)/2,(b+e)/2,6.2,(c-a)/2,(e-b)/2,.09,CWL,dens=.5,uv=2)
 for y in (17.4,22.6):
@@ -71,23 +72,39 @@ for x in (24,27,30,33):
     for i in range(6): pipe(x,15+i*1.9,5.2,x,15.95+i*1.9,5.8,.03,STEEL); pipe(x,15.95+i*1.9,5.8,x,16.9+i*1.9,5.2,.03,STEEL)
     cube('beam',x,20,5.2,.06,5.6,.06,STEEL,dens=.3)
 prop('overhead_crane',28.2,20,3.35,90,s=.88,col=False,dens=.3)
-for sx in (X0+.55,X1-.55): pass
-for yy in (14.62,25.38): cube('beam_rail',28.5,yy,4.35,7.1,.12,.12,STEEL,dens=.3)
+# 二楼：西、北、东三面的钢平台，西侧有楼梯，东西各有一座天桥通到集装箱顶
+MZ=3.0; TOP=2.59; WX0,WX1,WY0,WY1=X0+.42,X1-.42,Y0+.42,Y1-.42; AX,BX,CY=24.2,33.0,23.7
+deck(WX0,WY0,AX,WY1,MZ,PLATE); deck(AX,CY,BX,WY1,MZ,PLATE); deck(BX,WY0,WX1,WY1,MZ,PLATE); deck(AX,22.42,25.6,CY,MZ,PLATE)
+flight(24.9,17.49,0,1,1.36,0,MZ,PLATE)
+for (x,y) in ((AX-.08,15.6),(AX-.08,19.6),(AX-.08,CY+.08),(27.1,CY+.08),(30.0,CY+.08),(BX+.08,CY+.08),(BX+.08,19.6),(BX+.08,15.6)): cube('canpost',x,y,MZ/2-.13,.07,.07,MZ/2-.13,STEEL,dens=.6); cube('canpost',x,y,.02,.15,.15,.02,STEEL,dens=.3); box(x,y,MZ/2,.08,.08,MZ/2,0,'metal')
+guard((AX,WY0,MZ),(AX,18.6,MZ),BLUE); guard((AX,18.6,MZ),(AX,22.42,MZ)); guard((25.6,22.42,MZ),(25.6,CY,MZ)); guard((25.6,CY,MZ),(27.6,CY,MZ)); guard((27.6,CY,MZ),(30.2,CY,MZ),OCH); guard((30.2,CY,MZ),(BX,CY,MZ)); guard((BX,CY,MZ),(BX,21.2,MZ)); guard((BX,21.2,MZ),(BX,18.0,MZ),BLUE); guard((BX,18.0,MZ),(BX,WY0,MZ))
+crates(34.9,24.8,MZ,90,[2,1]); crates(22.1,15.2,MZ,0,[2,1]); prop('Barrel_02',21.9,24.9,MZ,30,mat='metal',shrink=.03); prop('Barrel_02',22.5,25.1,MZ,70,mat='metal',shrink=.03); prop('industrial_pastic_container',34.9,15.1,MZ,85,mat='wood'); prop('utility_box_01',31.0,25.3,MZ,0,mat='metal')
+def gantry(x0,x1,y0,y1):
+    deck(x0,y0,x1,y1,MZ,PLATE)
+    for y in (y0,y1): guard((x0,y,MZ),(x1,y,MZ))
+    for y in (y0+.08,y1-.08): cube('canpost',(x0+x1)/2,y,MZ/2-.13,.07,.07,MZ/2-.13,STEEL,dens=.6); cube('canpost',(x0+x1)/2,y,.02,.15,.15,.02,STEEL,dens=.3); box((x0+x1)/2,y,MZ/2,.08,.08,MZ/2,0,'metal')
+gantry(17.62,X0+.02,17.7,19.3); gantry(X1-.02,40.17,17.7,19.3)
+for x in (17.42,40.37): cube('step',x,18.5,TOP+.11,.2,.75,.11,PLATE,dens=.6,uv=1.2,bev=.008); box(x,18.5,TOP+.1,.2,.75,.1,0,'metal')
+flight(16.4,26.09,0,-1,1.36,0,TOP,PLATE); flight(44.75,24.28,0,-1,1.36,0,TOP,PLATE)
+crates(16.3,16.8,TOP,0,[2]); crates(42.6,18.3,TOP,0,[1]); prop('plastic_container',16.0,20.6,TOP,8,mat='wood')
+for yy in (14.62,25.38): cube('beam_rail',28.5,yy,4.98,7.1,.12,.12,STEEL,dens=.3)
 # 仓库里的货架和货物
-crates(23.4,24.6,.015,90,[3,2]); crates(33.6,15.6,.015,90,[2,1]); crates(28.6,19.6,.015,20,[2,2]); crates(34.4,21.2,.015,0,[1])
-prop('industrial_pastic_container',24.6,16.0,.015,12,mat='wood'); prop('industrial_pastic_container',25.2,15.8,.015,-8,mat='wood'); prop('portable_generator',22.4,20.2,.015,95,s=1.15,mat='metal'); prop('hand_truck',30.4,25.1,.015,200,col=False)
+crates(22.6,24.7,.015,90,[3,2]); crates(33.6,15.6,.015,90,[2,1]); crates(28.6,19.6,.015,20,[2,2]); crates(34.4,21.2,.015,0,[1])
+prop('industrial_pastic_container',24.6,16.0,.015,12,mat='wood'); prop('industrial_pastic_container',25.2,15.8,.015,-8,mat='wood'); prop('portable_generator',21.9,18.7,.015,95,s=1.15,mat='metal'); prop('hand_truck',30.4,25.1,.015,200,col=False)
 for (x,y) in ((26.2,24.8),(26.8,25.1),(26.5,24.3)): prop('Barrel_02',x,y,.015,random.uniform(0,360),mat='metal',shrink=.03)
 # ----- 集装箱堆场 -----
 C=[ # x,y,旋转,颜色,层数
  # 西堆场
- (5.2,13.2,0,1,2),(12.6,12.4,90,0,1),(4.6,19.6,90,3,1),(9.6,22.0,0,2,2),(16.4,19.0,90,1,1),(4.2,27.6,90,0,2),(11.2,28.4,0,4,1),(17.0,29.8,8,3,1),(7.6,34.6,0,1,1),(16.2,35.0,0,2,1),
+ (5.2,13.2,0,1,2),(12.6,12.4,90,0,1),(4.6,19.6,90,3,1),(9.6,22.0,0,2,2),(16.4,19.0,90,1,1),(4.2,27.6,90,0,2),(11.2,28.4,0,4,1),(17.0,29.8,8,3,1),(8.6,36.0,0,1,1),(16.2,35.0,0,2,1),
  # 东堆场
- (41.2,12.6,90,3,1),(48.4,13.0,0,0,2),(55.6,14.6,90,2,2),(43.2,20.0,0,1,1),(51.6,20.6,90,4,1),(41.0,27.2,90,0,2),(47.4,27.6,0,2,1),(55.0,28.6,90,3,1),(46.6,33.8,0,1,1),(54.2,35.4,-6,0,1),
+ (41.2,12.6,90,3,1),(48.4,13.0,0,0,2),(55.6,14.6,90,2,2),(43.2,19.0,0,1,1),(51.6,20.6,90,4,1),(41.0,27.2,90,0,2),(47.4,27.6,0,2,1),(55.0,28.6,90,3,1),(47.6,36.2,0,1,1),(54.2,35.4,-6,0,1),
+ # 码头和月台：错开摆，截断从头看到尾的直线
+ (12.4,3.7,90,3,1),(47.0,5.6,90,2,1),(20.2,43.7,0,0,1,DZ),(37.5,41.25,0,3,1,DZ),
  # 北侧中段
  (28.6,31.6,4,4,1)]
 CM={}
-for (x,y,r,c,n) in C:
-    for k in range(n): CM[(x,y,k)]=container(x,y,r+(random.uniform(-1.5,1.5) if k else 0),2.6*k,P[(c+k*2)%5])
+for (x,y,r,c,n,*z) in C:
+    for k in range(n): CM[(x,y,k)]=container(x,y,r+(random.uniform(-1.5,1.5) if k else 0),2.6*k+(z[0] if z else 0),P[(c+k*2)%5])
 # 边界：叠放三层的集装箱墙
 for i in range(2):
     for k in range(3):
@@ -143,10 +160,10 @@ def pallet(x,y,z,r,n=1):
 pallet(18.6,4.6,0,10,3); pallet(22.4,34.4,0,30,5); pallet(38.6,33.4,0,-15,4); pallet(12.8,42.6,DZ,5,2); pallet(47.2,43.4,DZ,85,6)
 for i in range(3):
     for j in range(2): cube('sack',18.35+i*.27,4.4+j*.42,.52,.13,.2,.08,CWL,dens=.4,bev=.05)
-crates(14.6,3.8,0,0,[2,1]); crates(21.6,4.4,0,30,[2,2]); crates(39.2,4.6,0,0,[3,2]); crates(45.2,4.0,0,-15,[2]); crates(56.6,5.0,0,90,[2,2]); crates(24.2,43.8,DZ,90,[3,2]); crates(36.4,42.4,DZ,0,[2,1]); crates(40.0,44.6,DZ,90,[2,2])
-for (x,y,r) in ((19.6,11.4,86),(19.7,13.3,92),(37.8,17.4,88),(37.9,23.0,93),(24.6,29.0,0),(33.2,28.6,4)): prop('concrete_road_barrier',x,y,0,r,mat='concrete',shrink=.04,dens=.8,s=1.15)
+crates(14.6,3.8,0,0,[2,1]); crates(21.6,4.4,0,30,[2,2]); crates(39.2,4.6,0,0,[3,2]); crates(43.4,3.2,0,-15,[2,1]); crates(56.6,5.0,0,90,[2,2]); crates(26.4,43.8,DZ,90,[3,2]); crates(33.6,44.4,DZ,0,[2,1]); crates(40.0,44.6,DZ,90,[2,2])
+for (x,y,r) in ((19.6,11.4,86),(19.7,13.3,92),(37.8,17.4,88),(37.9,23.0,93),(24.6,29.0,0),(33.2,28.6,4)): prop('concrete_road_barrier',x,y,0,r,mat='concrete',shrink=.04,dens=.8,s=1.4)
 for (x,y,r) in ((30.0,10.4,3),(8.6,9.6,-4),(50.4,9.4,6),(22.4,9.0,92),(38.4,9.0,88)): prop('concrete_road_barrier_02',x,y,0,r,mat='concrete',shrink=.03,dens=.8,s=1.1)
-for (x,y,k) in ((1.0,16.6,0),(1.6,17.2,1),(.95,17.6,2),(13.8,25.4,1),(14.5,25.7,0),(46.0,23.6,2),(46.7,23.9,1),(58.6,24.6,0),(58.9,25.4,1),(37.0,11.6,2),(20.2,27.4,1),(20.0,28.2,0),(12.0,45.2,3),(12.7,45.3,3)):
+for (x,y,k) in ((1.0,16.6,0),(1.6,17.2,1),(.95,17.6,2),(13.8,25.4,1),(14.5,25.7,0),(47.3,24.4,2),(48.0,24.7,1),(58.6,24.6,0),(58.9,25.4,1),(37.0,11.6,2),(20.2,27.4,1),(20.0,28.2,0),(12.0,45.2,3),(12.7,45.3,3)):
     prop(['barrel_03','Barrel_01','Barrel_02','Barrel_02'][k],x,y,DZ if y>39 else 0,random.uniform(0,360),mat='metal',shrink=.03)
 prop('covered_car',22.6,37.0-.6,0,172,mat='cloth',shrink=.12,dens=.8)
 prop('small_lpg_tank',37.2,24.8,0,0,mat='metal'); prop('small_lpg_tank',37.55,25.2,0,80,mat='metal'); prop('propane_tank',58.9,31.0,0,0,mat='metal',s=1.3); prop('portable_generator',10.2,16.0,0,20,s=1.2,mat='metal')
@@ -154,7 +171,7 @@ prop('utility_box_01',31.6,45.6,DZ,0,mat='metal'); prop('utility_box_02',32.7,45
 prop('ocean_buoy',2.6,5.2,0,20,mat='metal',shrink=.12); prop('ocean_buoy',3.9,6.0,0,140,s=.9,mat='metal',shrink=.12)
 prop('trashbag',59.2,40.2,0,30,mat='cloth',shrink=.08); prop('metal_trash_can',58.9,39.2,0,-60,mat='metal',shrink=.1); prop('old_tyre',2.6,31.8,0,0,col=False); prop('old_tyre',2.7,31.7,.2,40,col=False); prop('old_tyre',1.6,32.2,.0,80,col=False)
 for (x,y) in ((27.0,38.2),(51.6,37.6)): prop('hand_truck',x,y,0,150,col=False)
-for y in (44.2,45.0): prop('industrial_pastic_container',20.6,y,DZ,random.uniform(-9,9),mat='wood'); prop('plastic_container',21.5,y,DZ,random.uniform(-9,9),mat='wood')
+for y in (44.2,45.0): prop('industrial_pastic_container',14.4,y,DZ,random.uniform(-9,9),mat='wood'); prop('plastic_container',15.3,y,DZ,random.uniform(-9,9),mat='wood')
 # 墙面
 AC=list(load('exterior_aircon_unit')); RD=list(load('rollershutter_door'))
 for (sd,ln,p,z) in (('N',D,4.6,3.4),('N',D,33.2,3.4),('E',W,33.4,3.4),('W',0,27.0,3.4)): on(sd,ln,p,z,'exterior_aircon_unit',[AC[0]])
@@ -166,10 +183,10 @@ for (x,y,h) in ((.12,28.05,6.1),(12.05,45.88,9.2),(48.05,45.88,9.2),(59.88,34.05
     pipe(x,y,.15,x,y,h,.05,flat('zinc',(.42,.45,.46),.42,.85) if 'zinc' not in bpy.data.materials else bpy.data.materials['zinc'])
     for z in (.5,2.4,4.6,6.0): pipe(x,y,z,x,y,z+.05,.062,STEEL)
 # 高杆灯
-LAMPS=[(28.5,24.4,4.6,60,(1,.74,.45)),(28.5,15.8,4.6,60,(1,.74,.45)),(18,43.4,4.5,45,(1,.74,.45)),(42,43.4,4.5,45,(1,.74,.45)),(30,43.4,4.5,45,(1,.74,.45))]
+LAMPS=[(28.7,24.6,2.72,34,(1,.74,.45)),(34.3,19.4,2.72,34,(1,.74,.45)),(28.5,22.6,4.6,60,(1,.74,.45)),(28.5,15.8,4.6,60,(1,.74,.45)),(18,43.4,4.5,45,(1,.74,.45)),(42,43.4,4.5,45,(1,.74,.45)),(30,43.4,4.5,45,(1,.74,.45))]
 HL=flat('lampshade',(.05,.09,.08),.4)
 for (x,y,z,_,_) in LAMPS:
-    lathe('lamp',x,y,z+.02,[(.05,.30),(.09,.26),(.27,.04),(.28,0)],HL,16,.3); ball('bulb',(x,y,z+.06),.06,BULB,.05); pipe(x,y,z+.3,x,y,min(z+1.2,5.0 if y>39 else 5.9),.012,RUB)
+    lathe('lamp',x,y,z+.02,[(.05,.30),(.09,.26),(.27,.04),(.28,0)],HL,16,.3); ball('bulb',(x,y,z+.06),.06,BULB,.05); pipe(x,y,z+.3,x,y,z+.02+.1 if z<3 else min(z+1.2,5.0 if y>39 else 5.9),.012,RUB)
 for (x,y) in ((1.4,9.2),(58.6,9.2)):
     pipe(x,y,0,x,y,10,.09,STEEL); cube('mast',x,y,10.1,.9,.06,.06,STEEL,dens=.2); box(x,y,2,.12,.12,2,0,'metal')
     for dx in (-.7,0,.7): cube('mast',x+dx,y-.12,9.9,.22,.08,.16,STEEL,dens=.2)
@@ -185,5 +202,5 @@ for i in range(60):
 decal('decal_n1',stencil('decal_n1','NEXUS',1024,256,(236,226,204),250),CM[(5.2,13.2,1)]@Matrix.Translation((-.4,-1.232,1.45)),4.0,1.0)
 decal('decal_n2',stencil('decal_n2','HARBOR 07',1024,192,(236,226,204),160),T(28.5,13.60,4.95+.05,0) if False else CM[(48.4,13.0,1)]@Matrix.Translation((0,-1.232,1.45)),4.6,.86)
 decal('decal_a',stencil('decal_a','A1',256,256,(240,200,70),190),T(36.012,20,2.45,90)@Matrix.Translation((0,-.09,.2)),.55,.55)
-SP=[(3.0,10.4,0),(2.2,24.0,0),(2.4,37.6,0),(14.2,16.6,0),(20.2,40.8,0),(30.0,41.6,0),(39.6,40.8,0),(57.6,37.4,0),(57.8,10.8,0),(44.2,16.4,0),(50.2,24.6,0),(33.0,7.0,0),(16.8,6.6,0),(24.4,18.4,0),(33.4,24.2,0),(13.4,33.0,0),(43.0,30.4,0),(49.8,31.0,0)]
-finish('harbor',[W,D],SP,'qwantani_late_afternoon_puresky',222,24,sun=(9.5,(1,.76,.50)),sky=1.15,skymax=3.5,lamps=LAMPS,navY=1.2,start=[33-30,-(7-23)],pose=[30,7])
+SP=[(3.0,10.4,0),(2.2,24.0,0),(2.4,37.6,0),(14.2,16.6,0),(20.2,40.8,0),(30.0,41.6,0),(45.6,41.2,0),(57.6,37.4,0),(57.8,10.8,0),(44.2,16.0,0),(50.2,24.6,0),(33.0,7.0,0),(16.8,6.6,0),(30.4,17.4,0),(33.4,24.2,0),(13.4,33.0,0),(43.0,30.4,0),(49.8,31.0,0)]
+finish('harbor',[W,D],SP,'qwantani_late_afternoon_puresky',222,24,sun=(9.5,(1,.76,.50)),sky=1.15,skymax=3.5,lamps=LAMPS,navY=3.1,spawnY=1.3,start=[33-30,-(7-23)],pose=[30,7])

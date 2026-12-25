@@ -357,12 +357,44 @@ def rail(p,q,h=1.05,mat=None,bars=.12,col=True,mid=True):
     if bars:
         n=int(L/bars)
         for i in range(1,n): c=a.lerp(b,i/n); pipe(*(c+Vector((0,0,.09))),*(c+Vector((0,0,h))),.0075,m)
-    if col: c=(a+b)/2; box(c.x,c.y,c.z+h/2,L/2,.03,h/2,math.degrees(math.atan2(b.y-a.y,b.x-a.x)),'metal')
-def finish(name,size,spawns,hdr,sunaz,sunel,sun=(9,(1,.86,.68)),sky=1.7,skymax=4,lamps=(),navY=.8,start=None,pose=None):
+    if col: c=(a+b)/2; box(c.x,c.y,c.z+h/2,L/2,.03,h/2,math.degrees(math.atan2(b.y-a.y,b.x-a.x)),'rail')
+def deck(x0,y0,x1,y1,z,mat,joist=1.4,edge=None):
+    """钢平台：花纹钢板、边梁和托梁；z 是走路的高度"""
+    cx,cy,hx,hy=(x0+x1)/2,(y0+y1)/2,(x1-x0)/2,(y1-y0)/2; e=edge or STEEL
+    cube('dock',cx,cy,z-.02,hx,hy,.02,mat,dens=.8,uv=1.2); box(cx,cy,z-.07,hx,hy,.07,0,'metal')
+    for s in (-1,1): cube('beam',cx+s*(hx-.035),cy,z-.15,.035,hy,.11,e,dens=.5); cube('beam',cx,cy+s*(hy-.035),z-.15,hx,.035,.11,e,dens=.5)
+    L=max(hx,hy)*2
+    for i in range(1,max(2,round(L/joist))):
+        t=-L/2+L*i/max(2,round(L/joist)); cube('beam',cx+(t if hx>hy else 0),cy+(0 if hx>hy else t),z-.12,*((.025,hy-.07) if hx>hy else (hx-.07,.025)),.07,e,dens=.3)
+def guard(p,q,panel=None,m=None):
+    """平台护栏：立柱、两道横杆、踢脚板；panel 是整块钢板的颜色，能当半身掩体"""
+    a,b=Vector(p),Vector(q); L=(b-a).length; m=m or STEEL; c=(a+b)/2; r=math.degrees(math.atan2(b.y-a.y,b.x-a.x))
+    for h in (1.08,.58): pipe(*(a+Vector((0,0,h))),*(b+Vector((0,0,h))),.022,m)
+    k=max(1,round(L/1.3))
+    for i in range(k+1): d=a.lerp(b,i/k); pipe(*d,*(d+Vector((0,0,1.08))),.024,m)
+    cube('beam',c.x,c.y,c.z+.06,L/2,.008,.06,YEL,dens=.4,r=r)
+    if panel: cube('dock_pn',c.x,c.y,c.z+.56,L/2-.03,.022,.47,panel,dens=.9,uv=2.3,r=r,bev=.006); box(c.x,c.y,c.z+.55,L/2,.04,.55,r,'metal')
+    else: box(c.x,c.y,c.z+.55,L/2,.04,.55,r,'rail')
+def flight(x,y,dx,dy,w,z0,z1,mat,run=.29,sides=(-1,1)):
+    """钢楼梯：(x,y) 是最低一级前缘中点，(dx,dy) 上行方向；返回顶端位置"""
+    n=math.ceil((z1-z0)/.185); rise=(z1-z0)/n; L=run*n; r=math.degrees(math.atan2(dy,dx)); M=T(x,y,z0,r)
+    for i in range(n):
+        d=run*(i+.5); h=rise*(i+1); X,Y=x+dx*d,y+dy*d
+        o=cube('step',0,0,0,run/2+.015,w/2-.03,.016,mat,dens=.8,uv=1.2); o.matrix_world=M@Matrix.Translation((d,0,h-.016)); o=cube('step_n',0,0,0,.012,w/2-.03,.03,YEL,dens=.5); o.matrix_world=M@Matrix.Translation((d-run/2,0,h-.03))
+        t=min(h,.55); box(X,Y,z0+h-t/2,run/2+.005,w/2,t/2,r,'metal')
+    for s in sides:
+        v=w/2*s; poly('step_st',[(p,v+q,k) for q in (-.03,.03) for (p,k) in ((-.05,0),(.22,0),(L,z1-z0-.22),(L,z1-z0+.03),(-.05,.12))],[(0,1,2,3,4),(9,8,7,6,5),(0,5,6,1),(1,6,7,2),(3,8,9,4),(4,9,5,0),(2,7,8,3)],STEEL,.5,2,M=M)
+        P=lambda d,h: M@Vector((d,v,(z1-z0)*d/L+rise*.5+h))
+        for h in (1.0,.52): pipe(*P(run*.5,h),*P(L,h),.022,STEEL)
+        for i in range(5): d=run*.5+(L-run*.5)*i/4; pipe(*P(d,-.12),*P(d,1.0),.02,STEEL)
+        for i in range(0,n,2):
+            d=run*(i+1); q=M@Vector((min(d,L-run/2),v,0)); h=rise*(i+1); box(q.x,q.y,z0+h+.5,run,.03,.55,r,'rail')
+    return x+dx*L,y+dy*L
+def finish(name,size,spawns,hdr,sunaz,sunel,sun=(9,(1,.86,.68)),sky=1.7,skymax=4,lamps=(),navY=.8,start=None,pose=None,spawnY=0):
     """写出 <name>_raw.blend、<name>_layout.json；meta 记录运行时要用的太阳参数"""
     import numpy as np
     im=bpy.data.images.load(f'{PH}/h/{hdr}_1k.hdr'); w,h=im.size; a=np.empty(w*h*4,np.float32); im.pixels.foreach_get(a); a=a.reshape(h,w,4)[:,:,:3].sum(2); yy,xx=np.unravel_index(a.argmax(),(h,w)); us=(xx+.5)/w
-    json.dump(dict(size=size,navY=navY,start=start,pose=pose,colliders=COL,spawns=spawns),open(f'{OUT}/{name}_layout.json','w'))
+    json.dump(dict(size=size,navY=navY,spawnY=spawnY,start=start,pose=pose,colliders=COL,spawns=spawns),open(f'{OUT}/{name}_layout.json','w'))
     json.dump(dict(size=size,sunaz=sunaz,sunel=sunel,sun=[sun[0],*sun[1]],sky=sky,skymax=skymax,hdr=hdr,skyrot=(1-us)*360-sunaz,tints=TINTS,texs=TEXS,lamps=[[*l[:4],*l[4]] for l in lamps]),open(f'{OUT}/{name}_meta.json','w'))
     bpy.context.view_layer.update(); tri=0; by={}
     for o in INST:

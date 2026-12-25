@@ -8,7 +8,7 @@ def layout():
     A,E=math.radians(meta['sunaz']),math.radians(meta['sunel'])
     col=[{'c':[round(x,3) for x in b['c']],'h':[round(x,3) for x in b['h']],**({'yaw':r4(b['yaw'])} if b.get('yaw') else {}),'mat':b['mat']} for b in lay['colliders']]
     view=dict(sunDir=[r4(math.cos(A)*math.cos(E)),r4(math.sin(E)),r4(-math.sin(A)*math.cos(E))],sun=meta['sun'],sky=[meta['sky'],meta['skymax'],r4(math.radians(meta['skyrot']))])
-    head={k:lay[k] for k in ('size','navY','start','pose')}
+    head={k:lay[k] for k in ('size','navY','spawnY','start','pose')}
     os.makedirs(f'{REPO}/next/core/maps',exist_ok=True)
     with open(f'{REPO}/next/core/maps/{NAME}.js','w') as f:
         f.write(f'/* 由 next/tools/art/exportmap.py 生成：碰撞盒、出生点（Blender 坐标，原点在西南角）和光照参数 */\nexport default {{\n')
@@ -28,9 +28,11 @@ def light():
     import pyoidn; a=np.asarray(pyoidn.denoise(np.ascontiguousarray(np.clip(a,0,8)),hdr=True,filter_type='RTLightmap'),np.float32)
     im=Image.fromarray((np.sqrt(np.clip(a/SC,0,1))*255+.5).astype('uint8')[::-1]); im.save(PUB+'/lm.webp',quality=88,method=6); im.resize((im.size[0]//2,)*2,Image.BOX).save(PUB+'/lm.lo.webp',quality=86,method=6)
 def probes():
+    p=np.load(f'{OUT}/{NAME}_probe.npz'); a=p['b_ind']+p['b_sky']; n=D*W*24; open(PUB+'/probes.bin','wb').write(b''.join(layer(a[i:i+n]) for i in range(0,len(a),n)))
+def layer(a):
     bm=bmesh.new(); bmesh.ops.create_cube(bm,size=1); bm.faces.ensure_lookup_table(); me=bpy.data.meshes.new('t'); bm.to_mesh(me); N=[p.normal.copy() for p in me.polygons]
     want=[(1,0,0),(-1,0,0),(0,0,1),(0,0,-1),(0,-1,0),(0,1,0)]; idx=[min(range(6),key=lambda i:sum((N[i][j]-w[j])**2 for j in range(3))) for w in want]
-    p=np.load(f'{OUT}/{NAME}_probe.npz'); q=(p['b_ind']+p['b_sky']).reshape(D,W,6,4,3).mean(3)[:,:,idx]; lum=q.mean((2,3)); ok=lum>max(.012,np.median(lum)*.06); print('probes ok',ok.mean(),'median',np.median(lum[ok]))
+    q=a.reshape(D,W,6,4,3).mean(3)[:,:,idx]; lum=q.mean((2,3)); ok=lum>max(.012,np.median(lum)*.06); print('probes ok',ok.mean(),'median',np.median(lum[ok]))
     while not ok.all():
         n=np.zeros_like(q); c=np.zeros(ok.shape)
         for dy,dx in ((0,1),(1,0),(0,-1),(-1,0)):
@@ -39,7 +41,7 @@ def probes():
             if dx: k[:,0 if dx>0 else -1]=False
             n+=s*k[...,None,None]; c+=k
         f=(~ok)&(c>0); q[f]=n[f]/c[f][:,None,None]; ok=ok|f
-    (np.sqrt(np.clip(q/SC,0,1))*255+.5).astype('uint8').tofile(PUB+'/probes.bin')
+    return (np.sqrt(np.clip(q/SC,0,1))*255+.5).astype('uint8').tobytes()
 def mesh():
     bpy.ops.wm.open_mainfile(filepath=f'{OUT}/{NAME}_uv.blend'); V=bpy.data.objects['VC']; L=bpy.data.objects['LM']; X=bpy.data.objects.get('SK'); d=np.load(f'{OUT}/{NAME}_vc.npz'); a=d['b_ind']+d['b_sky']; print('vc',a.max(),np.percentile(a,[50,99,99.9])); me=V.data
     for k in [x.name for x in me.color_attributes]: me.color_attributes.remove(me.color_attributes[k])

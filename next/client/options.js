@@ -14,7 +14,7 @@ export const opt = {
   // 界面
   hud: 1, feed: true, marker: true, dmg: false, rim: 'red',
   // 声音
-  hrtf: true,
+  hrtf: true, ace: 'steel',
 }
 export const DEFAULTS = Object.freeze({ ...opt })
 /* 数值范围：[最小, 最大, 步长]；枚举：可选值 */
@@ -25,7 +25,7 @@ export const RANGE = {
   res: [50, 150, 5], bright: [0.7, 1.5, 0.02], sharp: [0, 1, 0.05], gunX: [-3, 3, 0.25], gunY: [-3, 3, 0.25], gunZ: [-3, 3, 0.25], bob: [0, 1.5, 0.05], hud: [0.75, 1.3, 0.05],
 }
 export const ENUM = {
-  unit: ['nx', 'val', 'cs'], adsMode: ['hold', 'tap'], crouchMode: ['hold', 'tap'], walkMode: ['hold', 'tap'], cap: [0, 60, 90, 120, 144, 240], shadow: ['auto', 'high', 'medium', 'low'], mirror: ['auto', 'on', 'off'], aa: ['auto', '4', '2', '0'], side: ['right', 'left'], rim: ['red', 'purple', 'yellow', 'off'],
+  unit: ['nx', 'val', 'cs'], adsMode: ['hold', 'tap'], crouchMode: ['hold', 'tap'], walkMode: ['hold', 'tap'], cap: [0, 60, 90, 120, 144, 240], shadow: ['auto', 'high', 'medium', 'low'], mirror: ['auto', 'on', 'off'], aa: ['auto', '4', '2', '0'], side: ['right', 'left'], rim: ['red', 'purple', 'yellow', 'off'], ace: ['steel', 'brass', 'heavy'],
 }
 /* 改了要重新载入页面才生效的选项 */
 export const RELOAD = ['shadow', 'mirror', 'aa']
@@ -79,6 +79,6 @@ export const PAGES = [
   { id: 'cross', groups: [['lines', [['xLen', 'r'], ['xWide', 'r'], ['xGap', 'r'], ['xAlpha', 'r'], ['xDyn', 'b'], ['xAds', 'b']]], ['dot', [['xDot', 'r'], ['xEdge', 'r'], ['xEdgeA', 'r']]]] },
   { id: 'video', groups: [['picture', [['quality', 'x'], ['res', 'r'], ['adapt', 'b'], ['cap', 'e'], ['full', 'b', 'mouse'], ['showFps', 'b']]], ['view', [['fov', 'r'], ['bright', 'r'], ['sharp', 'r', 'post']]],
     ['detail', [['shadow', 'e'], ['mirror', 'e', 'post'], ['aa', 'e', 'post'], ['bloom', 'b', 'post'], ['rays', 'b', 'post'], ['grain', 'b', 'post']]]] },
-  { id: 'sound', groups: [['mix', [['volume', 'r'], ['volSfx', 'r'], ['volUI', 'r'], ['volMusic', 'r'], ['hrtf', 'b']]]] },
+  { id: 'sound', groups: [['mix', [['volume', 'r'], ['volSfx', 'r'], ['volUI', 'r'], ['volMusic', 'r'], ['ace', 'e'], ['hrtf', 'b']]]] },
   { id: 'show', groups: [['hands', [['side', 'e'], ['gunX', 'r'], ['gunY', 'r'], ['gunZ', 'r'], ['bob', 'r']]], ['info', [['lang', 'x'], ['rim', 'e'], ['hud', 'r'], ['feed', 'b'], ['marker', 'b'], ['dmg', 'b']]]] },
 ]

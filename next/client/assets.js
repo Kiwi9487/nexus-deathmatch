@@ -5,6 +5,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { SSR, SUN_DIR, U, patch } from './shading.js'
 import { Arsenal, LOOK } from './arsenal.js'
 import { hasPlants, plants } from './plants.js'
+import { litter } from './litter.js'
 
 // 资源与页面同目录（public/next/ → …/next/）
 let base = ''
@@ -48,11 +49,12 @@ export async function loadAssets(q, onProgress, from = '', guns = ['nx4', 'p9'])
 
 /* 其他敌人外形：进菜单后在后台下载，到一个用一个 */
 export const CAST = ['ranger', 'breaker', 'scout', 'warden']
-export const loadSkin = (id, q) => glb(`cast/${id}.${q.tex}.glb`)
+export const loadSkin = (id, q) => glb(`cast/${id}.${q.tex}.glb`).then((g) => { g.bare = id === 'breaker'; return g })      // 只有他挽着袖子
 
 let bush
 /* 一张地图的全部画面资源；贴图池各图共用，按文件名去重 */
-export async function loadMap(id, { size, view }, q, probes, onProgress) {
+export async function loadMap(id, layout, q, probes, onProgress) {
+  const { size, view, spawnY } = layout
   const dir = `map/${id}/`, hi = q.tex === 'hi', track = progress(onProgress)
   const defs = await get(dir + 'materials.json', 'json')
   for (const n in TWEAK) if (defs[n]) Object.assign(defs[n], TWEAK[n])
@@ -69,8 +71,9 @@ export async function loadMap(id, { size, view }, q, probes, onProgress) {
   sky.wrapT = THREE.ClampToEdgeWrapping
   const dome = buildSky(sky, view, q.post), group = buildMap(map.scene, defs, tex, lm, q, size, dome.material.uniforms)
   if (id === 'yard') { const u = new THREE.Mesh(new THREE.PlaneGeometry(size[0], size[1]).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0b0a09 })); u.position.y = -0.03; u.userData.noCast = true; group.add(u) }      // 垫住地砖之间的细缝
-  probes.set(new Uint8Array(bytes), size)
-  if (hasPlants(id)) { const f = plants(id, await (bush ||= glb('bush.glb')), q, probes); f.position.copy(group.position).negate(); group.add(f); group.updateMatrixWorld(true) }
+  probes.set(new Uint8Array(bytes), size, spawnY)
+  if (hasPlants(id)) { const f = plants(id, await (bush ||= glb('bush.glb')), q, probes); f.position.copy(group.position).negate(); group.add(f) }
+  { const f = litter(id, layout, q, probes); f.position.copy(group.position).negate(); group.add(f); group.updateMatrixWorld(true) }
   const free = () => { group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose() } }); dome.geometry.dispose(); dome.material.dispose(); for (const t of [...Object.values(tex), lm, sky]) { t.dispose(); t.image.close?.() } }
   return { map: group, sky: dome, env, view, size, free }
 }

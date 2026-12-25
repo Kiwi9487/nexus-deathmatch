@@ -47,7 +47,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99) {
   function findCover(p, from) {
     const eye = [from[0], from[1] + 1.6, from[2]]; let best = null, bs = 1e9
     for (let i = 0; i < 26; i++) {
-      const a = R(0, 6.283), d = R(1.5, 9), c = nav.nearest(p.pos[0] + Math.cos(a) * d, p.pos[2] + Math.sin(a) * d); if (c < 0) continue
+      const a = R(0, 6.283), d = R(1.5, 9), c = nav.nearest(p.pos[0] + Math.cos(a) * d, p.pos[2] + Math.sin(a) * d, p.pos[1]); if (c < 0) continue
       const t = [nav.X(c), nav.h[c], nav.Z(c)]; if (clear(eye, [t[0], t[1] + 1.4, t[2]])) continue
       const s = Math.hypot(t[0] - p.pos[0], t[2] - p.pos[2]) - Math.hypot(t[0] - from[0], t[2] - from[2]) * 0.35; if (s < bs) { bs = s; best = t }
     }
@@ -141,6 +141,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99) {
           // 追击时盯着最后看到的位置；高水平会提前瞄向下一个拐角
           const see = last && lostT < (L.hold ? 3 : 1), to = see ? last : L.lead > 0.7 && path[1] ? path[1] : far
           ty = Math.atan2(-(to[0] - p.pos[0]), -(to[2] - p.pos[2]))
+          tp = clamp(Math.atan2(to[1] - p.pos[1], Math.max(2, Math.hypot(to[0] - p.pos[0], to[2] - p.pos[2]))), -0.7, 0.7) * L.comp   // 上下楼时看向楼梯口
           b |= steer(p, yaw)
           if (hunt && L.hear > 0.7 && lostT > 1 && d < 3) b |= BTN.WALK
           if (slowT > 0 && !hunt && !hide) b |= BTN.WALK

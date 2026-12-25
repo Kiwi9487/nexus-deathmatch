@@ -158,6 +158,8 @@ THE SOFTWARE.
      via https://github.com/robj1925/free-sfx-library
    - From OpenGameArt: MedicineStorm (weapon impacts), Thimras (park ambiences, metal footsteps on concrete), Zane Little Music
      (bone breaks), bart (heartbeat), themightyglider (camera), Musheran (foghorn), isaiah658 (birds), RandomMind (waves)
+   - Five-kill run (drums, timpani, anvil, tubular bells, piano, brass, cymbals): VSCO 2 Community Edition by Versilian Studios
+     (https://github.com/sgossner/VSCO-2-CE)
    - From Freesound: squashy555 (seagull on beach), richardemoore (waves on the shore)
 
 The NX-4 rifle, sound design, map layout and code are original to this project and follow the repository LICENSE.

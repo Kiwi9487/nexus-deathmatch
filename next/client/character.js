@@ -14,7 +14,7 @@ const LOWER = ['Pelvis', 'Spine', 'LThigh', 'LCalf', 'LFoot', 'LToe0', 'RThigh',
 
 export function rifleMaterial(src, q, probe, solo = false) {
   const m = src.clone(); m.envMapIntensity = 1
-  return patch(m, 'probe', { taps: Math.min(q.taps, 5), probe, spec: 1.8, solo, body: q.post && solo && m.normalMap ? 'gun' : '' })
+  return patch(m, 'probe', { taps: Math.min(q.taps, 5), probe, spec: 1.8, solo: solo ? (q.post ? 2 : 1) : false, body: q.post && solo && m.normalMap ? 'gun' : '' })
 }
 
 export class Character {
@@ -43,7 +43,7 @@ export class Character {
       const g = o.geometry, fine = this.q.fine && !this.self && o.isSkinnedMesh && !o.material.transparent
       if (g.attributes.color) { g.setAttribute('ao', g.attributes.color); g.deleteAttribute('color') }
       o.frustumCulled = false
-      o.material = patch(o.material.clone(), 'probe', { taps: Math.min(this.q.taps, 5), probe: this.probe, rim: this.self ? null : this.rimU, spec: o.material.transparent ? 0.3 : 1.6, ao: g.attributes.ao ? 0.8 : 0, body: !this.q.post || !o.material.normalMap || o.material.transparent ? '' : /head/.test(o.material.name) ? 'skin' : 'cloth' })
+      o.material = patch(o.material.clone(), 'probe', { taps: Math.min(this.q.taps, 5), probe: this.probe, rim: this.self ? null : this.rimU, spec: o.material.transparent ? 0.3 : 1.6, ao: g.attributes.ao ? 0.8 : 0, body: !this.q.post || !o.material.normalMap || o.material.transparent ? '' : /head/.test(o.material.name) ? 'skin' : skin.bare ? 'bare' : 'cloth' })
       o.material.metalnessMap = null; o.material.metalness = 0; o.material.vertexColors = false; o.material.color.multiplyScalar(1.12)
       if (fine) { const c = o.clone(); c.geometry = g.userData.fine ||= refine(g); c.skeleton = o.skeleton; c.material = o.material; c.visible = false; o.parent.add(c); this.fine.push([o, c]) }
     }
@@ -104,7 +104,7 @@ export class Character {
     // 换枪：先压低，换上新枪再举起来
     if (s.gun && !this.dead) { if (!this.root.visible || this.swapT > 0.16 || s.gun === this.gunId) { if (s.gun !== this.gunId) this.hold(s.gun) } this.swapT = s.gun === this.gunId ? Math.max(0, this.swapT - dt * 0.7) : this.swapT + dt }
     const w = this.w
-    this.probes.sample(s.pos[0], s.pos[2], this.probe.value)
+    this.probes.sample(s.pos[0], s.pos[2], this.probe.value, s.pos[1])
     this.root.position.set(...s.pos)
     if (this.dead) return this._ragdoll(dt)
     this.root.rotation.set(0, s.yaw + Math.PI, 0)

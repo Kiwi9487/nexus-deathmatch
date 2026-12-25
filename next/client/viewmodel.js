@@ -27,7 +27,7 @@ export class ViewModel {
     this.root = new THREE.Group(); scene.add(this.root)
     this.gun = new THREE.Group(); this.gun.matrixAutoUpdate = false; this.root.add(this.gun)
     this.arms = assets.arms.scene; this.arms.rotation.y = Math.PI
-    this.arms.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; if (q.fine && o.isSkinnedMesh) o.geometry = refine(o.geometry, 0.75); o.material = patch(o.material, 'probe', { taps: q.taps, probe: this.probe, spec: 1.5, solo: true, body: q.post ? 'arms' : '' }); o.material.metalness = 0; o.material.metalnessMap = null } })
+    this.arms.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; if (q.fine && o.isSkinnedMesh) o.geometry = refine(o.geometry, 0.75); o.material = patch(o.material, 'probe', { taps: q.taps, probe: this.probe, spec: 1.5, solo: q.post ? 2 : 1, body: q.post ? 'arms' : '' }); o.material.metalness = 0; o.material.metalnessMap = null } })
     this.root.add(this.arms)
     this.rig = new Rig(this.arms)
     this.armsM = new THREE.Matrix4()
@@ -107,7 +107,7 @@ export class ViewModel {
   }
   _shells() {
     const brass = new THREE.CylinderGeometry(0.0048, 0.0052, 0.036, 10).rotateX(Math.PI / 2), hull = new THREE.CylinderGeometry(0.0098, 0.0098, 0.058, 12).rotateX(Math.PI / 2)
-    const mat = (c, metalness, roughness) => patch(new THREE.MeshStandardMaterial({ color: new THREE.Color(...c), metalness, roughness }), 'probe', { taps: 1, probe: this.probe, spec: 1.8, solo: true })
+    const mat = (c, metalness, roughness) => patch(new THREE.MeshStandardMaterial({ color: new THREE.Color(...c), metalness, roughness }), 'probe', { taps: 1, probe: this.probe, spec: 1.8, solo: 1 })
     const mb = mat([0.75, 0.52, 0.22], 1, 0.3), mh = mat([0.42, 0.035, 0.025], 0, 0.45)
     const make = (g, m) => Array.from({ length: 6 }, () => { const s = new THREE.Mesh(g, m); s.visible = false; s.frustumCulled = false; s.userData = { v: V(), w: V(), t: 9 }; this.root.add(s); return s })
     this.brass = make(brass, mb); this.hulls = make(hull, mh); this.shells = [...this.brass, ...this.hulls]; this.si = 0
@@ -160,7 +160,7 @@ export class ViewModel {
     if (s.gun !== this.id) { if (s.equipT > 0 && this.id && this.sw < 0.1) this.sw += dt; else { this.equip(s.gun); this.sw = 0 } } else this.sw = 0
     const L = this.L, w = this.w
     this.root.position.copy(camera.position); this.root.quaternion.copy(camera.quaternion)
-    this.probes.sample(s.pos[0], s.pos[2], this.probe.value)
+    this.probes.sample(s.pos[0], s.pos[2], this.probe.value, s.pos[1])
     const a = this.adsK = ease(s.ads), free = 1 - a * 0.88
     const sp = Math.hypot(s.vel[0], s.vel[2]) / w.speed, side = (Math.cos(s.yaw) * s.vel[0] - Math.sin(s.yaw) * s.vel[2]) / w.speed
     this.bobA = damp(this.bobA, s.ground ? clamp(sp, 0, 1) : 0, 12, dt); const b0 = Math.floor(this.bob / Math.PI); this.bob += dt * sp * w.speed * Math.PI / (sp > 0.62 ? 2.05 : 1.35)          // 和脚步声同一个步幅

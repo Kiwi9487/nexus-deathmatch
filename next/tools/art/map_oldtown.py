@@ -3,7 +3,7 @@ from mapkit import *
 random.seed(5)
 W,D=54,46
 PAV=pbr('ground_paving','patterned_cobblestone',(1.0,.93,.84)); SLAB=pbr('stone_slab','patterned_paving_02',(1.0,.95,.88)); STONE=pbr('stone_block','white_sandstone_bricks_03',(1.0,.93,.82)); OLD=pbr('stone_old','medieval_blocks_02',(1.05,.98,.88))
-YP=pbr('plaster_yellow','yellow_plaster_02',(1.0,.92,.78)); WP=pbr('plaster_white2','white_plaster_rough_02',(.95,.90,.82)); TILE=pbr('roof_clay','clay_roof_tiles_02',(1.05,.98,.92)); WOOD=pbr('plank_wood','brown_planks_03')
+YP=pbr('plaster_yellow','yellow_plaster_02',(1.0,.92,.78)); WP=pbr('plaster_white2','white_plaster_rough_02',(.95,.90,.82)); TILE=pbr('roof_clay','clay_roof_tiles_02',(1.05,.98,.92)); WOOD=pbr('plank_wood','brown_planks_03'); WOODF=pbr('floor_plank','brown_planks_03',(.8,.76,.72))
 RUB=bpy.data.materials['rubber']; GREEN=flat('wood_green',(.055,.12,.10),.55); BRZ=flat('bronze',(.10,.13,.10),.45,.6)
 MATMAP['ochre']={A+'_plaster':tintmat(A+'_plaster','plaster_ochre',(.80,.56,.30),.35),A+'_trim_01':MATMAP['cream'][A+'_trim_01']}
 MATMAP['rose']={A+'_plaster':tintmat(A+'_plaster','plaster_rose',(.76,.50,.40),.4),A+'_trim_01':MATMAP['white'][A+'_trim_01']}
@@ -19,13 +19,19 @@ def terrace(x0,y0,x1,y1):
 terrace(0,36.2,W,D)
 # ----- 栏杆：石质宝瓶柱 -----
 BAL=[(.085,0),(.085,.05),(.05,.08),(.045,.14),(.085,.26),(.09,.34),(.05,.48),(.045,.56),(.085,.60),(.085,.66)]
-def balus(x0,y0,x1,y1,z,mat=STONE):
+def balus(x0,y0,x1,y1,z,mat=STONE,ends=True):
     L=math.hypot(x1-x0,y1-y0); ux,uy=(x1-x0)/L,(y1-y0)/L; r=math.degrees(math.atan2(uy,ux)); cx,cy=(x0+x1)/2,(y0+y1)/2
     cube('kerb_bb',cx,cy,z+.06,L/2,.16,.06,mat,dens=.6,uv=1.5,r=r,bev=.012); cube('kerb_bt',cx,cy,z+.86,L/2,.17,.07,mat,dens=.7,uv=1.5,r=r,bev=.02)
     n=int(L/.3)
     for i in range(n): d=(i+.5)*L/n; lathe('balus',x0+ux*d,y0+uy*d,z+.12,BAL,mat,10,.3)
-    for d in (0,L): cube('pier_b',x0+ux*d,y0+uy*d,z+.5,.2,.2,.5,mat,dens=.6,uv=1.5,r=r,bev=.02); ball('ball',(x0+ux*d,y0+uy*d,z+1.16),.17,mat,.3,14)
-    box(cx,cy,z+.47,L/2+.2,.17,.47,r,'stone')
+    for d in (0,L) if ends else (): cube('pier_b',x0+ux*d,y0+uy*d,z+.5,.2,.2,.5,mat,dens=.6,uv=1.5,r=r,bev=.02); ball('ball',(x0+ux*d,y0+uy*d,z+1.16),.17,mat,.3,14)
+    box(cx,cy,z+.47,L/2+(.2 if ends else 0),.17,.47,r,'stone')
+def cheek(x0,y0,x1,y1,z0,z1,h=.95,t=.13):      # 沿石阶斜着走的矮墙
+    L=math.hypot(x1-x0,y1-y0); r=math.degrees(math.atan2(y1-y0,x1-x0)); M=T(x0,y0,0,r); V=[(d,q,z) for q in (-t,t) for (d,z) in ((0,z0-.1),(L,z1-.6),(L,z1+h),(0,z0+h))]
+    poly('cheek',V,[(0,1,2,3),(7,6,5,4),(3,2,6,7),(1,5,6,2),(0,3,7,4)],OLD,.9,2.2,M=M); a=Vector((x0,y0,z0+h+.04)); b=Vector((x1,y1,z1+h+.04)); d=b-a
+    o=cube('kerb_ck',0,0,0,d.length/2+.03,t+.05,.05,STONE,dens=.7,uv=1.6,bev=.015); o.matrix_world=Matrix.Translation((a+b)/2)@Matrix.Rotation(math.radians(r),4,'Z')@Matrix.Rotation(-math.atan2(d.z,math.hypot(d.x,d.y)),4,'Y')
+    n=max(1,round(L/.6))
+    for i in range(n): k=(i+.5)/n; zt=z0+(z1-z0)*k; box(x0+(x1-x0)*k,y0+(y1-y0)*k,zt+h/2,L/n/2,t,h/2+.15,r,'stone')
 balus(5.4,36.2,18.8,36.2,TZ-.02); balus(35.2,36.2,48.6,36.2,TZ-.02)
 stairs(27,36.2-9*.34,0,1,15.6,9,TZ/9-.003,.34,STONE)
 stairs(2.7,36.2-9*.34,0,1,4.6,9,TZ/9-.003,.34,STONE); stairs(51.3,36.2-9*.34,0,1,4.6,9,TZ/9-.003,.34,STONE)
@@ -113,15 +119,69 @@ plane('g_arc',ax0+.1,ay0+.1,ax1-.1,ay1-.1,.012,SLAB,2.2)
 cube('roof_ceil',12.5,21,AH-.06,3.0,11.6,.06,WP,dens=.8,uv=2)
 for i in range(16): cube('beam',12.5,9.9+i*1.48,AH-.22,3.0,.08,.11,WOOD,dens=.5,uv=1.4)
 cube('cornice_ar',12.5,21,AH+.1,3.72,12.22,.12,STONE,dens=.5,uv=2,bev=.03)
+PLN=MATMAP['white'][A+'_plaster']; UF=AH+.2; WOPEN=(1,4,6); OCP=MATMAP['ochre'][A+'_plaster']; SHUT=flat('shutter_green',(.06,.15,.125),.55)
+def winface(M,mat,z=UF,sill=.95,w=3.0,h=3.0,aw=1.5,sp=.75,depth=.45,dens=1.0):   # 带窗台的拱窗，能趴着往外打
+    c=M@Vector((0,depth/2,0)); r=math.degrees(M.to_euler().z)
+    o=cube('wall_sill',0,0,0,w/2,depth/2,sill/2,mat,dens=dens,uv=2); o.matrix_world=M@Matrix.Translation((0,depth/2,sill/2)); archface('wall_win',M@Matrix.Translation((0,0,sill)),w,h-sill,aw,sp,depth,mat,dens=dens,uv=2,ends=False)
+    o=cube('cornice_sl',0,0,0,aw/2+.12,depth/2+.07,.045,STONE,dens=.8,uv=1.5,bev=.015); o.matrix_world=M@Matrix.Translation((0,depth/2,sill+.03))
+    box(c.x,c.y,z+sill/2+.03,w/2,depth/2,sill/2+.03,r,'plaster'); top=sill+sp+aw/2-.12; box(c.x,c.y,z+(top+h)/2,w/2,depth/2,(h-top)/2,r,'plaster')
+    for q in (-1,1): e=M@Vector((q*(w+aw)/4,depth/2,0)); box(e.x,e.y,z+h/2,(w-aw)/4,depth/2,h/2,r,'plaster')
+def doorface(M,mat,z=UF,w=2.6,h=3.0,aw=1.5,sp=1.7,depth=.45,dens=1.0,uv=2,trim=True):
+    archface('wall_dr',M,w,h,aw,sp,depth,mat,dens=dens,uv=uv,ends=False); r=math.degrees(M.to_euler().z); top=sp+aw/2-.12
+    if trim: archface('wall_drt',M@Matrix.Translation((0,-.05,0)),aw+.44,sp+aw/2+.2,aw,sp,.06,STONE,dens=dens,uv=2)
+    for q in (-1,1): e=M@Vector((q*(w+aw)/4,depth/2,0)); box(e.x,e.y,z+h/2,(w-aw)/4,depth/2,h/2,r,'plaster')
+    e=M@Vector((0,depth/2,0)); box(e.x,e.y,z+(top+h)/2,aw/2+.02,depth/2,(h-top)/2,r,'plaster')
+# 面向广场的敞廊：八个石拱，拱间是宝瓶栏杆
+for i in range(8):
+    c=ay0+3*i+1.5; archface('wall_arc',T(ax1,c,UF,90),3.0,3.0,2.3,1.7,.45,OCP,dens=1,uv=2,ends=False); archface('wall_drt',T(ax1+.05,c,UF,90),2.66,3.0-.02,2.3,1.7,.06,STONE,dens=.9)
+    balus(ax1-.22,c-1.02,ax1-.22,c+1.02,UF,ends=False)
+for i in range(9): q=ay0+3*i; hy=.35 if 0<i<8 else .4; y=q if 0<i<8 else (q+.3 if i==0 else q-.3); box(ax1-.22,y,UF+1.35,.24,hy,1.35,0,'stone'); cube('imp',ax1-.22,y,UF+1.68,.27,hy+.04,.06,STONE,dens=.5,uv=2,bev=.012)
+box(ax1-.22,21,UF+2.86,.24,12,.15,0,'stone')
+for i in range(8):      # 西墙：三扇敞开的拱窗，其余关着百叶
+    c=ay0+3*i+1.5
+    if i in WOPEN: winface(T(ax0,c,UF,-90),OCP); continue
+    cube('wall_in',ax0+.42,c,UF+1.5,.03,1.5,1.5,PLN,dens=.9); box(ax0+.22,c,UF+1.5,.23,1.5,1.5,0,'plaster')
+    for q in (-.42,.42):
+        cube('beam_sh',ax0+.47,c+q,UF+1.55,.022,.4,.72,SHUT,dens=.6,bev=.008)
+        for k in range(9): cube('shut',ax0+.50,c+q,UF+.95+k*.15,.012,.33,.045,SHUT,dens=.3)
+for y,sg in ((ay0,0),(ay1-.45,0)):      # 两端：门开在敞廊那一侧
+    solid('wall_en',ax0,y,UF,12.9,y+.45,UF+3,OCP,dens=.9,uv=2,col='plaster'); solid('wall_en',15.5,y,UF,ax1,y+.45,UF+3,OCP,dens=.9,uv=2,col='plaster'); doorface(T(14.2,y,UF),OCP)
+IW=12.6                 # 敞廊和里屋之间的隔墙，三个门洞
+for (a,b) in ((9.45,12.6),(15.2,19.7),(22.3,26.8),(29.4,32.55)): solid('wall_in',IW-.12,a,UF,IW+.12,b,UF+2.95,PLN,dens=.9,uv=2,col='plaster')
+for c in (13.9,21.0,28.1): doorface(T(IW+.12,c,UF,90),PLN,h=2.95,depth=.24,aw=1.4)
+solid('wall_in',9.45,17.3,UF,10.6,17.5,UF+2.95,PLN,dens=.9,uv=2,col='plaster'); solid('wall_in',11.5,24.6,UF,IW-.12,24.8,UF+2.95,PLN,dens=.9,uv=2,col='plaster')
+box(12.5,21,AH+.02,3.5,12,.17,0,'stone'); plane('g_up',ax0+.4,ay0+.4,ax1-.4,ay1-.4,UF,SLAB,2.2)
+for y in (ay0,ay1-.46): plane('g_up',13.4,y-.02,15.0,y+.48,UF+.001,SLAB,2.2)
+cube('roof_ceil',12.5,21,UF+2.99,3.4,11.9,.04,PLN,dens=.8,uv=2)
+for i in range(16): cube('beam',12.5,9.9+i*1.48,UF+2.87,3.1,.07,.09,WOOD,dens=.5,uv=1.4)
 for sd,ln,st,row in (('W',ax1,9,['W2','WL','W2','W1','WL','W2','WL','W2']),('E',ax0,9,['W2','W1','W2','WL','W2','W1','W2','W2'])):
     for i,s_ in enumerate(row):
-        for f in (0,1): wall,ex,_=AT[s_ if f==0 else 'W1']; bay(A,sd,ln,st+3*i,AH+.2+3*f,wall,ex,None,'ochre+teal',.6)
+        for f in (0,1):
+            if f==0 and (sd=='W' or i in WOPEN): continue
+            wall,ex,_=AT[s_ if f==0 else 'W1']; bay(A,sd,ln,st+3*i,UF+3*f,wall,ex,None,'ochre+teal',.6)
         bay(A,sd,ln,st+3*i,AH+3.12,'cornice_standard_standard_01',(),None,'ochre',.3); bay(A,sd,ln,st+3*i,AH+6.2,'crown_standard_standard_01',(),None,'ochre',.3)
 for sd,ln in (('N',ay0),('S',ay1)):
     for f in (0,1):
-        for i in range(2): wall,ex,_=AT['W2' if f==0 else 'W1']; bay(A,sd,ln,9.5+3*i,AH+.2+3*f,wall,ex,None,'ochre+teal',.5)
+        if f==0: continue
+        for i in range(2): wall,ex,_=AT['W1']; bay(A,sd,ln,9.5+3*i,UF+3*f,wall,ex,None,'ochre+teal',.5)
         for x in (9.24,15.76): cube('wall_fill',x,ln+(.1 if sd=='N' else -.1),AH+1.7+3*f,.27,.12,1.5,MATMAP['ochre'][A+'_plaster'],dens=.4,uv=2)
-roof(ax0,ay0,ax1,ay1,AH+6.95,.7,1.5); box(12.5,21,7,3.5,12,2.9,0,'plaster')
+roof(ax0,ay0,ax1,ay1,AH+6.95,.7,1.5); box(12.5,21,8.65,3.5,12,1.33,0,'plaster')
+# 北：从高台上来；南：从街面上来，平台下面是门廊
+NZ=TZ-.03; stairs(6.5,37.3,1,0,1.7,16,(UF-NZ)/16,.3,STONE,z0=NZ); cheek(6.5,38.2,11.3,38.2,NZ+.18,UF)
+cube('dock',13.25,37.3,(UF+NZ)/2-.03,1.95,.9,(UF-NZ)/2-.03,OLD,dens=1,uv=2.4); box(13.25,37.3,(UF+NZ)/2,1.95,.9,(UF-NZ)/2,0,'stone'); plane('g_up',11.3,36.4,15.2,38.2,UF,SLAB,2.2)
+balus(11.5,38.1,15.1,38.1,UF); balus(11.5,36.45,13.1,36.45,UF); cheek(6.5,36.4,11.3,36.4,NZ+.18,UF)
+cube('dock',14.2,34.7,UF-.2,1.0,1.72,.18,OLD,dens=1,uv=2.4); box(14.2,34.7,UF-.18,1.0,1.75,.18,0,'stone'); plane('g_up',13.2,32.9,15.2,36.5,UF+.002,SLAB,2.2)
+for x in (13.28,15.12): balus(x,33.25,x,36.3,UF)
+archface('wall_gt',T(14.2,36.2,.0),2.0,UF-.38,1.3,2.9,.25,OLD,dens=.6) if False else None
+SX,SN=2.7,24; stairs(SX,7.75,1,0,1.7,SN,UF/SN,.3,STONE); XT=SX+SN*.3
+cheek(SX,6.85,XT,6.85,.18,UF); cheek(SX,8.65,XT,8.65,.18,UF)
+XE=15.3; cube('dock',(XT+XE)/2,7.95,UF-.17,(XE-XT)/2,1.08,.15,OLD,dens=1,uv=2.4); box((XT+XE)/2,7.95,UF-.16,(XE-XT)/2,1.08,.16,0,'stone'); plane('g_up',XT,6.87,XE,9.05,UF+.002,SLAB,2.2)
+w_=(XE-XT)/2
+for i in range(2): archface('wall_arc',T(XT+w_*(i+.5),6.87,0),w_,UF-.32,w_-.7,2.1,.4,STONE,dens=1,ends=i==1)
+archface('wall_arc',T(XE,7.95,0,90),2.1,UF-.32,1.4,2.2,.4,STONE,dens=1,ends=False)
+for (x,h) in ((XT+.17,.18),(XT+w_,.35),(XE-.2,.2)): box(x,7.07,1.9,h,.2,1.9,0,'stone')
+box(XE-.2,8.85,1.9,.2,.17,1.9,0,'stone'); box((XT+XE)/2,7.07,3.6,(XE-XT)/2,.2,.4,0,'stone'); box(XE-.2,7.95,3.6,.2,1.05,.4,0,'stone')
+balus(XT+.3,7.0,XE-.2,7.0,UF); balus(XE-.17,7.2,XE-.17,8.8,UF); balus(XT+.3,8.75,13.0,8.75,UF)
 # ----- 东侧街区（x 41-47，y 9-33）：实心楼 + 中间拱道 -----
 bx0,bx1=41.0,47.0
 def block(y0,rows,mat):
@@ -148,8 +208,20 @@ for x in (bx0+.25,bx1-.25):
     box(x,21,3.4,.25,3,.35,0,'stone')
 cube('roof_ceil',44,21,3.54,3.0,3.0,.06,WOOD,dens=.8,uv=1.4)
 for sd,ln,r_ in (('W',bx1,1),('E',bx0,1)):
-    for i,s_ in enumerate(('W2','W2')): wall,ex,_=AT[s_]; bay(A,sd,ln,18+3*i,3.6,wall,ex,None,'rose+teal',.6); bay(A,sd,ln,18+3*i,6.6,'crown_standard_standard_01',(),None,'rose',.3)
-roof(bx0,18.3,bx1,23.7,7.15,.4,1.2); box(44,21,5.4,3,3,1.8,0,'plaster')
+    for i in range(2): bay(A,sd,ln,18+3*i,6.6,'crown_standard_standard_01',(),None,'rose',.3)
+roof(bx0,18.3,bx1,23.7,7.15,.4,1.2); box(44,21,3.42,3,3,.18,0,'plaster'); box(44,21,6.85,3,3,.3,0,'plaster')
+BF=3.6; RSP=MATMAP['rose'][A+'_plaster']
+for c in (19.5,22.5): winface(T(bx0,c,BF,-90),RSP,z=BF)
+winface(T(bx1,19.5,BF,90),RSP,z=BF); doorface(T(bx1,22.5,BF,90),RSP,z=BF,w=3.0,aw=1.4)
+for y,q in ((18.34,-1),(23.66,1)): cube('wall_in',44,y,BF+1.5,3,.04,1.5,PLN,dens=.9); box(44,y+q*.15,BF+1.5,3,.2,1.5,0,'plaster')
+plane('g_up',bx0,18,bx1+.02,24,BF+.002,WOODF,1.6); cube('roof_ceil',44,21,BF+2.97,2.95,2.95,.04,PLN,dens=.8,uv=2)
+for i in range(4): cube('beam',44,18.8+i*1.48,BF+2.86,2.6,.07,.08,WOOD,dens=.5,uv=1.4)
+crates(45.6,18.9,BF,0,[2]); prop('wine_barrel_01',41.95,21.0,BF,40,mat='wood',shrink=.06)
+# 东街上来的石阶和平台
+stairs(47.85,30.15,0,-1,1.6,20,BF/20,.3,STONE); cheek(48.72,30.15,48.72,24.15,.18,BF)
+cube('dock',47.85,22.75,BF-.17,.95,1.4,.15,OLD,dens=1,uv=2.4); box(47.85,22.75,BF-.16,.95,1.4,.16,0,'stone'); plane('g_up',46.98,21.35,48.8,24.15,BF+.002,SLAB,2.2)
+cube('pier_l',48.55,21.6,(BF-.3)/2,.2,.2,(BF-.3)/2,STONE,dens=.8,uv=1.5,bev=.02); box(48.55,21.6,(BF-.3)/2,.2,.2,(BF-.3)/2,0,'stone')
+balus(48.66,21.6,48.66,24.0,BF); balus(47.2,21.5,48.5,21.5,BF)
 plane('g_tun',bx0-.2,18.05,bx1+.2,23.95,.012,SLAB,2.2)
 # ----- 南侧观景矮墙与海湾 -----
 balus(12.4,.25,24.6,.25,0); balus(25.0,.25,37.2,.25,0); balus(37.6,.25,41.8,.25,0); 
@@ -239,8 +311,8 @@ def bush(x,y,z,s=1.5,n=3,spread=.25):
 def bigpot(x,y,z=0,s=1):      # 石花坛
     lathe('pot',x,y,z,[(.30*s,0),(.34*s,.06),(.26*s,.12),(.44*s,.50*s),(.52*s,.62*s),(.52*s,.70*s),(.44*s,.70*s),(.40*s,.6*s),(0,.6*s)],STONE,18,.6); bush(x,y,z+.55*s,1.9*s,4,.18); box(x,y,z+.45*s,.42*s,.42*s,.45*s,0,'stone')
 for (x,y) in ((17.6,31.8),(36.4,31.9),(17.4,10.2),(17.4,26.0),(39.4,17.0),(39.4,25.0),(25.0,1.4),(37.4,1.4)): bigpot(x,y,0,1.1)
-for (x,y) in ((22.6,42.9),(31.4,42.9),(8.4,37.4),(45.4,37.4)): bigpot(x,y,TZ-.03,1.1)
-for (x,y,r) in ((6.9,37.0,0),(49.2,40.4,90),(1.0,8.6,90),(8.0,28.0,90),(53.1,22.2,90),(40.4,27.4,90),(47.6,11.4,90)):
+for (x,y) in ((22.6,42.9),(31.4,42.9),(9.6,39.4),(45.4,37.4)): bigpot(x,y,TZ-.03,1.1)
+for (x,y,r) in ((6.9,45.4,0),(49.2,40.4,90),(1.0,12.6,90),(8.0,28.0,90),(53.1,22.2,90),(40.4,27.4,90),(47.6,11.4,90)):
     z=TZ-.03 if y>36 else 0; prop('planter_box_01',x,y,z,r,s=1.2,mat='wood'); 
     for i in range(4): dx=(-.35+i*.23) if r==0 else 0; dy=(-.35+i*.23) if r else 0; put('shrub_03',list(SH)[i%len(SH)],T(x+dx,y+dy,z+.42,random.uniform(0,360),random.uniform(1.2,1.7)),dens=.3)
 SB=[n for n in load('modular_street_seating')]
@@ -251,13 +323,15 @@ for (x,y,r) in ((25.6,31.2,180),(32.2,17.2,0),(26.0,17.2,0),(30.0,1.6,180),(18.0
     for sx in (-.65,.65):
         o=cube('bench',0,0,0,.03,.22,.22,STEEL,dens=.3,bev=.008); o.matrix_world=M@Matrix.Translation((sx,0,.21)); o=cube('bench',0,0,0,.025,.02,.26,STEEL,dens=.3); o.matrix_world=M@Matrix.Translation((sx,.29,.68))
     p=M@Vector((0,.05,0)); box(p.x,p.y,.25,.85,.28,.25,r,'wood'); p=M@Vector((0,.3,0)); box(p.x,p.y,.68,.85,.05,.25,r,'wood')
-for (x,y) in ((8.2,14.0),(8.35,14.9),(8.1,15.7),(48.1,28.2),(48.3,29.1),(52.9,9.6),(9.9,31.6),(10.7,31.9),(1.0,34.4)): prop('wine_barrel_01',x,y,.012 if 9<x<16 else 0,random.uniform(0,360),mat='wood',shrink=.06)
-crates(52.4,18.2,0,0,[2,1]); crates(3.0,20.0,0,90,[2,2]); crates(6.6,5.6,0,20,[2,1]); crates(12.8,14.2,.012,0,[2,1]); crates(12.2,24.6,.012,90,[2,2]); crates(48.6,5.4,0,0,[2,2]); crates(27.4,11.0,0,30,[2,1]); crates(43.6,43.6,TZ-.03,0,[2,1]); crates(12.0,40.6,TZ-.03,90,[3,2]); crates(51.0,31.2,0,0,[2])
+for (x,y) in ((10.0,23.2),(10.0,22.3),(15.0,31.6)): prop('wine_barrel_01',x,y,UF,random.uniform(0,360),mat='wood',shrink=.06)
+prop('outdoor_table_chair_set_01',10.9,19.4,UF,20,mat='wood',shrink=.12)
+for (x,y) in ((8.2,14.0),(8.35,14.9),(8.1,15.7),(53.2,28.4),(53.0,29.3),(52.9,9.6),(9.9,31.6),(10.7,31.9),(1.0,34.4)): prop('wine_barrel_01',x,y,.012 if 9<x<16 else 0,random.uniform(0,360),mat='wood',shrink=.06)
+crates(52.4,18.2,0,0,[2,1]); crates(3.0,20.0,0,90,[2,2]); crates(7.4,4.6,0,20,[2,1]); crates(12.8,14.2,.012,0,[2,1]); crates(14.4,20.6,UF,90,[2,1]); crates(10.6,30.6,UF,0,[2,1]); crates(10.1,11.2,UF,90,[2,1]); crates(12.2,24.6,.012,90,[2,2]); crates(48.6,5.4,0,0,[2,2]); crates(27.4,11.0,0,30,[2,1]); crates(43.6,43.6,TZ-.03,0,[2,1]); crates(12.0,40.6,TZ-.03,90,[3,2]); crates(52.8,30.6,0,0,[2])
 for (x,y,r) in ((18.0,33.0,20),(38.6,33.0,-30),(40.2,30.0,-100),(6.2,40.4,30)): prop('standing_chalkboard_01',x,y,TZ-.03 if y>36 else 0,r,mat='wood',shrink=.12)
 prop('fire_hydrant',40.3,11.0,0,90,parts=[n for n in load('fire_hydrant')][:5],mat='metal') if False else None
 for (x,y) in ((28.5,15.6),(30.2,30.9),(20.6,20.8),(34.0,21.4)): bigpot(x,y,0,1.45)
 prop('covered_car',50.6,13.0,0,88,mat='cloth',shrink=.12,dens=.8); prop('covered_car',3.2,30.0,0,95,mat='cloth',shrink=.12,dens=.8)
-prop('hand_truck',22.4,12.0,0,110,col=False); prop('metal_trash_can',47.7,24.8,0,60,mat='metal',shrink=.1); prop('cardboard_box_01',21.0,7.8,0,20,s=1.2,mat='wood'); prop('cardboard_box_01',34.8,7.2,0,60,s=1.2,mat='wood'); prop('cardboard_box_01',35.2,7.7,0,10,mat='wood')
+prop('hand_truck',22.4,12.0,0,110,col=False); prop('metal_trash_can',52.9,25.2,0,60,mat='metal',shrink=.1); prop('cardboard_box_01',21.0,7.8,0,20,s=1.2,mat='wood'); prop('cardboard_box_01',34.8,7.2,0,60,s=1.2,mat='wood'); prop('cardboard_box_01',35.2,7.7,0,10,mat='wood')
 # ----- 挡视线的实体：木屋、报亭、隔墙、拱门 -----
 def hut(x,y,r,w=3.4,d=2.4,h=2.5):
     M=T(x,y,0,r); q=lambda n,a,b,c,hx,hy,hz,m,de=.8,uv=1.4,bv=0: setattr(cube(n,0,0,0,hx,hy,hz,m,dens=de,uv=uv,bev=bv),'matrix_world',M@Matrix.Translation((a,b,c)))
@@ -274,7 +348,7 @@ def hut(x,y,r,w=3.4,d=2.4,h=2.5):
         for i,p in enumerate(P): l.data[i].uv=((p-P[0]).dot(u)/2.2,(p-P[0]).dot(v)/2.2)
         me.materials.append(TILE); o=bpy.data.objects.new('roof_t',me); S.collection.objects.link(o); o.matrix_world=M; o['dens']=.4; INST.append(o)
     q('roof_soffit',0,0,h-.03,a-.03,b-.03,.03,WOOD,.4); box(x,y,h/2+.2,w/2+.05,d/2+.05,h/2+.2,r,'wood')
-for a in ((21.6,11.6,4),(32.6,12.4,-86),(22.0,28.6,92),(33.2,28.8,176),(5.0,37.9-26.6,3),(50.6,34.0-1.2,90)): hut(*a)
+for a in ((21.6,11.6,4),(32.6,12.4,-86),(22.0,28.6,92),(33.2,28.8,176),(5.0,37.9-26.6,3),(52.2,33.2,90),(14.6,2.5,0),(40.6,2.7,90)): hut(*a)
 def kiosk(x,y):      # 八角报亭
     lathe('wall_ki',x,y,0,[(1.42,0),(1.42,.5),(1.32,.56),(1.32,2.35),(1.45,2.42),(1.45,2.6)],GREEN,8,.9); lathe('roof_ki',x,y,2.58,[(1.85,0),(1.8,.08),(1.1,.55),(.42,.95),(.2,1.1),(.12,1.5),(0,1.75)],flat('copper',(.14,.27,.24),.55,.2),8,.5)
     for i in range(8): q=math.pi*(i+.5)/4+math.pi/8; c=cube('wall_kp',0,0,0,.36,.02,.72,[YP,WP][i%2],dens=.6,uv=1.6); c.matrix_world=T(x+1.25*math.cos(q),y+1.25*math.sin(q),1.45,math.degrees(q)+90)
@@ -291,9 +365,13 @@ def wall(x0,y0,x1,y1,h=3.3,z=0,arch=0):      # 石隔墙；arch 为拱门宽度
     for s in (-1,1):
         if not arch: o=cube('pier_w',0,0,0,.34,.36,h/2+.12,STONE,dens=.8,uv=1.8,bev=.02); o.matrix_world=M@Matrix.Translation((s*(L/2-.2),0,h/2+.12)); p=M@Vector((s*(L/2-.2),0,0)); ball('ball',(p.x,p.y,z+h+.45),.24,STONE,.4,14)
 wall(.0,17.2,4.6,17.2); wall(4.9,26.2,9.0,26.2); wall(47.0,15.4,50.3,15.4); wall(50.9,23.6,54.0,23.6)
-wall(15.6,36.5,15.6,46,3.9,TZ-.03,2.8); wall(38.6,36.5,38.6,46,3.9,TZ-.03,2.8)
+wall(15.6,36.5,15.6,40.0,3.9,TZ-.03); wall(15.6,40.3,15.6,46,3.9,TZ-.03,2.8); wall(38.6,36.5,38.6,42.4,3.9,TZ-.03,2.8); wall(38.6,42.7,38.6,46,3.9,TZ-.03)
+def low(x0,y0,x1,y1,h=1.12):      # 半身矮墙：站着能打，蹲下能躲
+    L=math.hypot(x1-x0,y1-y0); r=math.degrees(math.atan2(y1-y0,x1-x0)); cx,cy=(x0+x1)/2,(y0+y1)/2
+    cube('wall_low',cx,cy,h/2-.05,L/2,.2,h/2-.05,OLD,dens=1,uv=2.2,r=r); cube('kerb_lw',cx,cy,h-.05,L/2+.06,.27,.06,STONE,dens=.8,uv=2,r=r,bev=.02); cube('foot',cx,cy,.07,L/2+.05,.26,.07,OLD,dens=.6,uv=2,r=r,bev=.02); box(cx,cy,h/2,L/2+.03,.24,h/2,r,'stone')
+for q in ((22.6,19.9,24.4,18.4),(29.8,29.0,31.9,27.8),(30.9,18.7,32.7,20.3),(22.0,25.2,23.4,27.0),(28.8,8.6,31.2,8.6),(5.6,21.6,5.6,23.8),(50.4,17.2,50.4,19.4),(19.0,12.4,19.0,14.4)): low(*q)
 wall(24.6,34.0-1.6-.8,29.4,34.0-1.6-.8,2.3) if False else None
-for (x,ys) in ((ax1-.25,(16.5,25.5)),(ax0+.25,(13.5,19.5,28.5))):      # 拱廊里封上几个拱：木隔板
+for (x,ys) in ((ax1-.25,(16.5,25.5)),(ax0+.25,(13.5,19.5,22.5,28.5))):      # 拱廊里封上几个拱：木隔板
     for y in ys: cube('wall_pl',x,y,1.75,.05,1.16,1.75,WOOD,dens=.8,uv=1.4); box(x,y,1.75,.06,1.2,1.75,0,'wood')
 # 路灯与灯串
 LAMPS=[]
@@ -302,7 +380,9 @@ def lamp(x,y,z=0):
 for (x,y) in ((18.2,17.6),(36.0,17.6),(18.2,29.4),(35.9,26.2),(30.6,5.0),(49.8,20.8),(5.4,17.0)): lamp(x,y)
 for (x,y) in ((16.0,38.4),(38.0,38.4)): lamp(x,y,TZ-.03)
 for y in (13,21,29): lathe('lamp',12.5,y,2.85,[(.05,.30),(.10,.24),(.16,.02),(.15,0)],STEEL,8,.3); ball('bulb',(12.5,y,2.92),.06,BULB,.05); pipe(12.5,y,3.1,12.5,y,3.8,.012,RUB); LAMPS.append((12.5,y,2.7,40,(1,.62,.30)))
-LAMPS.append((44,21,2.7,40,(1,.62,.30))); ball('bulb',(44,21,2.9),.06,BULB,.05); pipe(44,21,2.9,44,21,3.5,.012,RUB)
+LAMPS+=[(44,21,2.7,40,(1,.62,.30)),(44,21,5.9,55,(1,.62,.30))]+[(x,y,6.7,60,(1,.62,.30)) for (x,y) in ((14.2,15),(14.2,27),(11,13.9),(11,21),(11,28.1))]
+for (x,y,z) in [(44,21,6.1)]+[(x,y,6.85) for (x,y) in ((14.2,15),(14.2,27),(11,13.9),(11,21),(11,28.1))]: lathe('lamp',x,y,z-.07,[(.05,.30),(.10,.24),(.16,.02),(.15,0)],STEEL,8,.3); ball('bulb',(x,y,z),.06,BULB,.05)
+ball('bulb',(44,21,2.9),.06,BULB,.05); pipe(44,21,2.9,44,21,3.5,.012,RUB)
 for (p,q,s) in (((16.0,14,5.4),(41,14,5.6),1.2),((16.0,20,5.4),(27,33.6,5.9),1.0) if False else ((16.0,29,5.4),(41,28,5.4),1.3),((16.0,14,5.4),(27,0.4,3.6),.6),((41,11,5.4),(37.4,.4,3.4),.5),((47,14,4.6),(54,15.5,4.8),.4),((47,28,4.6),(54,30,4.8),.4),((0,18,4.6),(9,17,4.4),.4)): lights(p,q,s,22 if abs(p[0]-q[0])>15 else 12)
 for sd,ln,p in (('W',ax1,12),('W',ax1,30),('E',bx0,24.0+4.4),('W',bx1,16.4),('W',0,20.6),('E',W,24.6)): on(sd,ln,p,2.9 if ln!=ax1 else 4.6,'street_lamp_02',s=.8,off=.1)
 AC=list(load('exterior_aircon_unit'))
@@ -314,5 +394,5 @@ for (p,q) in (((47,26,6.2),(54,26.6,6.4)),((0,24,6.2),(9,23.4,6.0)),((47,11.4,6.
     for i in range(1,9):
         if random.random()<.75: a,b=P[i],P[i+1]; h=random.uniform(.5,.95); t_=(b-a)*.86; poly('awn',[a,a+t_,a+t_+Vector((0,.05,-h)),a+Vector((0,.05,-h))],[(0,1,2,3)],random.choice(CL),.3,1)
 decal('decal_a',stencil('decal_a','B1',256,256,(240,200,70),190),T(40.9,24.6,1.9,-90),.5,.5)
-SP=[(2.6,3.0,0),(3.0,15.0,0),(3.2,25.6,0),(2.6,41.0,0),(13.0,42.6,0),(27.0,41.4,0),(41.6,42.0,0),(51.0,41.4,0),(50.4,26.2,0),(50.6,7.6,0),(39.0,6.0,0),(30.0,5.0,0),(16.2,4.4,0),(12.6,19.0,0),(20.6,24.6,0),(34.0,23.4,0),(44.2,21.0,0),(27.0,31.4,0)]
-finish('oldtown',[W,D],SP,'belfast_sunset_puresky',246,17,sun=(9,(1,.60,.32)),sky=.62,skymax=3.5,lamps=LAMPS,navY=1.65,start=[3,14],pose=[24,6])
+SP=[(2.6,3.0,0),(3.0,15.0,0),(3.2,25.6,0),(2.6,41.0,0),(13.0,42.6,0),(27.0,41.4,0),(41.6,42.0,0),(51.0,41.4,0),(50.4,26.2,0),(50.6,7.6,0),(39.0,6.0,0),(30.0,5.0,0),(19.0,3.4,0),(12.6,19.0,0),(20.6,24.6,0),(34.0,23.4,0),(44.2,21.0,0),(27.0,31.4,0)]
+finish('oldtown',[W,D],SP,'belfast_sunset_puresky',246,17,sun=(9,(1,.60,.32)),sky=.62,skymax=3.5,lamps=LAMPS,navY=4.4,spawnY=1.65,start=[3,14],pose=[24,6])

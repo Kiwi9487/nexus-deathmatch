@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { build } from 'vite'
 
-const root = path.resolve(import.meta.dirname, '../..'), pub = path.join(root, 'public/next'), out = process.argv[2] || 'nexus-sample.html'
+const root = path.resolve(import.meta.dirname, '../..'), pub = path.join(root, 'public/next'), out = process.argv[2] || 'nexus.html'
 const res = await build({ root, configFile: false, base: './', logLevel: 'warn', publicDir: false, build: { write: false, target: 'esnext', assetsInlineLimit: 1e8, cssCodeSplit: false, modulePreload: false, rollupOptions: { input: path.join(root, 'next/index.html'), output: { inlineDynamicImports: true } } } })
 const files = res.output, js = files.find((f) => f.type === 'chunk').code, css = files.find((f) => f.fileName.endsWith('.css')).source
 const pack = {}

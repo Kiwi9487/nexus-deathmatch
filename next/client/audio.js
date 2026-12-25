@@ -11,6 +11,9 @@ const SUP = { s9: 1, p9: 1 }                                             // 带�
 const KIT = { kv7: 'ak', h6: 'big', x50: 'big', p9: 'pistol', r44: 'pistol', a12: 'auto' }
 const BEDS = { wind: 0.9, birds: 0.8, sea: 1.3, surf: 0.8, fountain: 1.1, city: 0.8 }, REF = { sea: 9, fountain: 2.4 }
 const STREAK = 6
+/* 五杀连击每一下落在第几秒，和 tools/art/ace.py 的间隔对应；界面照着点亮标志 */
+const ACE = [0, 0.125, 0.39, 0.5]
+export const beats = (n) => (n > 0 && n % 5 === 0 ? ACE : null)
 
 export class Audio {
   constructor() { this.ok = false; this.buf = {} }
@@ -122,13 +125,14 @@ export class Audio {
     this.play('down', { bus: 'ui', gain: 1.1 })
   }
   clear() { if (!this.ok) return; const t = this.ctx.currentTime, f = this.ear.frequency; f.cancelScheduledValues(t); f.setValueAtTime(Math.max(400, f.value), t); f.exponentialRampToValueAtTime(20000, t + 0.25) }
-  /* 第 n 连杀（从 1 数）；短暂压低其他声音。每满五杀响一次「登登登登」，中间的几杀用单声 */
+  /* 第 n 连杀（从 1 数）；短暂压低其他声音。每满五杀换成一串连击，中间的几杀用单声 */
   kill(n, head) {
     if (!this.ok) return
-    const ace = n > 0 && n % 5 === 0, i = ace ? 4 : Math.min(STREAK, Math.max(1, n)) - 1, t = this.ctx.currentTime, g = this.duck.gain
-    this.play((head ? 'killh' : 'kill') + i, { bus: 'ui', gain: 1.15, hall: 0.22, fixed: true })
-    g.cancelScheduledValues(t); g.setTargetAtTime(0.42, t, 0.008); g.setTargetAtTime(1, t + (ace ? 0.62 : 0.16), ace ? 0.25 : 0.16)
+    const ace = beats(n), i = Math.min(STREAK, Math.max(1, n)) - 1, t = this.ctx.currentTime, g = this.duck.gain
+    if (ace) { this.ace(); if (head) this.play('head', { bus: 'ui', gain: 0.8 }) } else this.play((head ? 'killh' : 'kill') + i, { bus: 'ui', gain: 1.15, hall: 0.22, fixed: true })
+    g.cancelScheduledValues(t); g.setTargetAtTime(ace ? 0.3 : 0.42, t, 0.008); g.setTargetAtTime(1, t + (ace ? ace.at(-1) + 0.3 : 0.16), ace ? 0.35 : 0.16)
   }
+  ace() { this.play('ace_' + opt.ace, { bus: 'ui', gain: 1.25, hall: 0.16, fixed: true }) }
   /* pos 省略 = 自己发出的声音（不做定位） */
   play(name, { pos = null, gain = 1, rate = 1, wet = 0, hall = 0, bus = 'sfx', muffle = 0, delay = 0, fixed = false } = {}) {
     if (!this.ok || this.ctx.state !== 'running') return

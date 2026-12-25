@@ -11,7 +11,7 @@ import { MAPS } from '../core/maps/index.js'
 import { WEAPONS, gunOf } from '../core/weapons.js'
 import { RAD, clamp, damp, lerp, wrap } from '../core/math.js'
 import { eyeHeight, rayPlayer, spreadDeg } from '../core/sim.js'
-import { Audio } from './audio.js'
+import { Audio, beats } from './audio.js'
 import { CAST, loadAssets, loadMap, loadSkin } from './assets.js'
 import { Character } from './character.js'
 import { DeathCam, FREEZE } from './deathcam.js'
@@ -97,6 +97,7 @@ async function switchMap(id) {
 function resize() { stage?.resize(innerWidth, innerHeight, opt.res) }
 /* 设置改动后立刻生效 */
 function apply(k) {
+  if (k === 'ace') audio.ace()
   audio.volumes(); ui.rev++; if (k === 'res' || k === 'adapt' || k === 'all') resize()
   const b = document.documentElement.style; b.setProperty('--hud', opt.hud); b.setProperty('--btn', opt.btnSize); b.setProperty('--btn-a', opt.btnAlpha)
   for (const c of chars) c.rimU.value.set(...RIM[opt.rim], c.rimU.value.w)
@@ -168,7 +169,7 @@ const baseFov = () => 2 * Math.atan(Math.tan(settings.fov * RAD / 2) * 9 / 16) /
 
 /* ---------- 事件 → 表现 ---------- */
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2])
-const amb = (p) => { const o = Array.from({ length: 6 }, () => new THREE.Vector3()); chars[0].probes.sample(p[0], p[2], o); return (o[2].x + o[2].y + o[2].z) / 3 }
+const amb = (p) => { const o = Array.from({ length: 6 }, () => new THREE.Vector3()); chars[0].probes.sample(p[0], p[2], o, p[1]); return (o[2].x + o[2].y + o[2].z) / 3 }
 function covered(p) { const c = stage.camera.position, d = new THREE.Vector3(p[0] - c.x, p[1] + 0.2 - c.y, p[2] - c.z), l = d.length(); d.divideScalar(l || 1); return ses.world.raycast([c.x, c.y, c.z], [d.x, d.y, d.z], l).t < l - 0.3 }
 const ground = (p) => ses.world.raycast([p[0], p[1] + 0.3, p[2]], [0, -1, 0], 0.6).mat
 /* 头顶有遮挡就淋不到雨；open 是周围的开阔程度，决定用屋里还是户外的回声 */
@@ -184,12 +185,12 @@ function react(e) {
   if (e.t === 'shot') {
     const from = new THREE.Vector3(), w = WEAPONS[e.gun], quiet = w.loud < 20
     if (mine) {
-      vm.fire(e.i); vm.muzzle(stage.camera, stage.vcam, from); audio.shot(e.gun); fx.light(from, quiet ? 0.8 : 3.5); body.fire()
+      vm.fire(e.i); vm.muzzle(stage.camera, stage.vcam, from); audio.shot(e.gun); fx.light(from, quiet ? 0.8 : 3.5); body.fire(); fx.smoke(from, V(e.dir), quiet ? 0.45 : w.pellets > 1 || vm.L.kick > 2 ? 2.2 : 1, amb(e.from), me.ads); camS.heat = Math.min(9, (camS.heat || 0) + (w.interval > 0.4 ? 3 : 1)); camS.cool = 0
       if (me.mag < w.mag * 0.25 && me.mag > 0) audio.play('low', { gain: 0.5, rate: 1.25 - me.mag / w.mag })
       const cy = vm.L.cycle; if (cy) audio.play(cy.kind === 'bolt' ? 'slide' : cy.kind, { gain: 0.6, delay: Math.max(0, cy.t[0] - (cy.kind === 'bolt' ? 0.1 : 0.05)), rate: cy.kind === 'lever' ? 1.15 : 1 })
       if (vm.L.eject) audio.play(vm.L.hull ? 'hull' : 'casing', { gain: 0.16, delay: (cy ? cy.t[0] + 0.2 : 0) + 0.42 + Math.random() * 0.15 })
     } else {
-      c.fire(); c.root.updateMatrixWorld(true); c.muzzle(from); fx.enemyFlash(from, quiet ? 0.35 : 1); audio.shot(e.gun, at(e.from))
+      c.fire(); c.root.updateMatrixWorld(true); c.muzzle(from); fx.enemyFlash(from, quiet ? 0.35 : 1); fx.smoke(from, V(e.dir), quiet ? 0.45 : 1, amb(e.from), 0.8); audio.shot(e.gun, at(e.from))
       const o = stage.camera.position, d = V(e.dir), k = new THREE.Vector3().subVectors(o, from), al = k.dot(d); if (al > 1 && k.addScaledVector(d, -al).length() < 1.2 && me.alive) audio.play('whiz', { gain: 0.35 })
     }
     if (!mine || e.i % 2 === 0 || w.interval > 0.15) fx.tracer(from, V(e.to), stage.camera)
@@ -201,7 +202,7 @@ function react(e) {
     if (mine && !e.block) { stage.hurt = Math.min(1, stage.hurt + 0.55); audio.play('hurt', { gain: 0.8 }); ui.from3d(ses.state.players.find((p) => p.id === e.by).pos.slice()); vm.kickR.v += (Math.random() - 0.5) * 2; vm.kickP.v -= 0.5; if (navigator.vibrate) navigator.vibrate(25) }
   } else if (e.t === 'kill') {
     ui.kill(name(e.by), name(e.id), e.zone === 'head', e.by === me.id, e.gun)
-    if (e.by === me.id) { ui.killed(name(e.id), e.zone === 'head', me.streak); audio.kill(me.streak, e.zone === 'head'); if (navigator.vibrate) navigator.vibrate(me.streak > 2 ? [30, 30, 45] : 35) }
+    if (e.by === me.id) { ui.killed(name(e.id), e.zone === 'head', me.streak, beats(me.streak)); audio.kill(me.streak, e.zone === 'head'); if (navigator.vibrate) navigator.vibrate(beats(me.streak) ? [45, 80, 45, 220, 45, 65, 220] : me.streak > 2 ? [30, 30, 45] : 35) }
     if (c) { c.update(who, 0, time); c.die(ses.world, who, e.dir, e.zone); audio.play('body', at(who.pos, { gain: 0.9, delay: 0.42 })) } else {
       camS.dead = 0.0001; camS.killer = e.by; camS.shut = false; camS.how = { gun: e.gun, head: e.zone === 'head' }; camS.tally = { ...tally[e.by] }; stage.hurt = 1; audio.fall(e.zone === 'head')
       const w = { ...who, yaw: look.yaw, pitch: look.pitch }; body.update(w, 0, time); body.die(ses.world, w, e.dir, e.zone); dcam.start(stage.camera, body.P.pel.p, ses.state.players.find((p) => p.id === e.by), e.dir, e.zone === 'head', ses.world)
@@ -252,6 +253,9 @@ function battle(dt, over) {
   stage.vcam.fov = lerp(54, 50, a); stage.vcam.updateProjectionMatrix()
   if (keys.hit('inspect') && me.alive) vm.startInspect()
   if (!over.show) vm.update({ ...m, yaw: look.yaw }, mv, cam, dt, time)
+  if (camS.heat > 0 && dt) {
+    camS.cool += dt; if (camS.cool > 0.18) { if (camS.heat > 4 && me.alive && !over.show && m.ads < 0.5 && (camS.puff = (camS.puff || 0) - dt) <= 0) { camS.puff = 0.045; const q = new THREE.Vector3(); vm.muzzle(cam, stage.vcam, q); fx.wisp(q, amb(m.pos), Math.min(1, (camS.heat - 4) / 3)) } camS.heat -= dt * 3.5 }
+  }
   for (const k of vm.cues.splice(0)) { const [n, g, r = 1] = CUE[k]; audio.part(n, gunOf(ses.me).id, { gain: g, rate: r }) }
   // 自己的身体：低头能看见腿，影子投在地上。身体略微后移，不挡视线
   const feet = clamp(-cam.rotation.x, 0, 1.4), back = 0.17 + feet * 0.12, casters = []
@@ -274,7 +278,7 @@ function battle(dt, over) {
   ui.board(keys.on('board'), ses.state, me)
   const scoped = gunOf(me).scope && m.ads > 0.72, ahead = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
   stage.look(probes, dt)
-  stage.render(time, { showView: me.alive && !scoped && !over.veil, casters, near: new THREE.Vector3(m.pos[0], m.pos[1] + 0.6, m.pos[2]), far: new THREE.Vector3(m.pos[0], 1, m.pos[2]).addScaledVector(ahead, 9), ...over })
+  stage.render(time, { showView: me.alive && !scoped && !over.veil, casters, near: new THREE.Vector3(m.pos[0], m.pos[1] + 0.6, m.pos[2]), far: new THREE.Vector3(m.pos[0], m.pos[1] + 1, m.pos[2]).addScaledVector(ahead, 9), ...over })
 }
 const IDLE = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, crouch: 0, ads: 0, ground: true, reloadT: 0 }
 function menuScene(dt, hand = false) {

@@ -149,10 +149,13 @@ export class UI {
   hitMark(zone, kill, dmg = 0) {
     if (opt.dmg && dmg) this._hurt(zone, Math.round(dmg)); if (!opt.marker) return
     this.mk = kill ? 0.42 : 0.24; const m = this.el.marker; m.setAttribute('class', kill ? 'kill' : zone === 'head' ? 'head' : '') }
-  killed(name, head, streak) {
-    const e = this.el.kill, n = Math.min(5, streak), cry = s('streakN')[Math.min(6, streak)] || ''; this.kt = 1.9
+  /* beats：五杀连击每一下的秒数，标志的五片刀刃跟着亮，第一下亮两片 */
+  killed(name, head, streak, beats) {
+    const e = this.el.kill, n = Math.min(5, streak), cry = s('streakN')[Math.min(6, streak)] || ''; this.kt = beats ? 3 : 1.9
     e.className = `n${n}${head ? ' hs' : ''}`; $('p', e).innerHTML = `${s('by', { n: esc(name) })}${cry || head ? `<small>${[cry, head && s('head')].filter(Boolean).join(' · ')}</small>` : ''}`
     e.querySelectorAll('.blades path').forEach((b, i) => b.classList.toggle('on', [2, 1, 3, 0, 4].indexOf(i) < n))
+    this.beats?.forEach(clearTimeout); this.beats = null; e.classList.toggle('ace', !!beats)
+    if (beats) { const b = e.querySelectorAll('.blades path'), g = $('svg', e); b.forEach((x) => x.classList.remove('on')); this.beats = beats.map((t, i) => setTimeout(() => { for (const j of [[0, 4], [1], [3], [2]][i]) b[j].classList.add('on'); g.animate(i < 3 ? [{ transform: `scale(${1.1 + i * 0.04})` }, { transform: 'none' }] : [{ transform: 'scale(1.6)' }, { transform: 'scale(.95)', offset: 0.5 }, { transform: 'none' }], { duration: i < 3 ? 110 : 360, easing: 'ease-out' }); if (i === 3) e.classList.add('full') }, t * 1000)) }
     const g = $('svg', e); g.style.animation = 'none'; g.getBoundingClientRect(); g.style.animation = ''
   }
   from3d(p) { const e = document.createElement('div'); this.el.dirs.append(e); this.arcs.push({ e, p, t: 1.3 }); if (this.arcs.length > 4) this.arcs.shift().e.remove() }

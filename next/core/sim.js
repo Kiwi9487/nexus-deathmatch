@@ -165,7 +165,8 @@ export function createSim(world, state) {
     }
     if (!p.ground) {
       vel[1] -= MOVE.gravity * DT
-      const y = pos[1] + vel[1] * DT
+      let y = pos[1] + vel[1] * DT
+      if (vel[1] > 0) { const top = world.ceilAt(pos[0], pos[2], pos[1] + height() - 0.05, BODY.radius) - height() - 0.005; if (y > top) { y = Math.max(pos[1], top); vel[1] = 0 } }
       const g2 = world.groundAt(pos[0], pos[2], pos[1] + 0.02, BODY.radius * 0.7)
       if (vel[1] <= 0 && y <= g2) {
         ev.push({ t: 'land', id: p.id, v: -vel[1], pos: [...pos] })

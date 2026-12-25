@@ -60,6 +60,10 @@ export class Stage {
     U.nxTime.value = time
     this.camera.updateMatrixWorld()
     this.shadows.renderDynamic(casters, near, far || near)
+    if (this.post && (show || showView)) {
+      const c = show ? this.vcam : this.camera; show?.(c); c.updateMatrixWorld(); const f = c.getWorldDirection(this._s ||= new THREE.Vector3())
+      this.shadows.renderSelf(this.view, f.multiplyScalar(show ? 2.2 : 0.42).add(c.position).addScaledVector(c.up, show ? 0 : -0.1), show ? 0.75 : 0.5)
+    }
     if (this.post) this.post.fm.uniforms.eye.value = this.eye * opt.bright; else r.toneMappingExposure = this.eye * opt.bright
     r.setRenderTarget(this.post ? this.post.main : null)
     r.clear()
@@ -67,7 +71,7 @@ export class Stage {
     if (this.q.ssr && U.nxWet.value > 0) { this.post.keep(this.camera); r.setRenderTarget(this.post.main) }
     if (veil > 0.01) this._veil(veil, spot)
     if (show) {                                       // 选枪展示：独立机位，放在屋顶上方，保证有阳光
-      show(this.vcam); this.vcam.updateMatrixWorld(); r.clearDepth(); r.render(this.view, this.vcam)
+      if (!this.post) { show(this.vcam); this.vcam.updateMatrixWorld() } r.clearDepth(); r.render(this.view, this.vcam)
     } else if (showView) {
       this.vcam.position.copy(this.camera.position); this.vcam.quaternion.copy(this.camera.quaternion); this.vcam.updateMatrixWorld()
       r.clearDepth()
@@ -86,7 +90,7 @@ export class Stage {
   }
   /* 眼睛适应明暗：走进暗处慢慢看清，回到亮处很快收回来 */
   look(probes, dt) {
-    const p = this.camera.position, f = this.camera.getWorldDirection(this._l ||= new THREE.Vector3()), l = probes.level(p.x, p.z) * 0.6 + probes.level(p.x + f.x * 4, p.z + f.z * 4) * 0.4
+    const p = this.camera.position, f = this.camera.getWorldDirection(this._l ||= new THREE.Vector3()), l = probes.level(p.x, p.z, p.y - 1.6) * 0.6 + probes.level(p.x + f.x * 4, p.z + f.z * 4, p.y - 1.6) * 0.4
     const to = Math.min(1.45, Math.max(0.92, Math.max(l, 0.02) ** -0.3)); this.eye += (to - this.eye) * (1 - Math.exp(-dt * (to > this.eye ? 1.6 : 3.2)))
   }
   /* 掉帧时先降内部分辨率，再提示降档 */

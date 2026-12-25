@@ -34,6 +34,11 @@ for(const m of root.listMaterials()){
   mats[n]={diff:await put(m.getBaseColorTexture(),'diff',n),nor:await put(m.getNormalTexture(),'nor',n),arm:await put(m.getMetallicRoughnessTexture(),'arm',n),c:t.map(x=>+x.toFixed(4)),m:m.getMetallicFactor(),r:+m.getRoughnessFactor().toFixed(3),e:e.some(x=>x)?e.map(x=>+(x*es).toFixed(3)):undefined,alpha:OPA[n]?'MASK':m.getAlphaMode()}
   for(const k in mats[n]) if(mats[n][k]==null) delete mats[n][k]
 }
+// 换成另做的贴图（painttex.py）：不影响烘焙，不用重算光照
+for(const [n,k] of [['paint_crane','crane']]) if(mats[n]){
+  for(const [key,f] of [['diff','tex_'+k],['nor',k+'_nor'],['arm',k+'_arm']]){ mats[n][key]=f; for(const [t,w] of [['hi',key==='arm'?512:1024],['lo',key==='arm'?256:512]]) if(!fs.existsSync(`${POOL}/${t}/${f}.webp`)||process.argv.includes('force')) await sharp(`/home/user/art/out/${f}.png`).resize({width:w,kernel:'lanczos3'}).webp({quality:key==='arm'?70:78,effort:5}).toFile(`${POOL}/${t}/${f}.webp`) }
+  mats[n].c=[1,1,1]
+}
 fs.writeFileSync(OUT+'/materials.json',JSON.stringify(mats))
 for(const m of root.listMaterials()){m.setBaseColorTexture(null).setNormalTexture(null).setMetallicRoughnessTexture(null).setEmissiveTexture(null); m.listExtensions().forEach(e=>m.setExtension(e.extensionName,null))}
 for(const t of root.listTextures()) t.dispose(); for(const x of root.listExtensionsUsed()) x.dispose()

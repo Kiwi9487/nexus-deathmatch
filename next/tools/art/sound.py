@@ -3,11 +3,13 @@
   buddingmonkey/freefirearmssfxlibrary   真枪实录：枪声与拉栓、装弹匣等机械声
   robj1925/free-sfx-library              撞击、脚步、金属、水声等（Kenney、rubberduck、Lavender 等人的录音）
   zuujis-cc0/opengameart-sound-effect-N  刀剑相击、心跳、快门、公园环境声、雾笛（本机目录名写成 sN）
+  sgossner/VSCO-2-CE                     管弦乐器和打击乐器，只用在五杀连击里
   StarKnightt/skate-park、BrenoBertucci/terrarium  海鸥、海浪、鸟、风
 每把枪三样东西：shot 近处的爆震（单声道），tail 户外的回声（立体声，进屋会减弱），far 远处听到的（弹道音爆、枪口、回声连在一起）。"""
 import glob, json, os, sys
 import numpy as np
 from dsp import *
+from ace import Ace, STYLE
 
 SRC, OUT = sys.argv[1], sys.argv[2]; ONLY = sys.argv[3:]
 GUNS, SFX = SRC + '/buddingmonkey/freefirearmssfxlibrary', SRC + '/robj1925/free-sfx-library'; OGA = SRC + '/zuujis-cc0/'
@@ -175,7 +177,6 @@ def foley():
 
 
 # ------------------------------------------------------------------ 击杀与对局
-ACE = 0.14                                                              # 五杀连敲的间隔（秒）
 LADDER = [293.66, 349.23, 392, 440, 523.25, 587.33]                    # 连杀往上走的音高
 
 
@@ -190,6 +191,7 @@ def score():
     crash = load(FS + 'cymbal/crash/104210__minorr__crash-paiste-pst5-17-left-ff.wav'); crash = norm(hp(cut(crash, 0.1, 2.0, 0.004, 1.2), 1800)); tim = one(FS + 'rimshot/573256__sorinious-genious__timpani-rimshot-4.wav', 0.75, fo=0.4)
     for head in (0, 1):
         for i, f in enumerate(LADDER):
+            if i == 4: continue                                           # 五杀另有专门的连击
             q = f / LADDER[0]
             # 第一下：拳头般的闷击、枪机砸上的脆响、钢刀相击的嘶鸣，三样同时到
             p = [(pan(shape(hp(ph, 60), 0.03, 0.3), 0), 0.66, 0), (pan(shape(lp(rate(ph2, 0.62), 170), 0.03, 0.25), 0), 0.42, 0), (pan(hp(snap, 1200), 0), 0.45, 0), (pan(hp(slam, 900), 0.15), 0.45, 0.002), (steel(0.5 * q ** 0.5), 0.6, 0.004), (pan(rim, -0.1), 0.4, 0)]
@@ -197,14 +199,10 @@ def score():
             p += [ring(f, 2, 0.72 + 0.05 * i, -0.2, 0.012, 1.5 + 0.1 * i), ring(f, 4, 0.28 + 0.05 * i, 0.3, 0.016, 0.8 + 0.1 * i)]
             if i: p.append(ring(f, 3, 0.26 + 0.04 * i, -0.4, 0.085, 1.1))
             if i == 5: p += [(crash, 0.18, 0.01), (pan(lp(tim, 900), 0), 0.5, 0)]
-            if i == 4:      # 五杀：四下连着往上敲，第五下落在高音上，配定音鼓和吊镲收住
-                def knock(f, v, pp, t):
-                    return [(pan(shape(hp(ph, 60), 0.025, 0.16), 0), 0.5 * v, t), (pan(shape(lp(tim, 1100), 0.05, 0.22), 0), 0.45 * v, t), (shape(steel(f / 587.33), 0.03, 0.18), 0.5 * v, t + 0.002), (pan(rim, pp), 0.4 * v, t), ring(f, 2, 0.95 * v, pp, t + 0.006, 0.7), ring(f, 4, 0.35 * v, -pp, t + 0.008, 0.4)]
-                p = [k for n, (f_, v, pp) in enumerate(((293.66, 0.8, -0.35), (349.23, 0.86, 0.35), (440, 0.92, -0.25), (523.25, 1, 0.25))) for k in knock(f_, v, pp, n * ACE)]; end = 4 * ACE
-                p += [(pan(shape(hp(ph, 60), 0.03, 0.3), 0), 0.62, end), (pan(hp(slam, 900), 0.1), 0.4, end), (steel(1), 0.5, end + 0.003), (pan(lp(tim, 1100), 0), 0.7, end), (crash, 0.3, end)]
-                p += [ring(587.33, r, v, pp, end + 0.006, 2.2) for r, v, pp in ((1, 0.35, 0), (2, 0.95, -0.15), (3, 0.42, 0.4), (4, 0.4, -0.4))]
             if head: p += [(pan(hit, 0), 0.55, 0), (pan(ham, 0.1), 0.5, 0.001), (pan(rate(tink, 0.94), -0.1), 0.42, 0.002), (pan(hp(glass, 1500), 0.35), 0.28, 0.018), (pan(hp(bone, 600), -0.3), 0.3, 0.006)]
-            x = mix(*p); x = sat(norm(x), 1.5); add(('killh' if head else 'kill') + str(i), decay(x[:, :int((2.7 if i == 4 else 1.7) * R)], 1.4 if i == 4 else 0.9, 1.6), db=-6.8 if head else -7.4)
+            x = mix(*p); x = sat(norm(x), 1.5); add(('killh' if head else 'kill') + str(i), decay(x[:, :int(1.7 * R)], 0.9, 1.6), db=-6.8 if head else -7.4)
+    ace = Ace(SRC + '/sgossner/VSCO-2-CE', SFX, STEEL + 'Sabre Norse Sword Blade on Blade.wav')
+    for k in STYLE: add('ace_' + k, ace(k), db=-6.4)
     # 对局提示：定音鼓、铃和吊镲
     add('beep', pan(mix((rim, 0.6, 0), (one(FS + 'bongo/579853__curesforbrokenhearts__lp-matador-bongo-drum-hembra.wav', 1.14, b=0.4), 1, 0)), 0), db=-20)
     add('go', mix((pan(tim, 0), 1, 0), (pan(lp(rate(ph, 0.6), 220), 0), 0.8, 0), (crash, 0.35, 0), (pan(hp(slam, 600), 0), 0.4, 0), ring(293.66, 2, 0.25, -0.2, 0.01), ring(440, 2, 0.2, 0.2, 0.09))[:, :int(2.2 * R)] * np.linspace(1, 0, int(2.2 * R)), db=-12)
@@ -236,7 +234,7 @@ def ambience():
     add('creak', *[norm(hp(one(RP + f'creak{i}.ogg', 0.5, fo=0.2), 120)) for i in (1, 2, 3)], db=-24)
 
 
-for f, names in ((foley, 'mag bolt drop pump lever slide shell dry low scope cloth gear draw step splash land body stone metal wood ricochet whiz casing hull flesh hit head hurt beat down freeze click hover'), (score, 'kill beep go win lose'), (ambience, 'bed gull bird horn bell creak')):
+for f, names in ((foley, 'mag bolt drop pump lever slide shell dry low scope cloth gear draw step splash land body stone metal wood ricochet whiz casing hull flesh hit head hurt beat down freeze click hover'), (score, 'kill ace beep go win lose'), (ambience, 'bed gull bird horn bell creak')):
     if not ONLY or any(n.startswith(o) or o.startswith(n) for o in ONLY for n in names.split()): f()
 
 # ------------------------------------------------------------------ 打包：接成四条长音轨，开头放一声定位脉冲，网页里按它对齐解码延迟
@@ -258,5 +256,5 @@ if __name__ == '__main__':
         x = v[0].mean(0) if v[0].ndim > 1 else v[0]; X = np.abs(np.fft.rfft(x[:int(0.3 * R)])) ** 2; f = np.fft.rfftfreq(min(len(x), int(0.3 * R)), 1 / R); t = X.sum()
         print(f'{k:14s} x{len(v)} {len(x) / R:.2f}s pk{np.abs(x).max():.2f} {loud(v[0]):6.1f} 低中高', '/'.join(str(round(100 * X[(f >= a) & (f < b)].sum() / t)) for a, b in ((0, 200), (200, 2000), (2000, 3e4))), '削顶%.1f%%' % (100 * np.mean(np.abs(x[:4800]) > 0.9)))
     if not ONLY:
-        wide = [k for k in bank if k.startswith(('tail', 'kill')) or k in ('beep', 'go', 'win', 'lose')]; amb = [k for k in bank if k.startswith('bed')]; far = ['gull', 'bird', 'horn', 'bell', 'creak']; core = [k for k in bank if k not in wide + amb + far]
+        wide = [k for k in bank if k.startswith(('tail', 'kill', 'ace')) or k in ('beep', 'go', 'win', 'lose')]; amb = [k for k in bank if k.startswith('bed')]; far = ['gull', 'bird', 'horn', 'bell', 'creak']; core = [k for k in bank if k not in wide + amb + far]
         json.dump({'core': pack('core', core, 1, 128), 'wide': pack('wide', wide, 2, 160), 'amb': pack('amb', amb, 2, 112), 'far': pack('far', far, 1, 80)}, open(f'{OUT}/index.json', 'w'), separators=(',', ':'))
