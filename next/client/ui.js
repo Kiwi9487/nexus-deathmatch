@@ -15,8 +15,13 @@ const $ = (q, r = document) => r.querySelector(q)
 const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const icon = (id) => `<img class="gi" src="${imageUrl(`gun/${id}.webp`)}" alt="${WEAPONS[id].name}" draggable="false">`
 const HEAD = '<svg class="hd" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5v4M10 14.5v4M1.5 10h4M14.5 10h4"/><circle cx="10" cy="10" r="5.6"/><circle class="f" cx="10" cy="10" r="2.1"/></svg>'
-/* 击杀徽记：菱形枪口焰，每多一杀点亮一片刃 */
-const BADGE = `<svg viewBox="-60 -60 120 120"><circle class="ring" r="46"/><g class="blades">${[0, 1, 2, 3, 4].map((i) => `<path transform="rotate(${i * 72 - 144})" d="M0 -54L8 -38L0 -31L-8 -38Z"/>`).join('')}</g><path class="core" d="M0 -26L15 0L0 26L-15 0Z"/><path class="cut" d="M0 -26V26"/><path class="eye" d="M-30 0H30M0 -15V15"/></svg>`
+/* 击杀徽记：一枚枪矛，每多一杀往外展开一层翼；左右两面一亮一暗，像切面的金属 */
+const wing = (k, a, b) => ['', 'scale(-1 1)'].map((t) => `<g transform="${t}"><g class="w w${k}"><path class="${t ? 'l' : 'd'}" d="${a}"/><path class="${t ? 'd' : 'l'}" d="${b}"/></g></g>`).join('')
+const BADGE = `<svg viewBox="-64 -64 128 128"><defs><linearGradient id="kl" x2="0" y2="1"><stop stop-color="#fffdf8"/><stop offset="1" stop-color="#cfc6b8"/></linearGradient><linearGradient id="kd" x2="0" y2="1"><stop stop-color="#b3a999"/><stop offset="1" stop-color="#6f675c"/></linearGradient><linearGradient id="hl" x2="0" y2="1"><stop stop-color="#ffe2c4"/><stop offset="1" stop-color="#ff7a33"/></linearGradient><linearGradient id="hd" x2="0" y2="1"><stop stop-color="#e8622a"/><stop offset="1" stop-color="#9c2f12"/></linearGradient></defs>
+  <circle class="ring" r="50"/><g class="halo"><path d="M-22.3 -49.1A54 54 0 0 0 -49.1 22.3M22.3 -49.1A54 54 0 0 1 49.1 22.3"/></g>
+  ${wing(3, 'M31 -17L47 -36L43.5 -16L27.5 7Z', 'M43.5 -16L39 5L13 33L27.5 7Z')}${wing(2, 'M12.5 -7L27 -25L24.5 -7L11 14Z', 'M24.5 -7L23 5L4.5 36L11 14Z')}
+  <g class="w w4"><path class="l" d="M0 -58L-5 -47L0 -39Z"/><path class="d" d="M0 -58L5 -47L0 -39Z"/></g>${wing(4, 'M8.5 -36L16 -51L15.5 -38L10.5 -21Z', 'M15.5 -38L18 -31L10.5 -21Z')}
+  <g class="core"><path class="l" d="M0 -34L-9 -6L0 42Z"/><path class="d" d="M0 -34L9 -6L0 42Z"/></g><path class="gem" d="M0 -16L4.6 -5L0 9L-4.6 -5Z"/><path class="slit" d="M-60 -5L0 -6.3L60 -5L0 -3.7Z"/></svg>`
 const pct = (a, b) => (b ? Math.round(a / b * 100) : 0) + '%'
 /* 排名：击杀多者在前，相同则死亡少者在前 */
 const ranked = (state) => [...state.players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.id - b.id)
@@ -130,7 +135,7 @@ export class UI {
     const w = gunOf(me)
     const E = this.el, set = this._set.bind(this), order = ranked(state), top = order.find((p) => p !== me), place = order.indexOf(me) + 1
     set('mk', me.kills, (v) => { $('.me b', E.top).textContent = v }); set('fk', top.kills, (v) => { $('.foe b', E.top).textContent = v })
-    set('mn', place + !me.kills + settings.lang, () => { $('.me small', E.top).textContent = s('place', { n: place }); E.top.classList.toggle('lead', place === 1 && me.kills > 0); $('small', E.clock).textContent = s('first', { n: MATCH.firstTo }) }); set('fn', top.name, (v) => { $('.foe small', E.top).textContent = v })
+    set('mn', [place, !me.kills, settings.lang].join(), () => { $('.me small', E.top).textContent = s('place', { n: place }); E.top.classList.toggle('lead', place === 1 && me.kills > 0); $('small', E.clock).textContent = s('first', { n: MATCH.firstTo }) }); set('fn', top.name, (v) => { $('.foe small', E.top).textContent = v })
     const t = Math.ceil(state.timeLeft); set('t', t, (v) => { $('b', E.clock).textContent = `${v / 60 | 0}:${String(v % 60).padStart(2, '0')}` })
     set('hp', Math.ceil(me.hp), (v) => { $('b', E.vital).textContent = v; for (const e of E.vital.querySelectorAll('.hp i, .hp u')) e.style.transform = `scaleX(${v / BODY.hp})`; E.vital.classList.toggle('low', v <= 35) }); set('ar', Math.ceil(me.armor), (v) => { $('span', E.vital).textContent = v || ''; $('.ar i', E.vital).style.transform = `scaleX(${v / BODY.armor})` })
     set('mag', me.gun + me.mag, () => { const v = me.mag; $('b', E.ammo).textContent = v; $('span', E.ammo).textContent = '/ ' + w.mag; E.ammo.classList.toggle('low', v <= w.mag * 0.28 && v > 0); E.ammo.classList.toggle('empty', !v) })
@@ -150,14 +155,16 @@ export class UI {
   hitMark(zone, kill, dmg = 0) {
     if (opt.dmg && dmg) this._hurt(zone, Math.round(dmg)); if (!opt.marker) return
     this.mk = kill ? 0.42 : 0.24; const m = this.el.marker; m.setAttribute('class', kill ? 'kill' : zone === 'head' ? 'head' : '') }
-  /* beats：五杀连击每一下的秒数，标志的五片刀刃跟着亮，第一下亮两片 */
+  /* beats：五杀连击每一下的秒数，翼跟着一层层展开，最后一下整枚点亮 */
   killed(name, head, streak, beats) {
-    const e = this.el.kill, n = Math.min(5, streak), cry = s('streakN')[Math.min(6, streak)] || ''; this.kt = beats ? 3 : 1.9
-    e.className = `n${n}${head ? ' hs' : ''}`; $('p', e).innerHTML = `${s('by', { n: esc(name) })}${cry || head ? `<small>${[cry, head && s('head')].filter(Boolean).join(' · ')}</small>` : ''}`
-    e.querySelectorAll('.blades path').forEach((b, i) => b.classList.toggle('on', [2, 1, 3, 0, 4].indexOf(i) < n))
-    this.beats?.forEach(clearTimeout); this.beats = null; e.classList.toggle('ace', !!beats)
-    if (beats) { const b = e.querySelectorAll('.blades path'), g = $('svg', e); b.forEach((x) => x.classList.remove('on')); this.beats = beats.map((t, i) => setTimeout(() => { for (const j of [[0, 4], [1], [3], [2]][i]) b[j].classList.add('on'); g.animate(i < 3 ? [{ transform: `scale(${1.1 + i * 0.04})` }, { transform: 'none' }] : [{ transform: 'scale(1.6)' }, { transform: 'scale(.95)', offset: 0.5 }, { transform: 'none' }], { duration: i < 3 ? 110 : 360, easing: 'ease-out' }); if (i === 3) e.classList.add('full') }, t * 1000)) }
-    const g = $('svg', e); g.style.animation = 'none'; g.getBoundingClientRect(); g.style.animation = ''
+    const e = this.el.kill, n = Math.min(5, streak), cry = s('streakN')[Math.min(6, streak)] || '', g = $('svg', e); this.kt = beats ? 3.2 : 1.9
+    this.beats?.forEach(clearTimeout); this.beats = null
+    const show = (k, full) => { e.className = [head && 'hs', ...[2, 3, 4].map((i) => k >= i && 'x' + i), full && 'full'].filter(Boolean).join(' ') }
+    $('p', e).innerHTML = `${s('by', { n: `<b>${esc(name)}</b>` })}${cry || head ? `<small>${[cry, head && s('head')].filter(Boolean).join(' · ')}</small>` : ''}`
+    e.className = ''; g.getBoundingClientRect(); show(beats ? 1 : n, n === 5 && !beats)
+    const punch = (a, ms) => g.animate([{ transform: `scale(${a})` }, { transform: 'scale(.97)', offset: 0.45 }, { transform: 'none' }], { duration: ms, easing: 'cubic-bezier(.2, .8, .3, 1)' })
+    if (beats) this.beats = beats.map((t, i) => setTimeout(() => { show(i + 2, i === 3); punch(i < 3 ? 1.1 + i * 0.05 : 1.5, i < 3 ? 130 : 420) }, t * 1000))
+    else { g.animate([{ opacity: 0 }, { opacity: 1 }], 60); punch(1.35, 240) }
   }
   from3d(p) { const e = document.createElement('div'); this.el.dirs.append(e); this.arcs.push({ e, p, t: 1.3 }); if (this.arcs.length > 4) this.arcs.shift().e.remove() }
   kill(a, b, head, mine, gun) { if (!opt.feed) return; const e = document.createElement('div'); e.className = mine ? 'mine' : a === s('you') || b === s('you') ? 'hurt' : ''; e.innerHTML = `${esc(a)} ${icon(gun)}${head ? HEAD : ''} ${esc(b)}`; this.el.feed.append(e); setTimeout(() => e.remove(), 4500); while (this.el.feed.children.length > 4) this.el.feed.firstChild.remove() }

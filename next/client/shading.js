@@ -189,16 +189,19 @@ vec4 nxMirror(vec3 p, vec3 r, float j){
   // 在屏幕上等距前进，深度按 1/w 插值；每一步都用整段深度去比，细柱子也不会漏
   vec4 A = nxPrevVP * vec4(p, 1.0), B = nxPrevVP * vec4(p + r * 60.0, 1.0); if (B.w < 0.1 || A.w < 0.05) return vec4(0.0);
   vec3 a = vec3(A.xy / A.w * 0.5 + 0.5, 1.0 / A.w), b = vec3(B.xy / B.w * 0.5 + 0.5, 1.0 / B.w); vec2 u = b.xy - a.xy; u = mix(u, vec2(1e-5), lessThan(abs(u), vec2(1e-5)));
-  vec2 l = (step(0.0, u) - a.xy) / u; float m = clamp(min(l.x, l.y), 0.0, 1.0), s0 = 0.0, z0 = A.w, s = 0.0, sure = 1.0; bool hit = false;
+  vec2 l = (step(0.0, u) - a.xy) / u; float m = clamp(min(l.x, l.y), 0.0, 1.0), s0 = 0.0, z0 = A.w, s = 0.0, sure = 1.0, dp = 1e4; bool hit = false, seen = false; vec2 guess = vec2(0.0);
   for (int i = 0; i < ${steps}; i++) {
     float f = (float(i) + 0.3 + 0.7 * j) / ${steps.toFixed(1)}; s = m * f * (0.45 + 0.55 * f); vec3 q = mix(a, b, s); float z = 1.0 / q.z, d = nxDeep(q.xy);
-    if (z > d * 1.003 + 0.02 && z0 < d + 0.7) { hit = true; sure = 1.0 - smoothstep(0.15, 0.7, z0 - d); break; } s0 = s; z0 = z;
+    if (z > d * 1.003 + 0.02 && z0 < d + 0.7) { hit = true; sure = 1.0 - smoothstep(0.15, 0.7, z0 - d); break; }
+    if (!seen && z > d + 0.7 && z0 > dp + 0.3 && d > dp + 0.7) { seen = true; guess = q.xy; }      // 从柱子后面钻出来时已经越过了后面的墙：就近取那面墙的颜色
+    s0 = s; z0 = z; dp = d;
   }
   vec2 uv;
   if (hit) { for (int i = 0; i < 5; i++) { float n = (s0 + s) * 0.5; vec3 q = mix(a, b, n); uv = q.xy; if (1.0 / q.z > nxDeep(uv) * 1.003 + 0.02) s = n; else s0 = n; } float n = 1.0 / mix(a.z, b.z, s), d = nxDeep(mix(a, b, s).xy); sure *= 1.0 - smoothstep(0.02, 0.05, abs(n - d) / (d + 4.0)); uv = mix(a, b, s).xy; nxFar = 60.0 * s * b.z / mix(a.z, b.z, s); }     // 收敛处深度对不上，就是擦着物体边缘过去的，不算
+  else if (seen) { uv = guess; sure = 0.9; nxFar = 20.0; }
   else { vec4 c = nxPrevVP * vec4(r, 0.0); if (c.w <= 0.0) return vec4(0.0); uv = c.xy / c.w * 0.5 + 0.5; if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || nxDeep(uv) < 400.0) return vec4(0.0); }
   vec2 e = smoothstep(vec2(0.0), vec2(0.09), uv) * smoothstep(vec2(0.0), vec2(0.09), 1.0 - uv);
-  return vec4(min(hit ? textureLod(nxPrev, uv, 0.0).rgb : nxTexel(uv).rgb, vec3(10.0)), e.x * e.y * sure);
+  return vec4(min(hit || seen ? textureLod(nxPrev, uv, 0.0).rgb : nxTexel(uv).rgb, vec3(10.0)), e.x * e.y * sure);
 }`
 
 /* 墙面和地面的真实痕迹：大面积明暗不匀、墙脚积灰、地面潮湿和水洼 */
@@ -309,7 +312,7 @@ const MAPS = `
   #ifdef NX_WET
   nxR = mix(nxR, vec3(dot(nxR, vec3(0.3, 0.55, 0.15))) * vec3(0.92, 0.98, 1.06), nxPool * 0.75);      // 全景只在一处拍，水洼里别映出不在场的颜色
   #ifdef NX_SSR
-  if (nxPool > 0.02) { vec3 r = reflect(normalize(nxP - cameraPosition), nxWN); r.y = max(r.y, 0.02); vec4 m = nxMirror(nxP + vec3(0.0, 0.01, 0.0), normalize(r), 0.5); nxR = mix(nxR, m.rgb, m.a * nxPool); nxOcc = mix(nxOcc, 1.0, m.a * nxPool); }
+  if (nxPool > 0.02) { vec3 r = reflect(normalize(nxP - cameraPosition), nxWN); r.y = max(r.y, 0.02); float g = nxIGN(gl_FragCoord.xy) - 0.5, h = nxIGN(gl_FragCoord.yx + 17.0) - 0.5; vec3 o = vec3(h, 0.0, g) * 0.0015, y = vec3(0.0, 0.0016 + g * 0.0022, 0.0), q = nxP + vec3(0.0, 0.01, 0.0); vec4 m = nxMirror(q, normalize(r + o + y), 0.25 + g * 0.5), n = nxMirror(q, normalize(r - o - y), 0.75 + g * 0.5); m = vec4((m.rgb * m.a + n.rgb * n.a) / max(m.a + n.a, 1e-3), (m.a + n.a) * 0.5); nxR = mix(nxR, m.rgb, m.a * nxPool); nxOcc = mix(nxOcc, 1.0, m.a * nxPool); }
   #endif
   #endif
   #ifdef NX_GLASS
