@@ -21,6 +21,7 @@ async function get(p, kind) {
   if (pack) return new Response(Uint8Array.from(atob(pack[p]), (c) => c.charCodeAt(0)))[kind]()
   const r = await fetch(url(p)); if (!r.ok) throw new Error(`${p}: ${r.status}`); return r[kind]()
 }
+export const fetchAsset = (p, kind = 'arrayBuffer') => get(p, kind)
 const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 const glb = async (p) => gltf.parseAsync(await get(p, 'arrayBuffer'), '')
 async function texture(p, { srgb = false, repeat = true, aniso = 1, mip = true } = {}) {

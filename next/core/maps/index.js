@@ -8,9 +8,9 @@ import yard from './yard.js'
 const map = (m, look, sound, enemies, crowd) => ({ ...m, view: { ...m.view, ...look }, sound, menuYaw: 0.62, enemies, crowd })
 export const MAPS = {
   harbor: map(harbor, { fog: [0.95, 0.86, 0.74, 0.0018], ambient: 1.4, wet: 0.34, rays: 0.26, lit: 0.12 },
-    { beds: [['wind'], ['sea', [null, -1, 27]]], calls: [['gull', 6, 16], ['horn', 45, 90], ['creak', 14, 32]] }, [1, 3, 5, 7, 9], 7),
+    { beds: [['wind', null, 0.7], ['surf', null, 0.6], ['sea', [null, -1, 27]]], calls: [['gull', 6, 16], ['horn', 45, 90], ['creak', 14, 32]] }, [1, 3, 5, 7, 9], 7),
   oldtown: map(oldtown, { fog: [0.8, 0.62, 0.56, 0.002], ambient: 1.55, wet: 0.26, rays: 0.2, lit: 0.42 },
-    { beds: [['wind'], ['fountain', [0, 1, -1]]], calls: [['swift', 5, 13], ['bird', 9, 22], ['bell', 50, 95]] }, [1, 3, 5, 7, 9], 7),
+    { beds: [['birds'], ['city', null, 0.7], ['fountain', [0, 1, -1]]], calls: [['bird', 9, 22], ['bell', 50, 95]] }, [1, 3, 5, 7, 9], 7),
   yard: map(yard, { fog: [0.62, 0.74, 0.9, 0.0012], ambient: 1, wet: 0, rays: 0.12, lit: 0.06 },
     { beds: [['wind'], ['city']], calls: [['bird', 5, 15]] }, [1, 2, 3, 4], 2),
 }
