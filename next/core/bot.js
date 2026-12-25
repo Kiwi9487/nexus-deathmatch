@@ -55,7 +55,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99) {
   function sees(p, q) {
     const o = [p.pos[0], p.pos[1] + eyeHeight(p), p.pos[2]], dx = q.pos[0] - o[0], dz = q.pos[2] - o[2], l = Math.hypot(dx, dz)
     if (Math.abs(wrap(Math.atan2(-dx, -dz) - p.yaw)) > (seenT > 0 && q === foe ? Math.max(1.4, L.view) : L.view) && l > 2) return false
-    const hb = hitboxes(q.pos, q.yaw, q.crouch)
+    const hb = hitboxes(q)
     return clear(o, hb.head.c) || clear(o, hb.body.b) || clear(o, hb.legs.b)
   }
   /* 附近找一处对方看不到的位置 */
@@ -118,7 +118,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99) {
 
     let ty = yaw, tp = 0
     if (foe) {
-      const hb = hitboxes(foe.pos, foe.yaw, foe.crouch), t = aimHead ? hb.head.c : hb.body.b, e = p.pos[1] + eyeHeight(p)
+      const hb = hitboxes(foe), t = aimHead ? hb.head.c : hb.body.b, e = p.pos[1] + eyeHeight(p)
       const lead = 0.06 * L.lead, dx = t[0] + foe.vel[0] * lead - p.pos[0], dy = t[1] - e, dz = t[2] + foe.vel[2] * lead - p.pos[2], dist = Math.hypot(dx, dz)
       // 误差随盯住目标的时间收敛；对方横移越快越难跟
       const run = Math.hypot(foe.vel[0], foe.vel[2]) / 5.6, m = lerp(L.err0, L.err1, clamp((seenT - need * 0.5) / L.settle, 0, 1)) * (1 + run * 0.5)

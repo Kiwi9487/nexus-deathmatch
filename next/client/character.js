@@ -149,7 +149,7 @@ export class Character {
     const step = this.turnT < 0.3 ? Math.sin(this.turnT / 0.3 * Math.PI) : 0
     const { D, pos } = this._loco(dt), R = this.rig, cr = Math.max(s.crouch * (1 - sl), this.dip * 0.45, 0.13 * (1 - this.lean)) * (1 - cl * 0.7), wide = Math.max(cr, 0.8 * (1 - this.lean)), turn = Q().setFromAxisAngle(Y, this.dir)
     const air = s.ground ? 0 : 1; this.air = damp(this.air || 0, air, 12, dt)
-    pos.applyQuaternion(turn); pos.y += 0.012 + this.hip - cr * 0.36; if (sl > 0.01) { pos.y = lerp(pos.y, 0.30, sl); pos.x *= 1 - sl; pos.z *= 1 - sl }
+    pos.applyQuaternion(turn); pos.y += 0.012 + this.hip - cr * 0.36; if (sl > 0.01) { pos.y = lerp(pos.y, 0.34, sl); pos.x *= 1 - sl; pos.z *= 1 - sl }
     // 1) 站立动作里的双脚位置 → 2) 骨盆压低后用腿部 IK 把脚留在原处
     R.begin(pos)
     for (const n of LOWER) R.setD(n, Q().copy(turn).multiply(D[n]))
@@ -175,7 +175,7 @@ export class Character {
     // 上半身：侧身据枪，跟随俯仰
     const pitch = s.pitch + this.kick * 0.03, blade = -0.52 * (1 - dash * 0.75 - cl * 0.5)
     const up = (y, p, r = 0) => Q().setFromAxisAngle(Y, y).multiply(Q().setFromAxisAngle(X, p)).multiply(Q().setFromAxisAngle(Z, r))
-    const breath = Math.sin(time * 1.7) * 0.012, tilt = 0.1 + this.lean * 0.12 + cr * 0.2 + this.sway.z * 0.8 + this.lo * 0.14 * (1 - cl) + dash * 0.10 - sl * 0.42 + cl * Math.sin(ck * Math.PI) * 0.45, fl = this.flinch * 0.22, roll = this.sway.x * 0.9 + Math.sin(this.t * 0.55 + this.idleK) * 0.012 * (1 - this.lean) + Math.sin(this.phase * Math.PI * 2) * 0.05 * this.lo * (1 - cl) - sl * 0.12
+    const breath = Math.sin(time * 1.7) * 0.012, tilt = 0.1 + this.lean * 0.12 + cr * 0.2 + this.sway.z * 0.8 + this.lo * 0.14 * (1 - cl) + dash * 0.10 - sl * 0.34 + cl * Math.sin(ck * Math.PI) * 0.45, fl = this.flinch * 0.22, roll = this.sway.x * 0.9 + Math.sin(this.t * 0.55 + this.idleK) * 0.012 * (1 - this.lean) + Math.sin(this.phase * Math.PI * 2) * 0.05 * this.lo * (1 - cl) - sl * 0.12
     R.setD('Spine', Q().copy(R.by.Spine.D).slerp(up(blade * 0.4 + this.dir * 0.35, tilt * 0.6, roll * 0.5), 0.6))
     R.setD('Spine1', up(blade * 0.8 + this.dir * 0.12, tilt - pitch * 0.35 + breath - fl, this.flinchDir * fl * 0.4 + roll))
     R.setD('Spine2', up(blade, tilt - pitch * 0.6 - fl, this.flinchDir * fl * 0.6 + roll))

@@ -104,9 +104,13 @@ test('确定性：同样的指令重放，结果逐字节一致；快照可以�
   assert.equal(snapshot(s2), snapshot(s)); assert.equal(snapshot(restore(snapshot(s))), snapshot(s))
 })
 test('AI 对战 4 分钟：双方都有击杀，不出界、不卡死', () => {
-  const { s, log } = duel(240, 21), c = (k) => log.filter((x) => x === k).length
-  console.log('   击杀', s.players.map((p) => `${p.name}:${p.kills}`).join(' '), '开枪', c('shot'), '命中率', s.players.map((p) => (p.hits / p.shots * 100).toFixed(0) + '%').join(' '), '爆头', s.players.map((p) => p.heads).join('/'))
-  assert.ok(s.players.every((p) => p.kills > 2)); assert.equal(s.players[0].deaths, s.players[1].kills)
+  let weak = 0
+  for (const seed of [21, 22, 23]) {
+    const { s, log } = duel(240, seed), c = (k) => log.filter((x) => x === k).length
+    console.log('   击杀', s.players.map((p) => `${p.name}:${p.kills}`).join(' '), '开枪', c('shot'), '命中率', s.players.map((p) => (p.hits / p.shots * 100).toFixed(0) + '%').join(' '), '爆头', s.players.map((p) => p.heads).join('/'))
+    weak += s.players[1].kills; assert.ok(s.players[0].kills > 10); assert.equal(s.players[0].deaths, s.players[1].kills)
+  }
+  assert.ok(weak >= 9, `弱的一方三局只有 ${weak} 次击杀`)
 })
 test('敌人水平逐级变强', () => {
   const fight = (x, y, seed) => {
@@ -116,7 +120,7 @@ test('敌人水平逐级变强', () => {
     return s.players.map((p) => p.kills)
   }
   for (const [x, y, need] of [['easy', 'normal', 2], ['normal', 'hard', 2], ['hard', 'elite', 1.5]]) {
-    const r = [3, 14].map((k) => fight(x, y, k)).reduce((m, v) => [m[0] + v[0], m[1] + v[1]]); console.log(`   ${x} ${r[0]} : ${r[1]} ${y}`); assert.ok(r[1] >= r[0] * need, `${x} 对 ${y} 差距不够`)
+    const r = [3, 14, 40, 41, 42, 43].map((k) => fight(x, y, k)).reduce((m, v) => [m[0] + v[0], m[1] + v[1]]); console.log(`   ${x} ${r[0]} : ${r[1]} ${y}`); assert.ok(r[1] >= r[0] * need, `${x} 对 ${y} 差距不够`)
   }
 })
 test('多人混战：四种水平、多种枪同场，不报错不出界', () => {

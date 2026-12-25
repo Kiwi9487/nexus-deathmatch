@@ -15,7 +15,7 @@ export function addPlayer(state, id, name, isBot = false, load = DEFAULT_LOADOUT
     load: [...load], cur: 0, gun: load[0], mags: load.map((g) => WEAPONS[g].mag),   // 主武器、副武器
     mag: WEAPONS[load[0]].mag, reloadT: 0, cool: 0, equipT: 0, ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, trig: false, want: 0, burst: 0,
     jumpHeld: false, stepD: 0, killer: null,
-    run: 0, low: 0, dash: RUN.dashT, slide: 0, slideCd: 0, duckHeld: false, leap: false, climb: null,      // run：0 走 1 奔跑 2 冲刺；low：枪放低了多少
+    run: 0, low: 0, dash: RUN.dashT, slide: 0, lie: 0, slideCd: 0, duckHeld: false, leap: false, climb: null,      // run：0 走 1 奔跑 2 冲刺；low：枪放低了多少
     kills: 0, deaths: 0, streak: 0, best: 0, shots: 0, hits: 0, heads: 0, lastSeq: 0,
   }
   state.players.push(p)
@@ -27,18 +27,19 @@ export const stride = (k) => (k > 1.05 ? 2.05 + (k - 1) * 1.4 : k > 0.62 ? 2.05 
 
 export const eyeHeight = (p) => lerp(BODY.eyeStand, BODY.eyeCrouch, p.crouch)
 
-/* 命中盒：头、躯干、腿，随蹲姿变矮。head 略向前，贴合模型站姿 */
-export function hitboxes(pos, yaw, crouch) {
-  const fx = -Math.sin(yaw), fz = -Math.cos(yaw), k = lerp(1, 0.74, crouch), [x, y, z] = pos
+/* 命中盒：头、躯干、腿，随姿势变：蹲下变矮，奔跑前倾（low），滑铲后仰、双腿在前（lie） */
+export function hitboxes(p) {
+  const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), k = lerp(1, 0.74, p.crouch), lie = p.lie || 0, low = Math.min(p.low || 0, 2) * (1 - lie), [x, y, z] = p.pos
+  const at = (f, h, f1, h1) => { const g = lerp(f, f1, lie); return [x + fx * g, y + lerp(h, h1, lie), z + fz * g] }
   return {
-    head: { c: [x + fx * 0.13, y + 1.66 * k + 0.01, z + fz * 0.13], r: 0.135 },
-    body: { a: [x + fx * 0.02, y + 0.98 * k, z + fz * 0.02], b: [x + fx * 0.07, y + 1.36 * k, z + fz * 0.07], r: 0.215 },
-    legs: { a: [x, y + 0.14, z], b: [x, y + 0.84 * k, z], r: 0.17 },
+    head: { c: at(0.13 + low * 0.10, 1.66 * k + 0.01 - low * 0.045, 0.04, 1.10), r: 0.135 },
+    body: { a: at(0.02 + low * 0.04, 0.98 * k, 0.02, 0.36), b: at(0.07 + low * 0.07, 1.36 * k - low * 0.03, 0.0, 0.80), r: 0.215 },
+    legs: { a: at(0, 0.14, 0.78, 0.13), b: at(0, 0.84 * k, 0.10, 0.28), r: 0.17 },
   }
 }
 
-export function rayPlayer(o, d, pos, yaw, crouch) {
-  const h = hitboxes(pos, yaw, crouch)
+export function rayPlayer(o, d, p) {
+  const h = hitboxes(p)
   const th = raySphere(o, d, h.head.c, h.head.r), tb = rayCapsule(o, d, h.body.a, h.body.b, h.body.r), tl = rayCapsule(o, d, h.legs.a, h.legs.b, h.legs.r)
   const t = Math.min(th, tb, tl)
   // 头和躯干相邻：只要头部命中点不比躯干靠后太多，就算爆头，避免颈部边缘误判
@@ -76,7 +77,7 @@ export function createSim(world, state) {
       pos: [best.x, best.y, best.z], vel: [0, 0, 0], yaw: best.yaw, pitch: 0, ground: true, crouch: 0,
       hp: BODY.hp, armor: BODY.armor, alive: true, invuln: MATCH.invuln, reloadT: 0, cool: 0, want: 0, burst: 0,
       ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, stepD: 0, killer: null,
-      run: 0, low: 0, dash: RUN.dashT, slide: 0, slideCd: 0, duckHeld: true, leap: false, climb: null,
+      run: 0, low: 0, dash: RUN.dashT, slide: 0, lie: 0, slideCd: 0, duckHeld: true, leap: false, climb: null,
     })
     refill(p); p.cur = 0; draw(p)
     return best
@@ -116,7 +117,7 @@ export function createSim(world, state) {
         if (c) { p.lastSeq = c.seq; control(p, c, ev) }
       }
     }
-    history.push(state.players.map((p) => ({ id: p.id, alive: p.alive, pos: [...p.pos], yaw: p.yaw, crouch: p.crouch })))
+    history.push(state.players.map((p) => ({ id: p.id, alive: p.alive, pos: [...p.pos], yaw: p.yaw, crouch: p.crouch, low: p.low, lie: p.lie })))
     if (history.length > HISTORY_TICKS) history.shift()
     return ev
   }
@@ -177,6 +178,7 @@ export function createSim(world, state) {
     if (p.ground) p.leap = false
     if (p.slide) { p.slide = Math.max(0, p.slide - DT); if (speed < SLIDE.end || !p.ground) p.slide = 0; if (!p.slide) p.slideCd = SLIDE.rest }
 
+    p.lie = approach(p.lie, p.slide ? 1 : 0, 6 * DT)
     if (p.slide || (duck && !p.slideCd) || (duck && speed < full * 0.6)) p.crouch = approach(p.crouch, 1, (p.slide ? SLIDE.rate : MOVE.crouchRate) * DT)
     else if (p.crouch > 0 && !world.blocked(pos[0], pos[2], pos[1] + 1.3, pos[1] + BODY.height, BODY.radius * 0.9)) p.crouch = approach(p.crouch, 0, MOVE.crouchRate * DT)
 
@@ -210,7 +212,7 @@ export function createSim(world, state) {
     if (!p.ground && f > 0 && (p.leap || b & BTN.JUMP) && vel[1] < MOVE.jumpV * 0.8) {
       const to = ledge(p, wx, wz)
       if (to) {
-        p.climb = { t: 0, T: CLIMB.base + CLIMB.per * (to[1] - pos[1]), a: [...pos], b: to }; vel[0] = vel[1] = vel[2] = 0; p.run = 0; p.leap = false
+        p.climb = { t: 0, T: CLIMB.base + CLIMB.per * (to[1] - pos[1]), a: [...pos], b: to }; vel[0] = vel[1] = vel[2] = 0; p.run = 0; p.lie = 0; p.leap = false
         if (p.reloadT > (W.shell ? 0 : W.reload - W.reloadCommit)) p.reloadT = 0
         ev.push({ t: 'climb', id: p.id, pos: to, up: to[1] - pos[1] }); return
       }
@@ -307,7 +309,7 @@ export function createSim(world, state) {
       for (const q of state.players) {
         if (q === p || !q.alive) continue
         const s = past?.find((h) => h.id === q.id && h.alive) || q
-        const r = rayPlayer(o, d, s.pos, s.yaw, s.crouch)
+        const r = rayPlayer(o, d, s)
         if (r.t < t) { t = r.t; hit = q; zone = r.zone }
       }
       const end = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t]
