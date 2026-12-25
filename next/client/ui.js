@@ -9,7 +9,7 @@ import { keyName } from './binds.js'
 import { MATCH, BODY } from '../core/constants.js'
 import { MAPS } from '../core/maps/index.js'
 import { CLASSES, WEAPONS, gunOf } from '../core/weapons.js'
-import { imageUrl } from './assets.js'
+import { imageUrl, url } from './assets.js'
 
 const $ = (q, r = document) => r.querySelector(q)
 const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
@@ -72,7 +72,7 @@ export class UI {
     document.documentElement.lang = settings.lang
     const m = MAPS[prefs.map]
     this.el.menu.innerHTML = `
-      <header><h1>NEXUS</h1><nav>${this._full()}<button data-do="settings:menu">${s('settings')}</button><button data-do="credits">${s('credits')}</button>${this._seg('lang', LANGUAGES.map((l) => [l.code, l.label]), settings.lang)}</nav></header>
+      <header><h1>NEXUS</h1><nav>${this._full()}<button data-do="settings:menu">${s('settings')}</button><button data-do="credits">${s('credits')}</button>${globalThis.__nxFiles ? '' : `<a href="./classic/">${s('classic')}</a>`}${this._seg('lang', LANGUAGES.map((l) => [l.code, l.label]), settings.lang)}</nav></header>
       <main>
         <h2>${s('maps')[prefs.map][0]}</h2><p class="sub">${s('maps')[prefs.map][1]}</p>
         <div class="maps" role="group" aria-label="${s('map')}">${Object.keys(MAPS).map((k) => `<button data-do="map:${k}" class="${k === prefs.map ? 'on' : ''}" aria-pressed="${k === prefs.map}"><img src="${imageUrl(`map/${k}/thumb.webp`)}" alt=""><b>${s('maps')[k][0]}</b></button>`).join('')}</div>
@@ -116,7 +116,7 @@ export class UI {
       <p>Textures, props, sky: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>, CC0.</p>
       <p>Character and movement clips: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a>, © 2020 Microsoft, MIT License. Recoloured and re-posed.</p>
       <p>Barlow Condensed: © 2017 The Barlow Project Authors, SIL OFL 1.1.</p><p>three.js: MIT License.</p>
-      ${globalThis.__nxFiles ? '' : '<p><a href="./LICENSES.txt" target="_blank">LICENSES.txt</a></p>'}<div class="btns"><button class="go" data-do="close">${s('done')}</button></div></div>`
+      ${globalThis.__nxFiles ? '' : `<p><a href="${url('LICENSES.txt')}" target="_blank">LICENSES.txt</a></p>`}<div class="btns"><button class="go" data-do="close">${s('done')}</button></div></div>`
   }
   result(me, state) {
     this.view = 'end'; this.el.panel.hidden = false

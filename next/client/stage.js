@@ -9,7 +9,7 @@ export class Stage {
   constructor(canvas, tier) {
     this.tier = tier; const q = this.q = { ...TIERS[tier] }
     // 玩家在设置里单独指定的画面选项
-    if (opt.shadow !== 'auto') [q.shadow, q.taps] = { high: [4096, 14], medium: [2048, 5], low: [2048, 1] }[opt.shadow]
+    if (opt.shadow !== 'auto') [q.shadow, q.taps] = { high: [4096, 12], medium: [2048, 5], low: [2048, 1] }[opt.shadow]
     if (q.post && opt.mirror !== 'auto') q.ssr = opt.mirror === 'on' ? q.ssr || 12 : 0
     if (q.post && opt.aa !== 'auto') q.msaa = +opt.aa
     if (matchMedia('(pointer: coarse)').matches) this.q.dpr = Math.max(this.q.dpr, 1.7)      // 手机的 CSS 像素很大，1 倍会糊
@@ -101,7 +101,7 @@ export class Stage {
     if (!opt.adapt) { if (this.scale !== 1) { this.scale = 1; this.resize(this.w, this.h, this.res) } return }
     this.acc = (this.acc || 0) * 0.97 + ms * 0.03
     this.wait = (this.wait || 0) + 1
-    if (this.wait < 120) return
+    if (this.wait < (this.acc > 28 ? 40 : 120)) return
     const s = this.acc > 20 ? Math.max(0.6, this.scale - 0.1) : this.acc < 11.5 ? Math.min(1, this.scale + 0.05) : this.scale
     if (s !== this.scale) { this.scale = s; this.resize(this.w, this.h, this.res) }
     this.wait = 0

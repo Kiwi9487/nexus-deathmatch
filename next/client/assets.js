@@ -7,9 +7,9 @@ import { Arsenal, LOOK } from './arsenal.js'
 import { hasPlants, plants } from './plants.js'
 import { litter } from './litter.js'
 
-// 资源与页面同目录（public/next/ → …/next/）
-let base = ''
-const url = (p) => new URL(base + p, document.baseURI).href
+// 资源目录相对页面的位置，写在 <html data-base> 上（public/next/ → …/next/）
+let base = document.documentElement.dataset.base || ''
+export const url = (p) => new URL(base + p, document.baseURI).href
 
 /* 图片地址：在线版直接用网址，单文件版从内嵌数据生成 */
 const blobs = {}
@@ -36,7 +36,7 @@ async function texture(p, { srgb = false, repeat = true, aniso = 1, mip = true }
 }
 
 /* 与地图无关的资源：角色、手臂、枪 */
-export async function loadAssets(q, onProgress, from = '', guns = ['nx4', 'p9']) {
+export async function loadAssets(q, onProgress, from = base, guns = ['nx4', 'p9']) {
   base = from
   if (globalThis.__nxFiles) q.tex = 'hi'
   const track = progress(onProgress), arsenal = new Arsenal(glb, q)

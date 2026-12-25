@@ -10,7 +10,7 @@ const page = await browser.newPage()
 await page.setViewport({ width: 1280, height: 720 })
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
-await page.goto('http://localhost:5173/', { waitUntil: 'domcontentloaded', timeout: 30000 })
+await page.goto('http://localhost:5173/classic/', { waitUntil: 'domcontentloaded', timeout: 30000 })
 await new Promise((r) => setTimeout(r, 3500))
 
 // 1. 主菜单

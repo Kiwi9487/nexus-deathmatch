@@ -58,7 +58,7 @@ export const ui = {
           <div><b>R / TAB / M</b><span>${t('reloadTab')}</span></div>
         </div>
         <div class="foot">${t('foot')}</div>
-        <div class="credit">${t('credit')}</div>
+        <div class="credit">${t('credit')} · <a href="../" style="color:inherit;pointer-events:auto">${({ zh: '去新版', en: 'Play the new version', es: 'Jugar a la nueva versión' })[settings.lang]}</a></div>
       </div>
 
       <!-- 设置 -->

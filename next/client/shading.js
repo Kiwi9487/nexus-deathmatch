@@ -120,7 +120,7 @@ float nxTap(highp sampler2DShadow m, vec3 s, vec2 r, float a){
   #endif
 }
 #ifdef NX_PCSS
-#define NX_BLK (NX_TAPS + 3)      // 找遮挡物时方向固定，不抖：抖了细杆子的影子会冒麻点
+#define NX_BLK (NX_TAPS > 8 ? 11 : 7)      // 找遮挡物时方向固定，不抖：抖了细杆子的影子会冒麻点
 uniform highp sampler2D nxBlk;
 #endif
 float nxSunVis(vec3 n, float ndl){
