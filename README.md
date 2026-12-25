@@ -5,37 +5,52 @@
 **Deathmatch táctico 3D con acabado realista, directo en el navegador.**<br>
 Gratis, sin instalar nada, en ordenador y móvil.
 
-[![Jugar ahora](screenshots/button-play.svg)](https://kiwi9487.github.io/nexus-deathmatch/next/)
-[![Versión clásica](screenshots/button-classic.svg)](https://kiwi9487.github.io/nexus-deathmatch/)
+[![Jugar ahora](screenshots/button-play.svg)](https://kiwi9487.github.io/nexus-deathmatch/)
+[![Versión clásica](screenshots/button-classic.svg)](https://kiwi9487.github.io/nexus-deathmatch/classic/)
 
 **Español** · [English](#english) · [中文](#中文)
 
 </div>
 
-![Combate en el patio de NEXUS: el jugador dispara el NX-4 mientras tres rivales se mueven entre barreras y arcos de ladrillo](screenshots/hero.jpg)
+![Combate en la Plaza vieja: el jugador dispara el NX-4 junto a los puestos del mercado, con la fuente y la iglesia al fondo](screenshots/hero.jpg)
 
-Tú contra hasta tres rivales controlados por IA, todos contra todos. Gana quien llegue primero a **40 bajas**, o quien vaya por delante a los **8 minutos**. Reapareces en segundo y medio y cada baja te devuelve la vida, el blindaje y la munición.
+Tú contra hasta nueve rivales controlados por IA, todos contra todos. Gana quien llegue primero a **40 bajas**, o quien vaya por delante a los **8 minutos**. Vuelves a la partida en unos segundos, y cada baja te devuelve la vida, el blindaje y la munición.
 
-> La nueva versión está en desarrollo y se actualiza a menudo.
+## De la primera versión a hoy
+
+| Primera versión | NEXUS hoy |
+| :---: | :---: |
+| ![La primera versión: paredes lisas, cajas simples y un rival con pocos detalles](screenshots/compare-classic.jpg) | ![La versión actual: contenedores oxidados, una grúa y un rival de camuflaje](screenshots/compare-new.jpg) |
+| 1 mapa · 4 armas · 3 niveles de rival | 3 mapas · 12 armas · 4 niveles de rival |
+
+La primera versión [sigue abierta](https://kiwi9487.github.io/nexus-deathmatch/classic/) para que compruebes la diferencia por ti mismo.
+
+## Mapas
+
+| Puerto de carga | Plaza vieja | Patio de fábrica |
+| :---: | :---: | :---: |
+| ![Puerto de carga](screenshots/map-harbor.jpg) | ![Plaza vieja](screenshots/map-square.jpg) | ![Patio de fábrica](screenshots/map-yard.jpg) |
+| Combate a media distancia entre contenedores, con planta alta y pasarela | Plaza y soportales al atardecer, con planta alta y puente | Pequeño y rápido |
+| Hasta 9 rivales | Hasta 9 rivales | Hasta 4 rivales |
 
 ## Lo que ofrece
 
-- **12 armas** con daño, cadencia y retroceso propios: fusiles, subfusil, escopetas, francotiradores, ametralladora y pistolas. Pulsa `B` para cambiarlas en plena partida.
+- **12 armas** con daño, cadencia y retroceso propios: fusiles, subfusil, escopetas, francotiradores, ametralladora y pistolas. Cámbialas con `B` en plena partida o al caer.
+- **Movimiento ágil**: corre, esprinta, deslízate, encadena el deslizamiento con un salto y trepa a contenedores y muros.
 - **Precisión que se entrena**: el retroceso sigue un patrón fijo, el primer disparo va donde miras si apuntas quieto y la tecla contraria te frena en seco.
-- **Rivales con cuatro niveles**, de Fácil a Élite. Te oyen, se cubren, te rodean y también luchan entre ellos.
-- **Un patio realista**, con materiales escaneados, luz precalculada y sombras en tiempo real, incluida la tuya.
-- **Sonido generado por código**, distinto para cada arma, con un efecto de baja que sube de tono con la racha.
-- **Ordenador y móvil**: ratón y teclado o controles táctiles, con calidad gráfica automática.
+- **Rivales con cuatro niveles**, de Fácil a Élite. Te oyen, se cubren, te rodean, suben a la planta alta cuando les conviene y también luchan entre ellos.
+- **Acabado realista**: materiales escaneados, luz precalculada, sombras en tiempo real, charcos y agua.
+- **Sonido a partir de grabaciones reales**, con efectos de baja que crecen con la racha y un remate especial a la quinta.
+- **Ajustes a fondo**: teclas, sensibilidad, mira con código para compartir, imagen, sonido e interfaz.
+- **Ordenador y móvil**, con ratón y teclado o controles táctiles.
 - **Tres idiomas**: español, inglés y chino.
-
-## Capturas
 
 | | |
 | :---: | :---: |
-| ![Baja triple con el KV-7 y su emblema de racha](screenshots/kill.jpg) | ![Vista por la mira del LONGFALL](screenshots/scope.jpg) |
-| Racha de tres con el KV-7 | Mira del LONGFALL |
-| ![Pantalla de selección con las 12 armas](screenshots/arsenal.jpg) | ![Menú principal](screenshots/menu.jpg) |
-| Las 12 armas | Menú principal |
+| ![Baja triple con el KV-7 y su emblema de racha](screenshots/kill.jpg) | ![Selección de armas, con el KV-7 en primer plano](screenshots/arsenal.jpg) |
+| Racha de tres | Las 12 armas |
+| ![Editor de la mira con vista previa en los tres mapas](screenshots/crosshair.jpg) | ![Menú principal con mapa, nivel y número de rivales](screenshots/menu.jpg) |
+| Editor de la mira | Menú principal |
 
 <div align="center">
 <img src="screenshots/mobile.jpg" width="75%" alt="Partida en un móvil con controles táctiles"><br>
@@ -48,9 +63,10 @@ Controles táctiles en el móvil
 | --- | --- |
 | `W` `A` `S` `D` | Moverse |
 | Clic izquierdo / derecho | Disparar / apuntar |
-| `Shift` | Caminar sin hacer ruido |
-| `Ctrl` o `C` | Agacharse |
-| `Espacio` | Saltar |
+| `Shift` | Correr; dos toques seguidos, esprintar |
+| `C` o `Ctrl` | Agacharse; al correr, deslizarse |
+| `Espacio` | Saltar; junto a un borde, trepar |
+| `Alt` | Caminar sin hacer ruido |
 | `1` `2`, `Q` o rueda | Cambiar de arma |
 | `B` | Elegir armas |
 | `R` | Recargar |
@@ -58,19 +74,7 @@ Controles táctiles en el móvil
 | `Tab` | Marcador |
 | `Esc` | Pausa |
 
-En el móvil, los botones aparecen en pantalla. Juega en horizontal.
-
-## Versión clásica
-
-La primera versión de NEXUS [sigue disponible](https://kiwi9487.github.io/nexus-deathmatch/): deathmatch contra 3–7 bots, campo de tiro y 4 armas.
-
-<details>
-<summary>Ver capturas de la versión clásica</summary>
-
-![Menú de la versión clásica](screenshots/classic-menu.png)
-![Partida en la versión clásica](screenshots/classic-gameplay.png)
-
-</details>
+Puedes cambiar las teclas en Ajustes, salvo `Esc`. En el móvil, los botones aparecen en pantalla: juega en horizontal y empuja la palanca hasta el fondo para correr.
 
 ## Para desarrolladores
 
@@ -81,22 +85,24 @@ npm install
 npm run dev
 ```
 
-- Nueva versión: `http://localhost:5173/next/` (añade `?q=high`, `?q=medium` o `?q=low` para fijar la calidad)
-- Versión clásica: `http://localhost:5173/`
+- NEXUS: `http://localhost:5173/` (añade `?q=high`, `?q=medium` o `?q=low` para fijar la calidad)
+- Versión clásica: `http://localhost:5173/classic/`
 
 | Comando | Qué hace |
 | --- | --- |
-| `npm run build` | Genera la versión de producción de ambas |
+| `npm run build` | Genera la versión de producción |
 | `npm run preview` | Sirve esa versión en local |
-| `npm run test:core` | Prueba las reglas de la nueva versión, sin navegador |
+| `npm run test:core` | Prueba las reglas, los rivales y los mapas, sin navegador |
 
 ```
+index.html     # entrada del juego
 next/
-├── core/      # reglas, colisiones e IA a 64 Hz, sin depender del navegador
+├── core/      # reglas, colisiones, mapas e IA a 64 Hz, sin depender del navegador
 ├── client/    # imagen, sonido, controles e interfaz
 └── tools/     # creación de los recursos y versión en un solo archivo
-public/next/   # modelos, texturas y luz ya comprimidos
-src/           # versión clásica
+public/next/   # modelos, texturas, luz y sonido ya comprimidos
+classic/       # entrada de la versión clásica
+src/           # código de la versión clásica y piezas que comparten ambas
 test/          # pruebas
 ```
 
@@ -110,7 +116,7 @@ test/          # pruebas
 
 © 2026 Wenzhe Qiu. El proyecto se publica bajo **Creative Commons Atribución-NoComercial-CompartirIgual 4.0 Internacional**; el texto completo está en [LICENSE](LICENSE).
 
-Los recursos de terceros conservan su propia licencia: entornos de [Poly Haven](https://polyhaven.com) (CC0), personaje y animaciones de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT) y tipografía [Barlow Condensed](https://github.com/jpt/barlow) (OFL 1.1). Detalles en [LICENSES.txt](public/next/LICENSES.txt).
+Los recursos de terceros conservan su propia licencia: entornos de [Poly Haven](https://polyhaven.com) (CC0), personajes y animaciones de [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT), grabaciones de sonido CC0 y tipografía [Barlow Condensed](https://github.com/jpt/barlow) (OFL 1.1). La lista completa está en [LICENSES.txt](public/next/LICENSES.txt).
 
 ---
 
@@ -118,21 +124,23 @@ Los recursos de terceros conservan su propia licencia: entornos de [Poly Haven](
 
 **NEXUS is a realistic 3D tactical deathmatch that runs in your browser.** It is free, needs no install, and works on computers and phones.
 
-**[▶ Play now](https://kiwi9487.github.io/nexus-deathmatch/next/)** · [Classic version](https://kiwi9487.github.io/nexus-deathmatch/)
+**[▶ Play now](https://kiwi9487.github.io/nexus-deathmatch/)** · [First version, to compare](https://kiwi9487.github.io/nexus-deathmatch/classic/)
 
-It is a free-for-all against up to three AI enemies. The first to **40 kills** wins, or whoever leads after **8 minutes**. You respawn in a second and a half, and every kill refills your health, armour and ammo. The new version is in development and is updated often.
+It is a free-for-all against up to nine AI enemies. The first to **40 kills** wins, or whoever leads after **8 minutes**. You are back in the fight within seconds, and every kill refills your health, armour and ammo.
 
-- **12 weapons**, each with its own damage, fire rate and recoil: rifles, an SMG, shotguns, snipers, a machine gun and sidearms. Press `B` to swap mid-match.
+- **3 maps**: Freight Harbor and Old Town Square, both with upper floors and up to 9 enemies, and the small, fast Factory Yard with up to 4.
+- **12 weapons**, each with its own damage, fire rate and recoil: rifles, an SMG, shotguns, snipers, a machine gun and sidearms. Swap them with `B` mid-match or when you go down.
+- **Fluid movement**: run, sprint, slide, jump out of a slide, and climb containers and walls.
 - **Aim you can practise**: recoil follows a fixed pattern, the first shot lands where you look when you aim standing still, and tapping the opposite key stops you dead.
-- **Four enemy skill levels**, from Easy to Elite. Enemies hear you, take cover, flank, and fight each other too.
-- **A realistic courtyard** with scanned materials, baked light and real-time shadows, including your own.
-- **Sound generated in code**, different for every weapon, with a kill sound that rises in pitch as your streak grows.
-- **Computer and phone**: mouse and keyboard or touch controls, with automatic graphics quality.
-- **Three languages**: Spanish, English and Chinese.
+- **Four enemy skill levels**, from Easy to Elite. Enemies hear you, take cover, flank, head upstairs when it helps them, and fight each other too.
+- **A realistic look**: scanned materials, baked light, real-time shadows, puddles and water.
+- **Sound built from real recordings**, with kill effects that grow with your streak and a special finish on the fifth.
+- **Deep settings**: key bindings, sensitivity, a crosshair you can share as a code, video, audio and interface.
+- **Computer and phone**, with mouse and keyboard or touch controls, in Spanish, English and Chinese.
 
-**Controls:** `WASD` move · left / right click fire / aim · `Shift` walk quietly · `Ctrl` or `C` crouch · `Space` jump · `1` `2` switch weapon · `B` choose weapons · `R` reload · `Y` inspect · `Tab` scoreboard · `Esc` pause
+**Controls:** `WASD` move · left / right click fire / aim · `Shift` run, double-tap to sprint · `C` or `Ctrl` crouch, or slide while running · `Space` jump or climb · `Alt` walk quietly · `1` `2` switch weapon · `B` choose weapons · `R` reload · `Y` inspect · `Tab` scoreboard · `Esc` pause
 
-**Run it locally:** `npm install`, then `npm run dev`, and open `http://localhost:5173/next/`.
+**Run it locally:** `npm install`, then `npm run dev`, and open `http://localhost:5173/`.
 
 Licensed under **CC BY-NC-SA 4.0** (see [LICENSE](LICENSE)). Third-party assets keep their own licences, listed in [LICENSES.txt](public/next/LICENSES.txt).
 
@@ -142,20 +150,22 @@ Licensed under **CC BY-NC-SA 4.0** (see [LICENSE](LICENSE)). Third-party assets 
 
 **NEXUS 是一款写实风格的 3D 战术死斗射击游戏，打开浏览器就能玩。** 免费，不用安装，电脑和手机都支持。
 
-**[▶ 立即开始](https://kiwi9487.github.io/nexus-deathmatch/next/)** · [原版](https://kiwi9487.github.io/nexus-deathmatch/)
+**[▶ 立即开始](https://kiwi9487.github.io/nexus-deathmatch/)** · [最初版本，用来对比](https://kiwi9487.github.io/nexus-deathmatch/classic/)
 
-你和最多三名 AI 敌人各自为战，先拿到 **40 次击杀**者获胜，满 **8 分钟**则由领先者获胜。阵亡后 1.5 秒重生，每次击杀都会补满生命、护甲和弹药。新版仍在开发中，会经常更新。
+你和最多九名 AI 敌人各自为战，先拿到 **40 次击杀**者获胜，满 **8 分钟**则由领先者获胜。阵亡后几秒就能重生，每次击杀都会补满生命、护甲和弹药。
 
-- **12 把武器**，伤害、射速和后坐力各不相同，包括步枪、冲锋枪、霰弹枪、狙击枪、机枪和手枪。对局中按 `B` 随时更换。
+- **3 张地图**：货运港口和老城广场都有二层，最多 9 名敌人；旧厂院小而快，最多 4 名。
+- **12 把武器**，伤害、射速和后坐力各不相同，包括步枪、冲锋枪、霰弹枪、狙击枪、机枪和手枪。对局中按 `B` 或阵亡后都能更换。
+- **灵活的移动**：奔跑、冲刺、滑铲，滑铲中可以接跳跃，还能攀上集装箱和矮墙。
 - **枪法可以练**：后坐力有固定轨迹，站稳开镜时首发精准，按反方向键可以急停。
-- **敌人分四档水平**，从入门到顶尖。他们会听声辨位、找掩体、绕后，也会互相交火。
-- **写实的庭院地图**，使用扫描材质、烘焙光照和实时阴影，你自己也有影子。
-- **音效全部由代码生成**，每把枪的声音都不同，击杀音会随连杀升高。
-- **电脑和手机都能玩**，支持键鼠和触屏操作，画质自动调整。
-- **三种语言**：西班牙语、英语和中文。
+- **敌人分四档水平**，从入门到顶尖。他们会听声辨位、找掩体、绕后，觉得有利时会上楼，也会互相交火。
+- **写实的画面**：扫描材质、烘焙光照、实时阴影、积水和水面。
+- **音效由真实录音制作**，击杀音效随连杀递进，五杀有专属音效。
+- **设置很细**：按键、灵敏度、可用代码分享的准星、画面、声音和界面都能调。
+- **电脑和手机都能玩**，支持键鼠和触屏操作，有西班牙语、英语和中文。
 
-**操作：** `WASD` 移动 · 左键射击，右键开镜 · `Shift` 静步 · `Ctrl` 或 `C` 下蹲 · `空格` 跳跃 · `1` `2` 换枪 · `B` 选择武器 · `R` 换弹 · `Y` 检视 · `Tab` 计分板 · `Esc` 暂停
+**操作：** `WASD` 移动 · 左键射击，右键开镜 · `Shift` 奔跑，连按两下冲刺 · `C` 或 `Ctrl` 下蹲，奔跑时滑铲 · `空格` 跳跃或攀爬 · `Alt` 静步 · `1` `2` 换枪 · `B` 选择武器 · `R` 换弹 · `Y` 检视 · `Tab` 计分板 · `Esc` 暂停
 
-**本地运行：** 先执行 `npm install`，再执行 `npm run dev`，然后打开 `http://localhost:5173/next/`。
+**本地运行：** 先执行 `npm install`，再执行 `npm run dev`，然后打开 `http://localhost:5173/`。
 
 项目采用 **CC BY-NC-SA 4.0** 许可，全文见 [LICENSE](LICENSE)。第三方素材保留各自的许可，详见 [LICENSES.txt](public/next/LICENSES.txt)。
