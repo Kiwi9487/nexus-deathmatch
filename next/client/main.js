@@ -258,15 +258,15 @@ function react(e) {
     const m = ground(e.pos), wet = wetAt(e.pos), n = wet ? 'stepWet' : m === 'metal' ? 'stepMetal' : m === 'wood' ? 'stepWood' : 'step'
     if (wet && e.loud) fx.splash(e.pos, amb(e.pos), 0.35)
     audio.play(n, mine ? { gain: e.loud ? 0.32 : 0.1 } : at(e.pos, { gain: e.loud ? 1.8 : 0.35 })); if (e.loud && Math.random() < 0.6) audio.play('gear', mine ? { gain: 0.14 } : at(e.pos, { gain: 0.4 }))
-  } else if (e.t === 'land') { if (mine) vm.onLand(e.v); if (wetAt(e.pos)) { fx.splash(e.pos, amb(e.pos), 1); audio.play('splash', mine ? { gain: 0.5 } : at(e.pos)) } audio.play('land', mine ? { gain: 0.4 } : at(e.pos, { gain: 1.1 })) } else if (e.t === 'reload') {
+  } else if (e.t === 'land') { if (mine) vm.onLand(e.v); if (wetAt(e.pos)) { fx.splash(e.pos, amb(e.pos), 1); audio.play('splash', mine ? { gain: 0.5 } : at(e.pos)) } audio.play('land', mine ? { gain: 0.4 } : at(e.pos, { gain: 1.1 })); if (ground(e.pos) === 'metal') audio.play('stepMetal', mine ? { gain: 0.4, rate: 0.86 } : at(e.pos, { gain: 1.6, rate: 0.86 })) } else if (e.t === 'reload') {
     if (mine) vm.onReload(e.empty); audio.play('cloth', own({ gain: 0.5 })); const w = gunOf(who); if (!w.shell && !mine) audio.part('magout', e.gun || w.id, own({ gain: 0.55, delay: w.reload * 0.17 }))
   } else if (e.t === 'shell') { if (mine) vm.onShell(); audio.play('shell', own({ gain: 0.6 })) } else if (e.t === 'magin') {
     const w = gunOf(who); if (w.shell) { if (mine) audio.part('pump', w.id, { gain: 0.35, rate: 1.15 }) } else if (!mine) audio.part('magin', w.id, own({ gain: 0.7 }))
   } else if (e.t === 'draw') audio.play('draw', own({ gain: 0.55 }))
   else if (e.t === 'dry' && mine) audio.play('dry', { gain: 0.6 })
   else if (e.t === 'jump') { if (mine) vm.onJump(); audio.play('gear', own({ gain: 0.3 })) }
-  else if (e.t === 'slide') { if (mine) vm.onSlide(); audio.play('cloth', own({ gain: 0.6 })) }
-  else if (e.t === 'climb') audio.play('cloth', own({ gain: 0.7 }))
+  else if (e.t === 'slide') { if (mine) vm.onSlide(); audio.play('skid', mine ? { gain: 0.5 } : at(e.pos, { gain: 1.5 })); if (wetAt(e.pos)) { fx.splash(e.pos, amb(e.pos), 1.2); audio.play('splash', mine ? { gain: 0.45 } : at(e.pos)) } if (ground(e.pos) === 'metal') audio.play('stepMetal', mine ? { gain: 0.3, rate: 0.8 } : at(e.pos, { gain: 1.2, rate: 0.8 })) }
+  else if (e.t === 'climb') audio.play('climb', mine ? { gain: 0.6 } : at(who.pos, { gain: 1.3 }))
   else if (e.t === 'go') { audio.play('go', { bus: 'ui', gain: 0.6 }); count = -1 } else if (e.t === 'end') finish()
 }
 function finish() { game.state = 'end'; audio.play(ses.state.winner === ses.me.id ? 'win' : 'lose', { bus: 'ui', gain: 0.7, delay: 0.5, fixed: true }); avatar.alive = false; if (document.pointerLockElement) document.exitPointerLock(); setTimeout(() => { if (game.state === 'end') { ui.battle(false); ui.result(ses.me, ses.state) } }, 900) }

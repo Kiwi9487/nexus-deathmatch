@@ -105,7 +105,7 @@ for k, s in SPEC.items():
 # ------------------------------------------------------------------ 其他声音
 IM, WM, BF, HS = L + 'kenney_impactsounds/Audio/', L + '100-CC0-wood-metal-SFX/', L + '75-cc0-breaking-falling-hit-sfx/bfh1_', L + '100-CC0-SFX/'
 TB, SM, RP, S2, SP = L + 'bb - Toolbox Rummaging (Sept 2021)/', L + 'bb - Smol Mechanisms (May 2021)/', L + 'kenney_rpgaudio/Audio/', L + '100-cc0-sfx-2/sfx100v2_', L + '40-cc0-water-splash-slime-sfx/splash_'
-WF, GEM = L + 'warfork-cc0/sounds/weapons/', L + '80-CC0-RPG-SFX/'; FS = SFX + '/sounds/stargate-sample-pack/freesound/drums/'
+FZ, WS = OGA + "s11/fantozzis-footsteps-grasssand-stone/Fantozzi-footsteps/Fantozzi-footsteps/ogg/Fantozzi-", OGA + "s11/68-workshop-sounds/workshop/workshop/workshop - "; WF, GEM = L + 'warfork-cc0/sounds/weapons/', L + '80-CC0-RPG-SFX/'; FS = SFX + '/sounds/stargate-sample-pack/freesound/drums/'
 STEEL = OGA + 's8/medieval-sound-effects-weapon-impacts/medieval_sfx_weapon_on_weapon_1_of_2/'; BOOT = OGA + 's8/metal-footsteps-on-concrete/metal_steps_48k24b/metal_steps_%02d.wav'
 SKATE, TERRA = SRC + '/starknightt/skate-park/public/audio/', SRC + '/brenobertucci/terrarium/assets/audio/'
 
@@ -121,6 +121,12 @@ def two(s, a, b, t):
     x, y = g(s, *a), g(s, *b); return mix((x, np.abs(x).max() * 0.55, 0), (y, 1, t))
 def j(k=0.05): return 1 + rng.uniform(-k, k)
 def shape(x, hold, t60): return decay(x, hold, t60)
+
+
+def resonate(x, modes, t60):
+    """让一块板跟着 x 振动：每个固有频率各自衰减，越高的收得越快"""
+    n = int(t60 * 1.6 * R); t = np.arange(n) / R; ir = sum(np.sin(2 * np.pi * f * t + 0.7 * k) * np.exp(-6.9 * t / (t60 / (1 + 0.28 * k))) * (1 / (1 + 0.12 * k)) for k, f in enumerate(modes)); m = len(x) + n
+    y = np.fft.irfft(np.fft.rfft(x, m) * np.fft.rfft(ir, m), m); return norm(y[:n] * np.minimum(1, (n - np.arange(n)) / (0.05 * R)))
 
 
 def foley():
@@ -142,11 +148,26 @@ def foley():
     grit = [one(BF + f'rock_falling_0{i}.ogg', 1.2, 0.05, 0.3) for i in (3, 5, 7)]; tap = [one(BOOT % i, 0.82) for i in (1, 4, 5, 9, 12, 17, 21)]; con = [one(IM + f'footstep_concrete_00{i}.ogg', 0.9) for i in range(5)]
     add('step', *[mix((lp(tap[i], 5200), 0.9, 0), (con[i], 0.75, 0.001), (hp(shape(grit[i % 3], 0.02, 0.16), 2000), 0.42, 0.014)) for i in range(5)], db=-18.5)
     add('stepWood', *[mix((one(IM + f'footstep_wood_00{i}.ogg', j()), 1, 0), (lp(tap[i + 1], 4200), 0.8, 0), (one(S2 + f'footstep_wood_0{i % 4 + 1}.ogg'), 0.5, 0)) for i in range(5)], db=-17.5)
-    add('stepMetal', *[mix((con[i], 0.8, 0), (lp(one(IM + f'impactMetal_medium_00{i}.ogg', 0.62 * j()), 2400), 0.55, 0), (tap[i], 0.7, 0.002), (hp(one(IM + f'impactMetal_light_00{i}.ogg', 0.7), 1200), 0.14, 0)) for i in range(5)], db=-17)
+    stone = [one(FZ + f'Stone{k}.ogg', 0.92 * j(0.03)) for k in ('L1', 'R1', 'L2', 'R2', 'R3')]; plate = [one(IM + f'impactMetal_heavy_00{i}.ogg', 0.5 * j()) for i in range(5)]
+    # 钢板：靴子落地的实录激起整块板的共振，低沉、有空腔感，收得快；不要清脆的“叮”
+    hollow = [resonate(lp(mix((stone[i], 1, 0), (con[i], 0.8, 0)), 1600), [m * j(0.025) for m in (146, 203, 278, 362, 471, 618, 836, 1130)], 0.30) for i in range(5)]
+    add('stepMetal', *[mix((stone[i], 0.55, 0), (lp(con[i], 2600), 0.7, 0), (hp(hollow[i], 110), 0.62, 0.002), (hp(lp(shape(plate[i], 0.01, 0.16), 2600), 160), 0.34, 0.001), (hp(shape(ge2, 0.005, 0.06), 1500), 0.05, 0.035)) for i, ge2 in enumerate(tap[:5])], db=-17)
+    # 滑铲：身体压下去的一声，衣料和鞋底一路磨着沙粒，越来越慢
+    scr = load(WS + 'quiet scrape.wav', 1)[0]; sand = [one(FZ + f'Sand{k}.ogg', 1) for k in ('L1', 'L2', 'L3', 'R1', 'R2', 'R3')]
+    def skid(k):
+        n = int(0.95 * R); t = np.arange(n) / R; env = np.minimum(1, t / 0.03) * np.exp(-t * 2.3) * np.minimum(1, (0.95 - t) / 0.25); a = (0.55, 2.1)[k]
+        body = norm(hp(cut(scr, a, a + 0.95), 220)[:n]) ; body = np.pad(body, (0, n - len(body))) * env
+        dots = [(hp(sand[(i * 5 + k) % 6], 500), 0.62 * (1 - i / 11) ** 0.8, 0.02 + 0.075 * i + rng.uniform(0, 0.03)) for i in range(10)]
+        return mix((lp(soft[k], 700), 0.55, 0), (norm(body), 1.0, 0.01), *dots, (cl[k], 0.55, 0.0), (hp(be[k], 1500), 0.16, 0.05), (lp(tap[k], 3000), 0.35, 0))
+
     wet = [one(S2 + f'footstep_wet_0{i}.ogg') for i in (1, 2, 3)]; add('stepWet', *[mix((lp(con[i], 1500), 0.6, 0), (wet[i % 3], 0.9, 0), (one(SP + f'{i + 3:02d}.ogg', 0.9 * j()), 0.35, 0.01)) for i in range(5)], db=-20)
     add('splash', *[mix((one(SP + f'{i:02d}.ogg', 0.85), 1, 0), (one(SP + f'{i + 3:02d}.ogg', 1.15), 0.5, 0.05)) for i in (3, 6, 9)], db=-19)
     soft = [one(IM + f'impactSoft_heavy_00{i}.ogg') for i in range(3)]; lea = one(RP + 'dropLeather.ogg', 0.9)
     add('land', *[mix((lp(soft[i], 900), 1, 0), (con[i], 0.7, 0), (con[i + 2], 0.5, 0.035), (cl[i], 0.18, 0.04), (hp(shape(grit[i], 0.02, 0.2), 1800), 0.4, 0.02), (lp(tap[i], 5000), 0.6, 0.004)) for i in range(2)], db=-13)
+    add('skid', skid(0), skid(1), db=-16)
+    # 攀爬：手掌拍上边沿，撑起身体时衣料和装备的摩擦，靴子蹬一下墙
+    pat = [one(IM + f'impactSoft_medium_00{i}.ogg', 1.1) for i in (0, 2)]
+    add('climb', *[mix((pat[i], 0.9, 0), (hp(con[i], 400), 0.3, 0.004), (pat[1 - i], 0.6, 0.07), (cl[i], 0.7, 0.10), (ha[i], 0.7, 0.16), (hp(be[i], 1200), 0.25, 0.2), (hp(sand[i * 3], 400), 0.45, 0.28), (lp(tap[i + 2], 3000), 0.4, 0.27), (cl[i + 1], 0.5, 0.36)) for i in (0, 1)], db=-19)
     add('body', *[mix((lp(lea, 1400), 1, 0), (soft[i], 0.8, 0.09), (lp(tap[i], 1500), 0.4, 0.17), (cl[i], 0.35, 0.02), (hp(be[0], 2000), 0.10, 0.12)) for i in range(2)], db=-13)
     # 弹着点
     rk = [one(BF + f'rock_hit_01.ogg', r) for r in (0.62, 0.8, 1, 0.7)]; rf = [one(BF + f'rock_falling_0{i}.ogg', 1, 0.05, 0.75, fo=0.3) for i in (1, 3, 5, 8)]; sn = one(TB + 'SNAP.wav', 0.8, b=0.12)
@@ -234,7 +255,7 @@ def ambience():
     add('creak', *[norm(hp(one(RP + f'creak{i}.ogg', 0.5, fo=0.2), 120)) for i in (1, 2, 3)], db=-24)
 
 
-for f, names in ((foley, 'mag bolt drop pump lever slide shell dry low scope cloth gear draw step splash land body stone metal wood ricochet whiz casing hull flesh hit head hurt beat down freeze click hover'), (score, 'kill ace beep go win lose'), (ambience, 'bed gull bird horn bell creak')):
+for f, names in ((foley, 'mag bolt drop pump lever slide shell dry low scope cloth gear draw step splash land skid climb body stone metal wood ricochet whiz casing hull flesh hit head hurt beat down freeze click hover'), (score, 'kill ace beep go win lose'), (ambience, 'bed gull bird horn bell creak')):
     if not ONLY or any(n.startswith(o) or o.startswith(n) for o in ONLY for n in names.split()): f()
 
 # ------------------------------------------------------------------ 打包：接成四条长音轨，开头放一声定位脉冲，网页里按它对齐解码延迟

@@ -84,13 +84,13 @@ export class Audio {
     if (!this.bedsOk) return
     for (const l of this.beds || []) { l.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25); l.s.stop(this.ctx.currentTime + 1.5) }
     this.beds = (this.place?.beds || [['wind']]).map(([k, pos, g = 1]) => this._loop(this.buf['bed_' + k][0], BEDS[k] * g, pos, REF[k]))
-    this.calls = (this.place?.calls || [['bird', 5, 15]]).map(([n, a, b]) => ({ n, a, b, t: rnd(2, b) }))
+    this.calls = (this.place?.calls || [['bird', 25, 70, 0.6]]).map(([n, a, b, g = 1]) => ({ n, a, b, g, t: rnd(a * 0.5, b) }))
   }
   /* 偶尔的鸟叫、汽笛、钟声，让环境不是一条直线；岸线上的浪声跟着人平移 */
   life(dt, pos) {
     if (!this.beds) return
     for (const l of this.beds) if (l.pan) { const x = l.pos[0] ?? pos.x, z = l.pos[2] ?? pos.z; if (l.pan.positionX) { l.pan.positionX.value = x; l.pan.positionY.value = l.pos[1]; l.pan.positionZ.value = z } else l.pan.setPosition(x, l.pos[1], z) }
-    for (const c of this.calls) if ((c.t -= dt) < 0) { c.t = rnd(c.a, c.b); const a = rnd(0, 6.28), far = c.n === 'horn' || c.n === 'bell' ? 40 : 18; this.play(c.n, { pos: [pos.x + Math.cos(a) * far, 10, pos.z + Math.sin(a) * far], gain: rnd(1.8, 3) * (c.n === 'horn' ? 0.7 : c.n === 'bell' ? 1.2 : 1), bus: 'amb', wet: 0.4 }) }
+    for (const c of this.calls) if ((c.t -= dt) < 0) { c.t = rnd(c.a, c.b); const a = rnd(0, 6.28), far = c.n === 'horn' || c.n === 'bell' ? 40 : 18; this.play(c.n, { pos: [pos.x + Math.cos(a) * far, 10, pos.z + Math.sin(a) * far], gain: rnd(1.8, 3) * c.g * (c.n === 'horn' ? 0.7 : c.n === 'bell' ? 1.2 : 1), bus: 'amb', wet: 0.4 }) }
   }
   /* open：0 是封闭的屋里，1 是开阔的户外；屋里环境声变闷变轻，回声变密 */
   space(open, dt) {

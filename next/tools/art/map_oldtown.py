@@ -83,7 +83,7 @@ def archface(name,M,w,h,aw,spring,depth,mat,dens=.8,uv=2.2,seg=14,ends=True):
 solid('wall_ch',cx0,44.6,TZ,24.6,46,TZ+9.6,STONE); solid('wall_ch',29.4,44.6,TZ,cx1,46,TZ+9.6,STONE)
 archface('wall_ch',T(27,44.6,TZ),4.8,9.6,2.6,3.0,1.4,STONE); solid('wall_ch',24.6,45.5,TZ,29.4,46,TZ+6,WOOD,uv=1.4); box(27,45.6,TZ+5,9,1.0,5,0,'stone')
 for i in range(3): archface('wall_ch',T(27,44.6-.12*(3-i),TZ),3.5+.5*i+.6,4.95+.26*i,2.6+.36*i,3.0,.12,OLD,dens=.8)
-for x in (18.45,24.0,30.0,35.55): solid('wall_pil',x-.35,44.25,TZ,x+.35,44.7,TZ+9.6,WP,bev=.02); solid('wall_pil',x-.47,44.13,TZ,x+.47,44.7,TZ+.5,STONE,bev=.03); solid('wall_pil',x-.45,44.15,TZ+9.0,x+.45,44.7,TZ+9.6,STONE,bev=.03); box(x,44.4,TZ+1,.45,.28,1,0,'stone')
+for x in (18.45,24.0,30.0,35.55): solid('wall_pil',x-.35,44.25,TZ,x+.35,44.7,TZ+9.6,WP,bev=.02); solid('wall_pil',x-.47,44.13,TZ,x+.47,44.7,TZ+.5,STONE,bev=.03); solid('wall_pil',x-.45,44.15,TZ+9.0,x+.45,44.7,TZ+9.6,STONE,bev=.03); box(x,44.4,TZ+4,.45,.28,4,0,'stone')
 solid('cornice_ch',17.8,43.95,TZ+9.6,36.2,45.2,TZ+10.05,STONE,bev=.04)
 poly('wall_ped',[(18.0,44.4,TZ+10.05),(36.0,44.4,TZ+10.05),(27,44.4,TZ+14.2),(18.0,45.4,TZ+10.05),(36.0,45.4,TZ+10.05),(27,45.4,TZ+14.2)],[(0,1,2),(4,3,5),(1,4,5,2),(3,0,2,5)],STONE,.5,2.2)
 for s in (-1,1):
