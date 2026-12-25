@@ -34,8 +34,16 @@ function noiseTexture(N = 256) {
   // 按名次重排，让数值均匀分布在 0-1：阈值直接等于覆盖面积
   const d = new Uint8Array(N * N * 4).fill(255)
   sum.forEach((o, ch) => { const r = Uint32Array.from(o.keys()).sort((a, b) => o[a] - o[b]); r.forEach((i, k) => { d[i * 4 + ch] = k / r.length * 255 }) })
+  U.noise = { d, N }
   const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true
   return t
+}
+
+/* 这个地方有没有积水：和着色器用同一张噪声贴图算，踩水声、水花才和看到的水洼对得上 */
+export function puddle(x, z) {
+  const wet = U.nxWet.value; if (!wet) return false
+  U.nxNoise.value ||= noiseTexture(); const { d, N } = U.noise, at = (u, v, c) => { u = (u - Math.floor(u)) * N - 0.5; v = (v - Math.floor(v)) * N - 0.5; const i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, q = (a, b) => d[(((b + N) % N) * N + (a + N) % N) * 4 + c]; return ((q(i, j) * (1 - f) + q(i + 1, j) * f) * (1 - g) + (q(i, j + 1) * (1 - f) + q(i + 1, j + 1) * f) * g) / 255 }
+  return at(x * 0.045, z * 0.045, 1) * 0.72 + at(x * 0.31 + 0.37, z * 0.31 + 0.37, 0) * 0.28 > 1 - wet + 0.01
 }
 
 const PARS_V = `
@@ -48,6 +56,9 @@ attribute vec3 irr; varying vec3 nxIrrV;
 #endif
 #ifdef NX_LIGHTMAP
 attribute vec2 uv1x; varying vec2 nxLm;
+#endif
+#ifdef NX_AO
+attribute vec4 ao; varying float nxAo;
 #endif`
 const SWAY = `
 #if defined( NX_SWAY ) && defined( USE_INSTANCING )
@@ -65,6 +76,9 @@ nxIrrV = irr * irr * ${IRR_SCALE.toFixed(1)};
 #endif
 #ifdef NX_LIGHTMAP
 nxLm = uv1x;
+#endif
+#ifdef NX_AO
+nxAo = ao.x;
 #endif`
 
 const PARS_F = `
@@ -84,6 +98,9 @@ varying vec2 nxLm; uniform sampler2D nxLmMap;
 #endif
 #ifdef NX_PROBE
 uniform vec3 nxProbe[6];
+#endif
+#ifdef NX_AO
+varying float nxAo;
 #endif
 float nxIGN(vec2 p){ return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))); }
 float nxTap(highp sampler2DShadow m, vec3 s, vec2 r, float a){
@@ -227,6 +244,9 @@ const DIR = THREE.ShaderChunk.lights_fragment_begin.replace(
 const MAPS = `
 #if defined( RE_IndirectDiffuse )
   vec3 nxE = nxAmbient(nxWN);
+  #ifdef NX_AO
+  nxE *= mix(vec3(1.0), vec3(pow(nxAo, NX_AOK)), 0.92);
+  #endif
   #ifndef NX_PROBE
   // 烘焙只存了几何法线的结果，用细节法线把凹凸感补回来
   nxE *= clamp(1.0 + dot(nxWN - nxGN, vec3(0.0, 0.55, 0.0) + nxGN * 0.9), 0.35, 1.5) * nxContact();
@@ -248,8 +268,34 @@ const MAPS = `
   radiance += nxR * nxOcc;
 #endif`
 
+/* 人物近看的细节：布料有经纬线和绒毛感，皮肤有毛孔，光线会在皮肤里散开 */
+const BODY = `
+#include <normal_fragment_maps>
+{
+  float n = 1.0 - smoothstep(1.0, 4.5, length(vViewPosition)); vec2 d = vec2(0.0);
+  #ifdef NX_SKIN
+  vec2 u = vNormalMapUv * 9.0; if (n > 0.01) { float h = texture2D(nxNoise, u).g; d = (vec2(texture2D(nxNoise, u + vec2(0.006, 0.0)).g, texture2D(nxNoise, u + vec2(0.0, 0.006)).g) - h) * 0.55; roughnessFactor = clamp(roughnessFactor - 0.10 + (h - 0.5) * 0.22, 0.3, 1.0); diffuseColor.rgb *= 1.0 + (h - 0.5) * 0.12 * n; }
+  #else
+  float cloth = smoothstep(0.55, 0.78, roughnessFactor); vec2 q = vNormalMapUv * 1500.0, w = fwidth(q); float k = n * cloth * (1.0 - smoothstep(0.6, 2.2, max(w.x, w.y)));
+  vec2 t = vec2(sin(q.x + q.y), sin(q.x - q.y)); d = t * 0.16 * k; diffuseColor.rgb *= 1.0 + (t.x * t.y * 0.16 + (texture2D(nxNoise, vNormalMapUv * 5.0).g - 0.5) * 0.24) * n * cloth;
+  #endif
+  normal = normalize(normal + (tbn[0] * d.x + tbn[1] * d.y) * n);
+}`
+const BODY_END = `
+{ float v = 1.0 - clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0), l = dot(geometryNormal, directLight.direction);
+  #ifdef NX_SKIN
+  reflectedLight.directDiffuse += directLight.color * BRDF_Lambert(material.diffuseColor) * (clamp((l + 0.4) / 1.4, 0.0, 1.0) - clamp(l, 0.0, 1.0)) * vec3(1.0, 0.36, 0.22) * 1.1;
+  reflectedLight.indirectDiffuse += nxE * material.diffuseColor * vec3(0.16, 0.05, 0.03) * 1.2;
+  #else
+  reflectedLight.indirectDiffuse += (nxE * 0.9 + directLight.color * max(l, 0.0) * 0.10) * (material.diffuseColor * 0.7 + 0.03) * v * v * v * smoothstep(0.5, 0.8, material.roughness);
+  #endif
+}`
+
 const END = `
 #include <lights_fragment_end>
+#ifdef NX_BODY
+${BODY_END}
+#endif
 if (nxFlash.w > 0.0) {
   vec3 l = nxFlash.xyz - nxP; float d2 = dot(l, l);
   reflectedLight.directDiffuse += material.diffuseColor * vec3(1.0, 0.72, 0.42) * nxFlash.w * (0.25 + 0.75 * max(dot(nxWN, l * inversesqrt(d2)), 0.0)) / (d2 + 0.25);
@@ -262,14 +308,16 @@ export const HAZE = `
 `
 
 /* 给标准材质装上样板的光照。mode: 'lightmap' | 'vertex' | 'probe' */
-export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, spec = 2.4, solo = false, surface = false, wet = false, glass = false, sway = false, ssr = 0 } = {}) {
+export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, spec = 2.4, solo = false, surface = false, wet = false, glass = false, sway = false, ssr = 0, ao = 0, body = '' } = {}) {
   mat.defines = { ...mat.defines, NX_TAPS: taps, NX_SPEC: spec.toFixed(2), [{ lightmap: 'NX_LIGHTMAP', vertex: 'NX_VERTEX_IRR', probe: 'NX_PROBE' }[mode]]: '' }
   if (rim) mat.defines.NX_RIM = ''
   if (wet) mat.defines.NX_WET = ''
   if (wet && ssr) mat.defines.NX_SSR = ''
+  if (ao) { mat.defines.NX_AO = ''; mat.defines.NX_AOK = ao.toFixed(2) }
+  if (body) { mat.defines.NX_BODY = ''; if (body === 'skin') mat.defines.NX_SKIN = '' }
   if (sway) mat.defines.NX_SWAY = ''
   if (taps >= 10) mat.defines.NX_PCSS = ''
-  if (surface) U.nxNoise.value ||= noiseTexture()
+  if (surface || body) U.nxNoise.value ||= noiseTexture()
   if (solo) mat.defines.NX_NODYN = ''                       // 第一人称模型不接收自己身体的影子
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U)
@@ -278,8 +326,8 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
     if (rim) s.uniforms.nxRim = rim
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + PARS_V).replace('#include <project_vertex>', SWAY + '#include <project_vertex>' + MAIN_V)
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>' + PARS_F + (rim ? '\nuniform vec4 nxRim;' : '') + (surface ? '\nuniform sampler2D nxNoise; uniform float nxWet; float nxPool = 0.0;' : '') + (wet && ssr ? SSR(ssr) : '') + (glass ? '\n#define NX_GLASS\nuniform float nxLit; float nxHash(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }' : ''))
-      .replace('#include <normal_fragment_maps>', surface ? SURFACE : glass ? WINDOW : '#include <normal_fragment_maps>')
+      .replace('#include <common>', '#include <common>' + PARS_F + (rim ? '\nuniform vec4 nxRim;' : '') + (body ? '\nuniform sampler2D nxNoise;' : '') + (surface ? '\nuniform sampler2D nxNoise; uniform float nxWet; float nxPool = 0.0;' : '') + (wet && ssr ? SSR(ssr) : '') + (glass ? '\n#define NX_GLASS\nuniform float nxLit; float nxHash(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }' : ''))
+      .replace('#include <normal_fragment_maps>', surface ? SURFACE : body ? BODY : glass ? WINDOW : '#include <normal_fragment_maps>')
       .replace('#include <lights_fragment_begin>', `
         vec3 nxWN = inverseTransformDirection(normal, viewMatrix);
         vec3 nxGN = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
@@ -289,7 +337,7 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
       .replace('#include <lights_fragment_end>', END + (rim ? `
         { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * f; }` : ''))
   }
-  mat.customProgramCacheKey = () => mode + taps + spec + (rim ? 'r' : '') + (solo ? 's' : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '')
+  mat.customProgramCacheKey = () => mode + taps + spec + (rim ? 'r' : '') + (solo ? 's' : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '') + (ao ? 'o' : '') + body
   return mat
 }
 

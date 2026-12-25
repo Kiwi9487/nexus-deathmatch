@@ -96,6 +96,12 @@ export class Effects {
     this.holes.setMatrixAt(this.hi, new THREE.Matrix4().compose(P.addScaledVector(N, -0.004), q, V(sz, sz, sz))); this.hi = (this.hi + 1) % HOLES
     this.holes.count = Math.max(this.holes.count, this.hi || HOLES); this.holes.instanceMatrix.needsUpdate = true
   }
+  /* 水花：一圈向上溅开的细水珠，加一小团水雾 */
+  splash(at, amb, k = 1) {
+    const L = 0.5 + (amb || 0.5) * 1.4, c = [0.72 * L, 0.78 * L, 0.82 * L]
+    for (let i = 0; i < 12 * k + 3; i++) { const a = rnd(0, 6.28), r = rnd(0.3, 1.5) * (0.6 + k * 0.4); this._add({ p: V(at[0], at[1] + 0.02, at[2]), v: V(Math.cos(a) * r, rnd(1, 3.4) * (0.45 + k * 0.55), Math.sin(a) * r), drag: 0.6, g: 10, s: rnd(0.005, 0.013), grow: 0, c, a: 0.75, life: rnd(0.3, 0.6), t: 0, r: 0, rv: 0 }) }
+    for (let i = 0; i < 3 * k; i++) this._add({ p: V(at[0], at[1] + 0.03, at[2]), v: V(rnd(-0.4, 0.4), rnd(0.8, 2), rnd(-0.4, 0.4)), drag: 4, g: 5, s: 0.04, grow: rnd(0.12, 0.3), c, a: 0.22, life: rnd(0.25, 0.45), t: 0, r: rnd(0, 6.28), rv: 0 })
+  }
   body(at, dir, zone, amb) {
     const P = V(...at), D = V(...dir), L = (amb || 0.5) * 1.3, n = zone === 'head' ? 9 : 6
     for (let i = 0; i < n; i++) this._add({ p: P.clone(), v: D.clone().multiplyScalar(rnd(-1.2, 2.4)).add(V(rnd(-0.8, 0.8), rnd(-0.2, 1), rnd(-0.8, 0.8))), drag: 5, g: 1.5, s: rnd(0.02, 0.05), grow: rnd(0.15, 0.4), c: i % 3 ? [0.24 * L, 0.03 * L, 0.02 * L] : [0.5 * L, 0.42 * L, 0.32 * L], a: rnd(0.3, 0.55), life: rnd(0.2, 0.5), t: 0, r: rnd(0, 6.28), rv: rnd(-1, 1) })

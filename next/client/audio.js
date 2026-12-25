@@ -37,9 +37,12 @@ export class Audio {
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -17; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.14
     this.duck = c.createGain(); comp.connect(this.duck).connect(this.master)
     this.sfx = c.createGain(); this.ui = c.createGain(); this.amb = c.createGain()
-    this.sfx.connect(comp); this.ui.connect(this.master); this.amb.connect(this.duck)
+    this.sfx.connect(comp); this.ui.connect(this.master); this.air = c.createBiquadFilter(); this.air.type = 'lowpass'; this.air.frequency.value = 18000; this.amb.connect(this.air).connect(this.duck)
     this.rev = c.createConvolver(); try { this.rev.buffer = this._ir(1.5, 5.2, 1) } catch (e) { console.warn('混响不可用', e) }
     this.wet = c.createGain(); this.wet.gain.value = 0.55; this.rev.connect(this.wet).connect(this.sfx)
+    // 屋里另有一套又密又短的回声，和户外的按头顶、四周的遮挡程度此消彼长
+    this.room = c.createConvolver(); try { this.room.buffer = this._ir(0.9, 6.5, 2) } catch { /* 同上 */ }
+    this.roomG = c.createGain(); this.roomG.gain.value = 0; this.room.connect(this.roomG).connect(this.sfx); this.send = c.createGain(); this.send.connect(this.rev); this.send.connect(this.room)
     this.hall = c.createConvolver(); try { this.hall.buffer = this._ir(1.9, 3.2, 0) } catch { /* 没有混响也照常播放 */ }
     const hg = c.createGain(); hg.gain.value = 0.5; this.hall.connect(hg).connect(this.ui)
     this.volumes()
@@ -54,8 +57,9 @@ export class Audio {
     const R = this.ctx.sampleRate, n = R * len | 0, b = this.ctx.createBuffer(2, n, R)
     for (let ch = 0; ch < 2; ch++) {
       const d = b.getChannelData(ch); let lp = 0
-      for (let i = 0; i < n; i++) { const t = i / R; lp += ((Math.random() * 2 - 1) - lp) * Math.max(0.05, (walls ? 0.55 : 0.8) - t * (walls ? 0.6 : 0.35)); d[i] = lp * Math.exp(-t * decay) * Math.min(1, t * 40) * 0.5 }
-      if (walls) for (const [t, g] of [[0.031, 0.8], [0.052, 0.55], [0.078, 0.5], [0.113, 0.32], [0.17, 0.2], [0.26, 0.12]]) { const s = (t * (ch ? 1.06 : 1)) * R | 0; for (let i = 0; i < 90; i++) d[s + i] += (Math.random() * 2 - 1) * g * Math.exp(-i / 22) }
+      for (let i = 0; i < n; i++) { const t = i / R; lp += ((Math.random() * 2 - 1) - lp) * Math.max(0.05, (walls === 2 ? 0.7 : walls ? 0.55 : 0.8) - t * (walls ? 0.6 : 0.35)); d[i] = lp * Math.exp(-t * decay) * Math.min(1, t * (walls === 2 ? 160 : 40)) * 0.5 }
+      if (walls === 2) for (let k = 0; k < 14; k++) { const t = 0.004 + k * 0.0048 * rnd(0.8, 1.2), s = t * R | 0; for (let i = 0; i < 40; i++) d[s + i] += (Math.random() * 2 - 1) * 0.75 * Math.exp(-i / 12) * (1 - k / 16) }
+      else if (walls) for (const [t, g] of [[0.031, 0.8], [0.052, 0.55], [0.078, 0.5], [0.113, 0.32], [0.17, 0.2], [0.26, 0.12]]) { const s = (t * (ch ? 1.06 : 1)) * R | 0; for (let i = 0; i < 90; i++) d[s + i] += (Math.random() * 2 - 1) * g * Math.exp(-i / 22) }
     }
     return b
   }
@@ -84,10 +88,17 @@ export class Audio {
       T('sine', g.thump[0] * k, g.thump[1], 0.0012, 1.05 * g.v, D * 1.1); T('triangle', g.thump[0] * 2.1 * k, g.thump[0] * 0.5, 0.001, 0.4 * g.v, D * 0.35)
       if (g.sup) { N('bandpass', 950 * k, 1.4, 0.002, 0.55, 0.05, 0.002, 300); N('highpass', 5200, 0.8, 0.004, 0.16, 0.06, 0.004) }
       clean()
-      // 尾音：空旷处的低频滚动和一串越来越暗的墙面回声
-      const t = g.tail; if (t > 0.2) { N('lowpass', far ? 1100 : 1700, 0.6, 0.02, 0.20 * t, 0.45 + 0.55 * t, 0.02, 160); T('sine', 70, 38, 0.02, 0.16 * t, 0.3 + 0.35 * t, 0.02); for (const [e, a] of [[0.085, 0.16], [0.14, 0.11], [0.23, 0.07]]) N('bandpass', 900 - e * 2200, 0.7, 0.004, a * t, 0.09, e * rnd(0.9, 1.1), 260) }
+      const t = far ? g.tail : 0; if (t > 0.2) { N('lowpass', far ? 1100 : 1700, 0.6, 0.02, 0.20 * t, 0.45 + 0.55 * t, 0.02, 160); T('sine', 70, 38, 0.02, 0.16 * t, 0.3 + 0.35 * t, 0.02); for (const [e, a] of [[0.085, 0.16], [0.14, 0.11], [0.23, 0.07]]) N('bandpass', 900 - e * 2200, 0.7, 0.004, a * t, 0.09, e * rnd(0.9, 1.1), 260) }
       if (!far && g.mech) { const m = g.mech; N('bandpass', 4100, 5, 0.0008, 0.16 * m, 0.016, 0.038); N('bandpass', 2300, 4, 0.0008, 0.22 * m, 0.024, 0.052); T('square', 1750 * k, 1250, 0.0008, 0.035 * m, 0.018, 0.052) }
     })
+  }
+  /* 尾音：空旷处的低频滚动和一串越来越暗的墙面回声。单独存放，在屋里开枪时自动减弱 */
+  _tail(id) {
+    const t = GUN[id].tail
+    return this._render(Math.min(2.4, 0.6 + t * 1.2), (N, T) => {
+      const p = rnd(-0.4, 0.4); N('lowpass', 1700, 0.6, 0.025, 0.20 * t, 0.45 + 0.6 * t, 0.02, 150, p); N('lowpass', 1300, 0.6, 0.05, 0.15 * t, 0.5 + 0.7 * t, 0.06, 130, -p); T('sine', 70, 36, 0.02, 0.18 * t, 0.3 + 0.4 * t, 0.02)
+      for (const [e, a, q] of [[0.085, 0.17, -0.7], [0.14, 0.12, 0.8], [0.23, 0.085, -0.5], [0.34, 0.05, 0.6]]) N('bandpass', 950 - e * 1900, 0.7, 0.004, a * t, 0.1, e * rnd(0.9, 1.1), 240, q)
+    }, 2)
   }
   /* 击杀反馈：低频重击 + 金属劈裂 + 随连杀升高的钟声，爆头再加一层碎裂高音 */
   _kill(n, head) {
@@ -106,6 +117,9 @@ export class Audio {
     const step = (body, top, hiF, hi, extra) => v(5, 0.24, (N, T) => { const k = rnd(0.85, 1.18); N('bandpass', body * k, 1.1, 0.003, 0.7, 0.05); N('bandpass', top * k, 0.9, 0.002, 0.24, 0.045, rnd(0.008, 0.018)); T('sine', 108 * k, 56, 0.003, 0.55, 0.06); N('highpass', hiF, 0.6, 0.004, hi, 0.07, 0.028); extra?.(N, T, k) })
     const j = {
       step: step(520, 2300, 3800, 0.07), stepMetal: step(740, 2900, 4200, 0.05, (N, T, k) => { for (const [f, g] of [[410, 0.2], [687, 0.13], [1130, 0.08]]) T('sine', f * k, f * k * 0.99, 0.001, g, 0.13) }), stepWood: step(330, 1300, 3000, 0.04, (N, T, k) => T('triangle', 190 * k, 120, 0.002, 0.45, 0.06)),
+      // 踩水：脚掌拍水、水花散开、几滴落回
+      stepWet: v(5, 0.42, (N, T) => { const k = rnd(0.88, 1.14); N('bandpass', 620 * k, 0.9, 0.004, 0.6, 0.06); N('bandpass', 1500 * k, 0.8, 0.008, 0.55, 0.11, 0.006, 3200); N('highpass', 4200, 0.6, 0.02, 0.16, 0.16, 0.02); for (let i = 0; i < 5; i++) { const f = rnd(900, 2200); T('sine', f, f * 1.7, 0.002, rnd(0.03, 0.09), 0.03, rnd(0.08, 0.3)) } }),
+      splash: v(3, 0.5, (N, T) => { const k = rnd(0.9, 1.15); N('lowpass', 1500 * k, 0.8, 0.001, 0.9, 0.05, 0, 400); N('bandpass', 2600 * k, 0.7, 0.006, 0.6, 0.16, 0.005, 5200); for (let i = 0; i < 6; i++) { const f = rnd(1100, 2800); T('sine', f, f * 1.6, 0.002, rnd(0.03, 0.08), 0.028, rnd(0.08, 0.36)) } }),
       gear: v(4, 0.16, (N) => { N('bandpass', rnd(1500, 2400), 1.6, 0.01, 0.14, 0.06); N('bandpass', rnd(3200, 4800), 5, 0.001, 0.1, 0.018, rnd(0.02, 0.05)) }),
       land: v(2, 0.34, (N, T) => { N('lowpass', 620, 0.7, 0.003, 1, 0.12); T('sine', 95, 40, 0.003, 1, 0.14); N('bandpass', 2100, 0.8, 0.004, 0.25, 0.1, 0.02); N('bandpass', 3600, 4, 0.001, 0.14, 0.03, 0.06) }),
       magout: v(2, 0.34, (N, T) => { N('bandpass', 2700, 4, 0.0008, 0.9, 0.018); T('square', 900, 500, 0.001, 0.08, 0.02); N('bandpass', 1400, 1.5, 0.012, 0.34, 0.13, 0.03, 850); N('bandpass', 5200, 3, 0.001, 0.2, 0.02, 0.012) }),
@@ -144,7 +158,7 @@ export class Audio {
       swift: v(4, 0.9, (N, T) => { const f = rnd(4600, 5600); for (let i = 0; i < 7; i++) T('sine', f * rnd(0.94, 1.08), f * rnd(0.86, 0.95), 0.01, 0.05, 0.055, i * 0.085) }),
     })
     for (let i = 0; i < 6; i++) { j['kill' + i] = Promise.all([this._kill(i, false)]); j['killh' + i] = Promise.all([this._kill(i, true)]) }
-    for (const id in GUN) { j['shot_' + id] = Promise.all([0, 0, 0].map(() => this._shot(id, false))); j['far_' + id] = Promise.all([0, 0].map(() => this._shot(id, true))) }
+    for (const id in GUN) { j['shot_' + id] = Promise.all([0, 0, 0].map(() => this._shot(id, false))); j['far_' + id] = Promise.all([0, 0].map(() => this._shot(id, true))); if (GUN[id].tail > 0.2) j['tail_' + id] = Promise.all([0, 0].map(() => this._tail(id))) }
     for (const k in j) this.buf[k] = await j[k]
   }
   /* 循环环境声：gain(秒, 声道) 给出包络，tone 是低通系数（越小越闷），首尾交叉淡化 */
@@ -182,6 +196,12 @@ export class Audio {
     for (const l of this.beds) if (l.pan) { const x = l.pos[0] ?? pos.x, z = l.pos[2] ?? pos.z; if (l.pan.positionX) { l.pan.positionX.value = x; l.pan.positionY.value = l.pos[1]; l.pan.positionZ.value = z } else l.pan.setPosition(x, l.pos[1], z) }
     for (const c of this.calls) if ((c.t -= dt) < 0) { c.t = rnd(c.a, c.b); const a = rnd(0, 6.28), far = c.n === 'horn' || c.n === 'bell' ? 40 : 18; this.play(c.n, { pos: [pos.x + Math.cos(a) * far, 10, pos.z + Math.sin(a) * far], gain: rnd(1.8, 3.4) * (far > 20 ? 2.5 : 1), bus: 'amb', wet: 0.4 }) }
   }
+  /* open：0 是封闭的屋里，1 是开阔的户外；屋里环境声变闷变轻，回声变密 */
+  space(open, dt) {
+    if (!this.ok) return
+    this.open = (this.open ?? open) + (open - (this.open ?? open)) * (1 - Math.exp(-dt * 5)); const t = this.ctx.currentTime, k = 1 - this.open
+    this.wet.gain.setTargetAtTime(0.55 * (1 - k * 0.8), t, 0.05); this.roomG.gain.setTargetAtTime(0.75 * k, t, 0.05); this.air.frequency.setTargetAtTime(900 + 17000 * this.open ** 2, t, 0.1)
+  }
   listener(cam) {
     if (!this.ok) return
     const l = this.ctx.listener, e = cam.matrixWorld.elements, t = this.ctx.currentTime, p = cam.position; this.at = [p.x, p.y, p.z]
@@ -190,9 +210,10 @@ export class Audio {
   /* 枪声按距离在“近”和“远”两套缓冲之间过渡，远处只剩闷响和回声 */
   shot(id, o = {}) {
     if (!GUN[id]) id = 'nx4'
-    if (!o.pos) return this.play('shot_' + id, { gain: 0.95, wet: GUN[id].sup ? 0.18 : 0.5, ...o })
+    const open = this.open ?? 1
+    if (!o.pos) { this.play('tail_' + id, { gain: 2 * open }); return this.play('shot_' + id, { gain: 0.95, wet: GUN[id].sup ? 0.18 : 0.5, ...o }) }
     const d = this.at ? Math.hypot(o.pos[0] - this.at[0], o.pos[2] - this.at[2]) : 0, f = Math.min(1, Math.max(0, (d - 6) / 26)), lag = Math.min(0.12, d / 343), q = GUN[id].sup ? 0.55 : 1
-    if (f < 1) this.play('shot_' + id, { ...o, gain: 1.5 * q * (1 - f), wet: 0.6, delay: lag }); if (f > 0) this.play('far_' + id, { ...o, gain: 2 * q * f, wet: 0.9, delay: lag })
+    if (f < 1) this.play('tail_' + id, { ...o, gain: 2.2 * (1 - f) * open, delay: lag }); if (f < 1) this.play('shot_' + id, { ...o, gain: 1.5 * q * (1 - f), wet: 0.6, delay: lag }); if (f > 0) this.play('far_' + id, { ...o, gain: 2 * q * f, wet: 0.9, delay: lag })
   }
   /* 第 n 连杀（从 1 数）；短暂压低其他声音 */
   kill(n, head) {
@@ -207,8 +228,9 @@ export class Audio {
     const c = this.ctx, l = this.buf[name]; if (!l) return
     const s = c.createBufferSource(), g = c.createGain(); let out = g
     s.buffer = l[Math.random() * l.length | 0]; s.playbackRate.value = rate * (fixed ? 1 : rnd(0.97, 1.03)); g.gain.value = gain; s.connect(g)
+    if (pos && this.at && !muffle) { const d = Math.hypot(pos[0] - this.at[0], pos[2] - this.at[2]); if (d > 8) muffle = 19000 / (1 + (d - 8) / 14) }      // 空气会吃掉远处的高音
     if (muffle) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = muffle; out.connect(f); out = f }
-    if (wet) { const w = c.createGain(); w.gain.value = wet; out.connect(w).connect(this.rev) }
+    if (wet) { const w = c.createGain(); w.gain.value = wet; out.connect(w).connect(this.send) }
     if (hall) { const w = c.createGain(); w.gain.value = hall; out.connect(w).connect(this.hall) }
     if (pos) {
       const p = c.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 2.2; p.rolloffFactor = 0.95

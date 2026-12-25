@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { LOOK } from './arsenal.js'
 import { POSES, Rig, basisQuat, mixPose, supportPose } from './rig.js'
+import { refine } from './skin.js'
 import { patch, probeUniform } from './shading.js'
 import { clamp, damp, lerp, wrap } from '../core/math.js'
 import { WEAPONS } from '../core/weapons.js'
@@ -36,12 +37,15 @@ export class Character {
     this.next = null; if (this.skin === skin) return
     if (this.body) { this.root.remove(this.body); this.body.traverse((o) => { if (o.isMesh) { o.material.dispose(); o.skeleton?.dispose() } }) }
     this.skin = skin; this.body = clone(skin.scene)
-    this.body.traverse((o) => {
-      if (!o.isMesh) return
+    this.fine = []; const list = []; this.body.traverse((o) => { if (o.isMesh) list.push(o) })
+    for (const o of list) {
+      const g = o.geometry, fine = this.q.fine && !this.self && o.isSkinnedMesh && !o.material.transparent
+      if (g.attributes.color) { g.setAttribute('ao', g.attributes.color); g.deleteAttribute('color') }
       o.frustumCulled = false
-      o.material = patch(o.material.clone(), 'probe', { taps: Math.min(this.q.taps, 5), probe: this.probe, rim: this.self ? null : this.rimU, spec: o.material.transparent ? 0.3 : 1.6 })
-      o.material.metalnessMap = null; o.material.metalness = 0; o.material.color.multiplyScalar(1.12)
-    })
+      o.material = patch(o.material.clone(), 'probe', { taps: Math.min(this.q.taps, 5), probe: this.probe, rim: this.self ? null : this.rimU, spec: o.material.transparent ? 0.3 : 1.6, ao: g.attributes.ao ? 0.8 : 0, body: !this.q.post || this.self || !o.material.normalMap || o.material.transparent ? '' : /head/.test(o.material.name) ? 'skin' : 'cloth' })
+      o.material.metalnessMap = null; o.material.metalness = 0; o.material.vertexColors = false; o.material.color.multiplyScalar(1.12)
+      if (fine) { const c = o.clone(); c.geometry = g.userData.fine ||= refine(g); c.skeleton = o.skeleton; c.material = o.material; c.visible = false; o.parent.add(c); this.fine.push([o, c]) }
+    }
     this.rig = new Rig(this.body); this.root.add(this.body)
     this.hip = this.rig.by.Pelvis.p0.y - this.rig.by.LFoot.p0.y - 0.793                                   // 动作按男性腿长录制，腿长不同时抬高骨盆
   }
@@ -157,6 +161,8 @@ export class Character {
     R.hand('L', q > 0 ? mixPose(this.support, this.magHand, Math.min(1, q * 1.6)) : this.support, M, V(0.55, -0.85, 0.1))
     R.write()
   }
+  /* 离镜头近（或被瞄准镜放大）时换成细分过的网格 */
+  detail(d) { const on = d < 11; if (this.fine[0] && this.fine[0][1].visible !== on) for (const [a, b] of this.fine) { a.visible = !on; b.visible = on } }
   hit(dir) { this.flinch = 1; this.flinchDir = Math.random() < 0.5 ? -1 : 1 }
   fire() { this.kick = Math.min(2.2, this.L.kick ** 0.7) }
   muzzle(out) { return out.set(...this.L.muzzle).applyMatrix4(this.gun.matrix).applyMatrix4(this.root.matrixWorld) }

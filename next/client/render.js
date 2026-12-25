@@ -3,8 +3,8 @@ import * as THREE from 'three'
 import { U } from './shading.js'
 
 export const TIERS = {
-  high: { dpr: 1.6, tex: 'hi', shadow: 4096, taps: 10, post: true, msaa: 4, aniso: 8, ssr: 22 },
-  medium: { dpr: 1.25, tex: 'hi', shadow: 2048, taps: 5, post: true, msaa: 4, aniso: 4, ssr: 12 },
+  high: { dpr: 1.6, tex: 'hi', shadow: 4096, taps: 10, post: true, msaa: 4, aniso: 8, ssr: 22, fine: true },
+  medium: { dpr: 1.25, tex: 'hi', shadow: 2048, taps: 5, post: true, msaa: 4, aniso: 4, ssr: 12, fine: true },
   low: { dpr: 1.0, tex: 'lo', shadow: 2048, taps: 1, post: false, msaa: 0, aniso: 2 },
 }
 

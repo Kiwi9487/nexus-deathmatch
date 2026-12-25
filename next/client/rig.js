@@ -69,7 +69,7 @@ export class Rig {
     this.ik(L, p, pole)
     // 前臂分担一部分手腕扭转，避免袖口拧成麻花
     const B = L.B, dq = _q.copy(D).multiply(_q2.copy(B.D).invert()), ax = L.dir, w = dq.x * ax.x + dq.y * ax.y + dq.z * ax.z
-    B.D.premultiply(_q2.setFromAxisAngle(ax, 2 * Math.atan2(w, dq.w) * 0.5))
+    B.D.premultiply(_q2.setFromAxisAngle(ax, 2 * Math.atan2(w, dq.w) * 0.28))
     this.setD(L.C.name, D)
     const curl = (i, a, spread = 0) => {
       let t = 0
