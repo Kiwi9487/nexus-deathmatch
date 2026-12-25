@@ -1,5 +1,5 @@
 /* 由碰撞盒自动生成的导航网格 + A*，地图改了不用手工维护路点 */
-import { MOVE } from './constants.js'
+import { BODY, MOVE } from './constants.js'
 
 /* 每个格子可以有好几层（楼上楼下、箱顶），节点 = 格子 + 高度 */
 export function createNav(world, cell = 0.5) {
@@ -50,6 +50,22 @@ export function createNav(world, cell = 0.5) {
     }
     return best
   }
+  /* 攀爬和跳下：隔着一道边沿的两层之间连一条单向的线。up 是能翻上去的，down 是能跳下来的 */
+  const up = new Int32Array(N * 4).fill(-1), down = new Int32Array(N * 4).fill(-1)
+  for (let i = 0; i < N; i++) for (let d = 0; d < 4; d++) {
+    const u = at[i] % W, v = Math.floor(at[i] / W)
+    for (let k = 1; k <= 3 && up[i * 4 + d] < 0; k++) {
+      const a = u + DIR[d][0] * k, b = v + DIR[d][1] * k; if (a < 0 || b < 0 || a >= W || b >= H) break
+      for (let c = b * W + a, j = first[c]; j < first[c + 1]; j++) {
+        const t = h[j]; if (t - h[i] < 0.62 || t - h[i] > 2.72 || t > world.climbY) continue
+        if (world.blocked(X(i), Z(i), h[i] + 0.4, t + BODY.height, 0.3)) continue
+        // 中间不能隔着栏杆或更高的墙，边沿的顶面要和落脚点一样高
+        let ok = true, edge = false
+        for (let q = 1; q < k * 4 && ok; q++) { const f = q / (k * 4), x = X(i) + (X(j) - X(i)) * f, z = Z(i) + (Z(j) - Z(i)) * f, g = world.groundAt(x, z, t + 0.02, 0.05); if (world.blocked(x, z, t + 0.05, t + 1.75, 0.3)) ok = false; if (g > t - 0.3) edge = true; else if (edge || g > h[i] + 0.4) ok = false }
+        if (ok) { up[i * 4 + d] = j; if (down[j * 4 + (d ^ 1)] < 0) down[j * 4 + (d ^ 1)] = i; break }
+      }
+    }
+  }
   // 只保留从起点走得到、也走得回来的节点
   const st = [nearest(...world.start, 0)], free = []; seen.fill(0); seen[st[0]] = 1
   while (st.length) {
@@ -57,12 +73,13 @@ export function createNav(world, cell = 0.5) {
     for (let d = 0; d < 4; d++) {
       const a = u + DIR[d][0], b = v + DIR[d][1]; if (a < 0 || b < 0 || a >= W || b >= H) continue
       for (let c = b * W + a, j = first[c]; j < first[c + 1]; j++) if (!seen[j] && pass(i, j) && pass(j, i)) { seen[j] = 1; st.push(j) }
+      const j = up[i * 4 + d]; if (j >= 0 && !seen[j]) { seen[j] = 1; st.push(j) }                          // 翻得上去就跳得下来
     }
   }
   for (let i = 0; i < N; i++) if (seen[i]) free.push(i)
 
   // 二叉堆 + 重复使用的数组：大地图上多个 AI 同时寻路也不产生垃圾
-  const cost = new Float32Array(N), prev = new Int32Array(N), seenAt = new Uint32Array(N), hk = new Float32Array(N * 8), hv = new Int32Array(N * 8); let run = 0, n = 0
+  const cost = new Float32Array(N), prev = new Int32Array(N), seenAt = new Uint32Array(N), done = new Uint32Array(N), hk = new Float32Array(N * 8), hv = new Int32Array(N * 8); let run = 0, n = 0
   function push(k, v) { let i = n++; while (i) { const p = (i - 1) >> 1; if (hk[p] <= k) break; hk[i] = hk[p]; hv[i] = hv[p]; i = p } hk[i] = k; hv[i] = v }
   function pop() {
     const out = hv[0], k = hk[--n], v = hv[n]; let i = 0
@@ -76,16 +93,23 @@ export function createNav(world, cell = 0.5) {
     run++; n = 0; cost[s] = 0; seenAt[s] = run; prev[s] = -1; push(0, s)
     const gx = X(g), gz = Z(g)
     let found = false
+    function relax(i, j, w) {
+      if (done[j] === run) return
+      const c = Math.fround(cost[i] + w)                       // 和数组同精度，否则舍入误差会让同一个点反复入堆，直到卡死
+      if (seenAt[j] !== run || c < cost[j]) { seenAt[j] = run; cost[j] = c; prev[j] = i; push(c + Math.hypot(X(j) - gx, Z(j) - gz) / cell, j) }
+    }
     while (n) {
       const i = pop()
+      if (done[i] === run) continue                          // 堆里可能有同一个点的旧记录，每个点只展开一次
+      done[i] = run
       if (i === g) { found = true; break }
       const cu = at[i] % W, cv = Math.floor(at[i] / W)
       for (const [dx, dz] of DIR) {
         const u = cu + dx, v = cv + dz, j = to(i, u, v)
         if (j < 0 || (dx && dz && (to(i, u, cv) < 0 || to(i, cu, v) < 0))) continue
-        const c = cost[i] + (dx && dz ? 1.414 : 1)
-        if (seenAt[j] !== run || c < cost[j]) { seenAt[j] = run; cost[j] = c; prev[j] = i; push(c + Math.hypot(X(j) - gx, Z(j) - gz) / cell, j) }
+        relax(i, j, dx && dz ? 1.414 : 1)
       }
+      for (let d = 0; d < 4; d++) { const a = up[i * 4 + d], b = down[i * 4 + d]; if (a >= 0 && seen[a]) relax(i, a, 5 + (h[a] - h[i]) * 2.5); if (b >= 0 && seen[b]) relax(i, b, 3) }
     }
     if (!found || g === s) return []
     const out = []
@@ -111,5 +135,5 @@ export function createNav(world, cell = 0.5) {
     }
     return Math.abs(h[last] - b[1]) < 0.01
   }
-  return { path, nearest, free, X, Z, h, W, H, cell }
+  return { path, nearest, free, X, Z, h, W, H, cell, up, down }
 }

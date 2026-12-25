@@ -22,8 +22,22 @@ export const LEVEL = {
 /* 每类枪的舒适距离：远了就靠近，近了就拉开 */
 const REACH = { shotgun: [0, 6], smg: [2, 14], rifle: [4, 40], heavy: [5, 32], sniper: [10, 90], sidearm: [2, 16] }
 
+/* 给每张地图挑一批落脚点，量好各自的视野、居高临下的程度和暴露程度，所有敌人共用 */
+function survey(W, nav) {
+  const r = { seed: 7 }, pick = (l, n) => Array.from({ length: Math.min(n, l.length) }, () => l[Math.floor(rand(r) * l.length)]), up = (i) => nav.h[i] > 1.6
+  const refs = pick(nav.free, 70).map((i) => [nav.X(i), nav.h[i] + 1.2, nav.Z(i)])
+  const rate = (i) => {
+    const x = nav.X(i), y = nav.h[i], z = nav.Z(i), o = [x, y + 1.55, z]; let view = 0, above = 0, open = 0
+    for (const t of refs) { const d = [t[0] - x, t[1] - o[1], t[2] - z], l = Math.hypot(...d); if (l > 2 && W.raycast(o, d.map((k) => k / l), l).t >= l - 0.1) { view++; if (y - t[1] > 0.3) above++ } }
+    for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4; if (W.raycast([x, y + 1, z], [Math.sin(a), 0, Math.cos(a)], 6).t >= 6) open++ }
+    return { x, y, z, view: Math.min(1, view / refs.length * 2.2), above: Math.min(1, above / refs.length * 3), open: open / 8 }
+  }
+  return { low: pick(nav.free.filter((i) => !up(i)), 160).map(rate), high: pick(nav.free.filter(up), 60).map(rate) }
+}
+
 export function createBot(sim, nav, id, level = 'normal', seed = 99) {
   const L = LEVEL[level], r = { seed }, R = (a, b) => a + rand(r) * (b - a), W = sim.world
+  const spots = nav.spots ||= survey(sim.world, nav)
   let seq = 0, path = [], goal = null, repath = 0, seenT = 0, lostT = 9, last = null, foe = null, aimHead = false, need = 0.4, load = null
   let eX = 0, eY = 0, errT = 0, burst = 0, pause = 0, side = 1, sideT = 0, yaw = 0, pitch = 0, vy = 0, vp = 0, wasAlive = false, stuck = 0, jump = 0, held = 0, hide = null, hideT = 0, camp = 0, stopping = true, duck = false, sweep = 0, slowT = 0, tap = 0, hp = 100
   return { think, hear }
@@ -53,7 +67,21 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99) {
     }
     return best
   }
-  function roam() { const i = nav.free[Math.floor(rand(r) * nav.free.length)]; return [nav.X(i), nav.h[i], nav.Z(i)] }
+  /* 下一步去哪：先随机想到几处（楼上楼下都会想到），再按自己的处境打分，挑最划算的。
+   * 看得远对步枪、狙击是好事，对霰弹枪是坏事；残血时不愿意暴露；知道敌人大概在哪就找能看到那里的位置；太远的懒得去。
+   * 水平越低越想不周全，分数里的随机成分越大。 */
+  function roam() {
+    const p = me(), w = WEAPONS[load[load.slot]], reach = REACH[w.cls][1], taste = { sniper: 1.5, rifle: 0.8, heavy: 0.9, sidearm: 0.1, smg: -0.5, shotgun: -1.1 }[w.cls], hurt = p.hp < 45 ? 1 : 0, know = last && lostT < 14
+    let best = null, bs = -1e9
+    for (let i = 0; i < 9; i++) {
+      const l = i % 3 === 2 && spots.high.length ? spots.high : spots.low, c = l[Math.floor(rand(r) * l.length)], d = Math.hypot(c.x - p.pos[0], c.z - p.pos[2]) + Math.abs(c.y - p.pos[1]) * 2.5
+      let v = (c.view * 2.2 + c.above * 1.3) * taste - c.open * (0.35 + hurt * 1.6) - d * 0.022 - (d < 5 ? 0.8 : 0) + R(-1, 1) * lerp(1.7, 0.35, L.comp)
+      if (know) { const k = Math.hypot(c.x - last[0], c.z - last[2]); if (k > REACH[w.cls][0] && k < reach && clear([c.x, c.y + 1.5, c.z], [last[0], last[1] + 1.2, last[2]])) v += (0.5 + (c.y - last[1] > 1.5 ? 0.45 : 0)) * (hurt ? -1 : 1) * L.comp }
+      if (v > bs) { bs = v; best = c }
+    }
+    return [best.x, best.y, best.z]
+  }
+  function upstairs(p) { return p.pos[1] > 1.6 }
   function reset(p) {
     yaw = p.yaw; pitch = 0; path = []; last = null; lostT = 9; seenT = 0; repath = 0; vy = vp = 0; goal = null; hide = null; camp = 0; burst = 0; hp = p.hp
     const g = L.guns[Math.floor(rand(r) * L.guns.length)]
@@ -126,7 +154,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99) {
       } else {
         if (repath <= 0 || !path.length) {
           if (!hunt && !hide) {
-            if (goal && !path.length && rand(r) < L.hold * (w.scope ? 2 : 1)) { camp = R(1.5, 4); goal[3] = open(p) } else goal = null
+            if (goal && !path.length && rand(r) < L.hold * (w.scope ? 2 : 1) * (upstairs(p) ? 1.8 : 1)) { camp = R(1.5, 4); goal[3] = open(p) } else goal = null
             if (!goal) goal = roam()
             if (slowT <= 0) slowT = rand(r) < L.walk ? R(2, 5) : -1
           }

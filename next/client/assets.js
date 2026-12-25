@@ -96,7 +96,7 @@ const GLASS = /windows_glass|facade_glass|camera_01_glass/
 function buildMap(root, defs, tex, lm, q, [sx, sz], skyU) {
   const cache = {}
   const group = new THREE.Group()
-  const harbor = !!defs.ground_quay
+  const harbor = !!defs.ground_quay, oldtown = !!defs.fountain_water
   group.position.set(-sx / 2, 0, sz / 2)                  // Blender 原点在地图角落，游戏原点在中心
   root.updateMatrixWorld(true)
   const meshes = []
@@ -107,10 +107,10 @@ function buildMap(root, defs, tex, lm, q, [sx, sz], skyU) {
     if (g.attributes.color) { g.setAttribute('irr', g.attributes.color); g.deleteAttribute('color') }
     if (/_doors$/.test(name) && g.attributes.irr) even(g)
     const d = defs[name]
-    if (/water/.test(name)) cache[key] ||= water(skyU, name === 'fountain_water', q.ssr)
+    if (/water/.test(name)) cache[key] ||= pool(skyU, q.ssr, 27 - sx / 2, sz / 2 - 24)
     if (!cache[key]) {
       if (name === 'decal_ship') cache[key] = new THREE.MeshBasicMaterial({ map: tex[d.diff], color: new THREE.Color(0.3, 0.32, 0.34), transparent: true, depthWrite: false })      // 船名有一半烘焙在船壳里，光照不可用
-      if (name.startsWith('haze')) cache[key] = new THREE.MeshBasicMaterial({ color: new THREE.Color(...d.c), side: THREE.DoubleSide })
+      if (name.startsWith('haze')) cache[key] = distant(skyU, d.c, name === 'haze_far', harbor)
     }
     if (!cache[key]) {
       const m = cache[key] = new THREE.MeshStandardMaterial({ name, color: new THREE.Color(...d.c), metalness: d.m, roughness: d.r, side: THREE.DoubleSide })
@@ -132,6 +132,9 @@ function buildMap(root, defs, tex, lm, q, [sx, sz], skyU) {
       group.add(mesh)
     }
   }
+  // 码头岸线和货轮水线，和 map_harbor.py 里的数对应；老城的海在 12 米下的山脚
+  if (harbor) group.userData.sea = { y: -2.4, wall: sz / 2 + 0.03, hull: { x: 37.74 - sx / 2, z: sz / 2 + 8.35, l: 17.4, b: 6.65 }, skyU, SKY }
+  if (oldtown) { group.userData.sea = { y: -12, wall: sz / 2 + 16, skyU, SKY }; const f = falls(skyU, SKY, 27, -24); f.updateMatrix(); group.add(f) }
   group.updateMatrixWorld(true)
   return group
 }
@@ -207,31 +210,70 @@ function buildSky(map, { sun, sky }, mark) {
   return s
 }
 
-/* 水面：几层流动的波纹法线 + 菲涅耳反射天空 + 阳光碎光，远处融进地平线 */
-function water(skyU, pool, ssr) {
+/* 喷泉水面：水帘落点一圈白沫，波纹从落点往外荡，倒映雕像和天空；看得见一点池底 */
+function pool(skyU, ssr, cx, cz) {
   return new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, toneMapped: true, uniforms: { ...skyU, nxTime: U.nxTime, nxFog: U.nxFog, nxPrev: U.nxPrev, nxPrevVP: U.nxPrevVP, nxPrevOn: U.nxPrevOn },
+    side: THREE.DoubleSide, uniforms: { ...skyU, nxTime: U.nxTime, nxPrev: U.nxPrev, nxPrevVP: U.nxPrevVP, nxPrevOn: U.nxPrevOn, nxNoise: U.nxNoise, nxSunMap: U.nxSunMap, nxSunMat: U.nxSunMat },
     vertexShader: 'varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-    fragmentShader: `varying vec3 w; uniform float nxTime; uniform vec4 nxFog; ${SKY} ${ssr ? SSR(ssr) : ''}
+    fragmentShader: `varying vec3 w; uniform float nxTime; uniform sampler2D nxNoise; uniform highp sampler2DShadow nxSunMap; uniform mat4 nxSunMat; ${SKY} ${ssr ? SSR(ssr) : ''}
       #include <common>
-      float h2(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-      vec3 nd(vec2 p){ vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f); float a = h2(i), b = h2(i + vec2(1, 0)), c = h2(i + vec2(0, 1)), d = h2(i + vec2(1, 1));
-        return vec3(a + (b - a) * u.x + (c - a) * u.y + (a - b - c + d) * u.x * u.y, du * (vec2(b - a, c - a) + (a - b - c + d) * u.yx)); }
+      float shade(vec3 p){ vec3 s = (nxSunMat * vec4(p, 1.0)).xyz * 0.5 + 0.5; return texture(nxSunMap, s); }
       void main(){
-        vec3 v = w - cameraPosition; float dist = length(v); v /= dist;
-        float k = ${pool ? '3.2' : '1.0'}, t = nxTime * ${pool ? '1.6' : '1.0'}; vec2 g = vec2(0.0), p = w.xz * k; mat2 m = mat2(0.8, 0.6, -0.6, 0.8); float a = ${pool ? '0.05' : '0.16'}, q = 0.32;
-        for (int i = 0; i < 6; i++) { float fade = 1.0 / (1.0 + dist * q * 0.035); g += nd(p * q + vec2(t * 0.35, t * 0.22) * (1.0 + float(i) * 0.35)).yz * m * a * fade; p = m * p; q *= 1.9; a *= 0.82; }
-        vec3 n = normalize(vec3(-g.x, 1.0, -g.y)); if (dot(n, v) > 0.0) n = normalize(n - v * dot(n, v) * 1.02);
-        vec3 r = reflect(v, n); r.y = abs(r.y) + 0.015; r = normalize(r);
-        float f = 0.02 + 0.98 * pow(1.0 - max(dot(-v, n), 0.0), 5.0), s = max(dot(r, sun), 0.0);
-        vec3 deep = ${pool ? 'vec3(0.05, 0.085, 0.085)' : 'vec3(0.012, 0.042, 0.052)'} * (0.5 + sunC.w * 0.12), m0 = nxSky(r, 1.0);
-        ${ssr ? 'vec4 mr = nxMirror(w, r, h2(gl_FragCoord.xy)); m0 = mix(m0, mr.rgb, mr.a);' : ''}
-        vec3 c = mix(deep, m0, f);
-        c += sunC.rgb * sunC.w * f * (pow(s, 420.0) * 22.0 + pow(s, 60.0) * 0.8);
-        c = mix(c, nxFog.rgb * (1.0 + 0.9 * pow(max(dot(v, sun), 0.0), 8.0)), 1.0 - exp(-max(dist - 60.0, 0.0) * 0.0035));
+        vec3 v = w - cameraPosition; float dist = length(v); v /= dist; vec2 c0 = w.xz - vec2(${cx.toFixed(2)}, ${cz.toFixed(2)}); float r = length(c0), up = step(1.3, w.y); vec2 e = c0 / max(r, 0.01);
+        // 16 股水落下的位置各荡出一圈圈波纹
+        vec2 g = vec2(0.0); float a0 = atan(c0.y, c0.x), foam = 0.0;
+        if (up < 0.5) for (int i = -2; i <= 2; i++) { float k = floor(a0 / 0.3927) + 0.5 + float(i), a = k * 0.3927, id = fract(sin(k < 0.0 ? k + 16.0 : k) * 43.7); vec2 q = c0 - vec2(cos(a), sin(a)) * 1.56; float l = length(q), ph = l * 38.0 - nxTime * (15.0 + id * 4.0) + id * 6.28;
+          g += q / max(l, 0.02) * cos(ph) * 0.20 * exp(-l * 3.4) * smoothstep(0.0, 0.05, l); foam += exp(-l * l * 95.0); }
+        else g += e * cos(r * 26.0 - nxTime * 6.0) * 0.05;
+        vec4 n1 = texture2D(nxNoise, w.xz * 0.55 + nxTime * vec2(0.021, 0.013)), n2 = texture2D(nxNoise, w.xz * 1.3 - nxTime * vec2(0.017, 0.031)); g += (n1.rg - 0.5) * 0.12 + (n2.gr - 0.5) * 0.10; g /= 1.0 + dist * 0.05;
+        vec3 n = normalize(vec3(-g.x, 1.0, -g.y)), rr = reflect(v, n); rr.y = abs(rr.y) + 0.015; rr = normalize(rr);
+        float f = 0.02 + 0.98 * pow(1.0 - max(dot(-v, n), 0.0), 5.0), sh = shade(w + vec3(0.0, 0.02, 0.0)); vec3 sky = nxSky(rr, 0.0), top = nxSky(vec3(0.0, 1.0, 0.0), 0.0);
+        ${ssr ? 'vec4 mr = nxMirror(w, rr, 0.5); sky = mix(sky, mr.rgb, mr.a);' : ''}
+        // 折射后看到的池底石面，水越厚越青；阳光在池底晃动的亮纹
+        vec3 d = refract(v, n, 0.75); vec2 b = w.xz + d.xz / max(-d.y, 0.3) * 0.34; float st = texture2D(nxNoise, b * 0.8).r, ca = 1.0 - abs(texture2D(nxNoise, b * 0.9 + nxTime * 0.03).r + texture2D(nxNoise, b * 1.1 - nxTime * 0.026).g - 1.0) * 3.2;
+        vec3 floorC = vec3(0.20, 0.19, 0.155) * (0.6 + 0.7 * st) * exp(-vec3(1.15, 0.55, 0.62) * 0.75), lit = top * 1.7 + sunC.rgb * sunC.w * 0.30 * sun.y * sh * (0.8 + 0.7 * pow(max(ca, 0.0), 3.0)); vec3 c = mix(floorC * lit, sky, f);
+        vec3 H = normalize(sun - v); c += sunC.rgb * sunC.w * sh * pow(max(dot(n, H), 0.0), 900.0) * 6.0 * (0.1 + f);
+        float bub = texture2D(nxNoise, w.xz * 5.0 + nxTime * vec2(0.31, -0.23)).r * 0.55 + texture2D(nxNoise, w.xz * 9.0 - nxTime * vec2(0.4, 0.27)).g * 0.45, fo = smoothstep(0.78 - foam * 0.55, 1.02 - foam * 0.45, bub) * min(foam * 2.5, 1.0) * 0.85; c = mix(c, vec3(0.75) * (top * 1.6 + sunC.rgb * sunC.w * 0.28 * sun.y * sh), fo);
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   })
+}
+/* 从上层水盘边沿落下的 16 股水：每股上粗下碎，跟着重力越落越快 */
+export function falls(skyU, SKYS, cx, cz) {
+  const P = [], T = [], I = [], S = 9
+  for (let k = 0; k < 16; k++) { const a = (k + 0.5) * Math.PI / 8 - Math.PI, dx = Math.cos(a), dz = Math.sin(a)
+    for (let c = 0; c < 2; c++) for (let i = 0; i <= S; i++) { const t = i / S, r = 1.40 + 0.16 * Math.sqrt(t) * 1.0, w = (0.034 + 0.022 * ((k * 7) % 5) / 4) * (1 - 0.3 * t); const sx = c ? dx * w * 0.7 : -dz * w, sz = c ? dz * w * 0.7 : dx * w, y = 2.03 - 1.38 * t
+      for (const s of [-1, 1]) { P.push(cx + dx * r + sx * s, y, cz + dz * r + sz * s); T.push(s, t, k) } if (i < S) { const o = P.length / 3 - 2; I.push(o, o + 1, o + 2, o + 1, o + 3, o + 2) } } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('q', new THREE.Float32BufferAttribute(T, 3)); g.setIndex(I)
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { ...skyU, nxTime: U.nxTime, nxNoise: U.nxNoise },
+    vertexShader: 'attribute vec3 q; varying vec3 u, w; void main(){ u = q; vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+    fragmentShader: `varying vec3 u, w; uniform float nxTime; uniform sampler2D nxNoise; ${SKYS}
+      #include <common>
+      void main(){ float t = sqrt(u.y + 0.02) * 1.15, id = u.z * 0.137, a = texture2D(nxNoise, vec2(u.x * 0.035 + id, t * 0.55 - nxTime * 1.05)).r, b = texture2D(nxNoise, vec2(u.x * 0.09 + id * 3.0, t * 1.3 - nxTime * 2.2)).g, n = a * 0.6 + b * 0.4;
+        float edge = 1.0 - abs(u.x + (a - 0.5) * 0.7), body = smoothstep(0.05, 0.6, edge) * smoothstep(0.27 + 0.26 * u.y, 0.60 + 0.12 * u.y, n + 0.20 * (1.0 - u.y));
+        vec3 v = normalize(w - cameraPosition), top = nxSky(vec3(0.0, 1.0, 0.0), 0.0); float gl = pow(max(dot(v, sun), 0.0), 6.0);
+        vec3 c = top * 1.5 + sunC.rgb * sunC.w * (0.05 + 0.22 * gl + 0.55 * smoothstep(0.66, 0.8, n));
+        gl_FragColor = vec4(c, clamp(body * (0.42 + 0.35 * u.y), 0.0, 0.7));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` })
+  const mesh = new THREE.Mesh(g, m); mesh.userData.noCast = true; mesh.renderOrder = 4; mesh.name = 'falls'; return mesh
+}
+/* 天边的城市和山：越靠近海面越淹没在雾里，朝阳的一面被照亮，楼上隐约有一层层窗户 */
+function distant(skyU, c, far, city) {
+  return new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...skyU, nxNoise: U.nxNoise, base: { value: new THREE.Color(...c) } },
+    vertexShader: 'varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
+    fragmentShader: `varying vec3 w; uniform vec3 base; uniform sampler2D nxNoise; ${SKY}
+      #include <common>
+      void main(){ vec3 v = w - cameraPosition; float dist = length(v); v /= dist; vec3 n = normalize(cross(dFdx(w), dFdy(w))); if (dot(n, v) > 0.0) n = -n;
+        vec3 hz = nxSky(normalize(vec3(v.x, 0.02, v.z)), 0.0); float h = max(w.y + ${city ? '2.4' : '12.0'}, 0.0), d = max(dot(n, sun), 0.0), id = texture2D(nxNoise, floor(w.xz * 0.05) * 0.137).r, px = fwidth(w.y);
+        vec3 col = base * (0.62 + 0.35 * id) + sunC.rgb * sunC.w * 0.028 * d;
+        ${city ? 'if (abs(n.y) < 0.5) { float x = abs(n.x) > abs(n.z) ? w.z : w.x, fl = smoothstep(0.30, 0.42, abs(fract(h / 3.4) - 0.5)), cl = smoothstep(0.22, 0.34, abs(fract(x / 3.0) - 0.5)), k = 1.0 - smoothstep(0.7, 2.6, px); col *= 1.0 - 0.26 * (1.0 - fl) * (1.0 - cl * 0.75) * k * step(3.0, h); }' : 'col *= 0.72 + 0.56 * texture2D(nxNoise, vec2(w.x * 0.013, h * 0.045)).r;'}
+        float fog = ${city ? (far ? '0.30' : '0.10') : (far ? '0.48' : '0.22')} + 0.30 * exp(-h * 0.075) + 0.20 * pow(max(dot(v, sun), 0.0), 6.0); col = mix(col, hz, clamp(fog, 0.0, 0.94));
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` })
 }

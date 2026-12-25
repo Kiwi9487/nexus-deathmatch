@@ -35,11 +35,11 @@ export class UI {
         <div id="vital"><b></b><span></span><div class="bar"><div class="hp"><u></u><i></i></div><div class="ar"><i></i></div></div></div>
         <div id="ammo"><small></small><b></b><span></span><div class="slots"></div></div>
         <div id="note" hidden><span></span><div class="r"><i></i></div></div>
-        <div id="feed"></div><div id="kill">${BADGE}<p></p></div><div id="big" hidden></div><div id="fall" hidden></div><div id="blink"></div><div id="fps" hidden></div><div id="board" hidden></div>
+        <div id="feed"></div><div id="kill">${BADGE}<p></p></div><div id="big" hidden></div><div id="fall" hidden></div><div id="picks" hidden></div><div id="vcur" hidden></div><div id="blink"></div><div id="fps" hidden></div><div id="board" hidden></div>
       </div>
       <div id="menu" class="layer" hidden></div><div id="panel" class="layer" hidden></div>
       <div id="load" class="layer"><div class="art"></div><h1>NEXUS</h1><div class="foot"><h2></h2><div class="bar"><i></i></div><div class="msg"></div></div></div>`
-    this.el = Object.fromEntries(['hud', 'cross', 'marker', 'dirs', 'dmg', 'top', 'clock', 'vital', 'ammo', 'note', 'feed', 'kill', 'big', 'fall', 'blink', 'fps', 'board', 'menu', 'panel', 'load', 'scope'].map((k) => [k, $('#' + k, root)]))
+    this.el = Object.fromEntries(['hud', 'cross', 'marker', 'dirs', 'dmg', 'top', 'clock', 'vital', 'ammo', 'note', 'feed', 'kill', 'big', 'fall', 'picks', 'vcur', 'blink', 'fps', 'board', 'menu', 'panel', 'load', 'scope'].map((k) => [k, $('#' + k, root)]))
     this.cache = {}; this.rev = 0; this.arcs = []; this.mk = 0; this.kt = 0; this.spin = { yaw: 0, pitch: 0, v: 0, drag: false }
     root.addEventListener('click', (e) => {
       const b = e.target.closest('[data-do]'); if (performance.now() - (this.swallow || -999) < 400) { this.swallow = 0; return }
@@ -60,13 +60,14 @@ export class UI {
   cover() { clearTimeout(this.fade); $('h2', this.el.load).textContent = s('maps')[prefs.map][0]; $('.art', this.el.load).style.backgroundImage = `url(${imageUrl(`map/${prefs.map}/thumb.webp`)})`; this.el.load.hidden = false; this.el.load.style.opacity = 1; this.loading(0) }
   loaded() { this.el.load.style.opacity = 0; this.fade = setTimeout(() => { this.el.load.hidden = true }, 500) }
 
+  _full() { return touchy() || !document.fullscreenEnabled ? '' : `<button class="fs" data-do="full"><span>${s('fullOn')}</span><span>${s('fullOff')}</span></button>` }
   _seg(act, list, cur) { return `<div class="seg">${list.map(([v, l]) => `<button data-do="${act}:${v}" class="${String(v) === String(cur) ? 'on' : ''}" aria-pressed="${String(v) === String(cur)}">${l}</button>`).join('')}</div>` }
   menu(show = true) {
     this.view = show ? 'menu' : null; this.el.menu.hidden = !show; if (!show) return
     document.documentElement.lang = settings.lang
     const m = MAPS[prefs.map]
     this.el.menu.innerHTML = `
-      <header><h1>NEXUS</h1><nav><button data-do="settings:menu">${s('settings')}</button><button data-do="credits">${s('credits')}</button>${this._seg('lang', LANGUAGES.map((l) => [l.code, l.label]), settings.lang)}</nav></header>
+      <header><h1>NEXUS</h1><nav>${this._full()}<button data-do="settings:menu">${s('settings')}</button><button data-do="credits">${s('credits')}</button>${this._seg('lang', LANGUAGES.map((l) => [l.code, l.label]), settings.lang)}</nav></header>
       <main>
         <h2>${s('maps')[prefs.map][0]}</h2><p class="sub">${s('maps')[prefs.map][1]}</p>
         <div class="maps" role="group" aria-label="${s('map')}">${Object.keys(MAPS).map((k) => `<button data-do="map:${k}" class="${k === prefs.map ? 'on' : ''}" aria-pressed="${k === prefs.map}"><img src="${imageUrl(`map/${k}/thumb.webp`)}" alt=""><b>${s('maps')[k][0]}</b></button>`).join('')}</div>
@@ -123,7 +124,7 @@ export class UI {
   _table(state, me) { return `<table><tr><th></th><th>${s('player')}</th><th>${s('arms')}</th><th>${s('k')}</th><th>${s('d')}</th><th>${s('hs')}</th></tr>${ranked(state).map((p, i) => `<tr class="${p === me ? 'me' : ''}"><td>${i + 1}</td><td>${esc(p === me ? s('you') : p.name)}</td><td>${icon(gunOf(p).id)}</td><td>${p.kills}</td><td>${p.deaths}</td><td>${pct(p.heads, p.hits)}</td></tr>`).join('')}</table>` }
 
   /* ---------- 战斗中 ---------- */
-  battle(on) { this.el.hud.hidden = !on; if (on) { this.el.fall.hidden = true; this.el.hud.classList.remove('dead'); this.el.feed.innerHTML = ''; this.el.kill.style.opacity = 0; this.el.big.hidden = true; this.arcs.forEach((a) => a.e.remove()); this.arcs = []; this.cache = {}; this.feedN = [] } }
+  battle(on) { this.el.hud.hidden = !on; this.picks(false); if (on) { this.el.fall.hidden = true; this.el.hud.classList.remove('dead'); this.el.feed.innerHTML = ''; this.el.kill.style.opacity = 0; this.el.big.hidden = true; this.arcs.forEach((a) => a.e.remove()); this.arcs = []; this.cache = {}; this.feedN = [] } }
   _set(k, v, f) { if (this.cache[k] !== v) { this.cache[k] = v; f(v) } }
   frame(me, state, view, dt) {
     const w = gunOf(me)
@@ -180,6 +181,23 @@ export class UI {
       if (first) { e.style.animation = 'none'; e.getBoundingClientRect(); e.style.animation = '' }
     })
   }
+  /* 阵亡后的选枪条：点一把就换好，点别处立即重生 */
+  picks(on) {
+    const e = this.el.picks; if (e.hidden === !on) return; e.hidden = !on; this.el.vcur.hidden = !on || touchy(); this.moved = 0; if (!on) return
+    const card = (k) => `<button data-do="quick:${k}" data-gun="${k}">${icon(k)}<b>${WEAPONS[k].name}</b></button>`, all = Object.keys(WEAPONS), side = (k) => WEAPONS[k].slot === 1
+    e.innerHTML = `<p>${s('pickNext')}</p><div>${all.filter((k) => !side(k)).map(card).join('')}</div><div>${all.filter(side).map(card).join('')}</div>`
+    this._picked(); const r = e.getBoundingClientRect(); this.vc = { x: r.left + r.width / 2, y: r.top - 40 }; this.point(0, 0)
+  }
+  _picked() { for (const b of this.el.picks.querySelectorAll('[data-gun]')) b.classList.toggle('on', prefs.loadout.includes(b.dataset.gun)) }
+  quick(g) { prefs.loadout[WEAPONS[g].slot] = g; savePrefs(); this.on.loadout(g); this._picked(); this.moved = performance.now() }
+  /* 鼠标锁定时自己画的光标 */
+  point(dx, dy) {
+    const c = this.vc; if (!c) return; c.x = Math.max(4, Math.min(innerWidth - 4, c.x + dx)); c.y = Math.max(4, Math.min(innerHeight - 4, c.y + dy)); this.el.vcur.style.transform = `translate(${c.x}px, ${c.y}px)`
+    if (dx || dy) { const g = this.aimed(); if (g) this.moved = performance.now(); if (g !== this.hot) { this.hot = g; for (const b of this.el.picks.querySelectorAll('[data-gun]')) b.classList.toggle('hot', b.dataset.gun === g) } }
+  }
+  aimed() { return this.vc && document.elementFromPoint(this.vc.x, this.vc.y)?.closest('[data-gun]')?.dataset.gun }
+  /* 正在挑枪：最近两秒半里碰过选枪条 */
+  busy() { return performance.now() - (this.moved || -9999) < 2500 }
   /* 重生：从黑里睁开眼 */
   blink() { const e = this.el.blink; e.style.animation = 'none'; e.getBoundingClientRect(); e.style.animation = 'blink .38s ease-out' }
   fps(v) { this.el.fps.hidden = !settings.showFps; this.el.fps.textContent = v + ' FPS' }

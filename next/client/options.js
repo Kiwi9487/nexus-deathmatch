@@ -4,7 +4,7 @@ import { settings } from '../../src/config.js'
 
 export const opt = {
   // 操作
-  unit: 'nx', dpi: 800, sensAds: 1, sensScope: 1, adsMode: 'hold', crouchMode: 'hold', walkMode: 'hold', assist: true, btnSize: 1, btnAlpha: 1,
+  dpi: 800, sensAds: 1, sensScope: 1, adsMode: 'hold', crouchMode: 'hold', walkMode: 'hold', assist: true, btnSize: 1, btnAlpha: 1,
   // 准星
   xLen: 7, xWide: 2, xGap: 3, xAlpha: 1, xDot: 0, xEdge: 1, xEdgeA: 0.55, xDyn: true, xAds: false,
   // 画面
@@ -14,7 +14,7 @@ export const opt = {
   // 界面
   hud: 1, feed: true, marker: true, dmg: false, rim: 'red',
   // 声音
-  hrtf: true, ace: 'steel',
+  hrtf: true,
 }
 export const DEFAULTS = Object.freeze({ ...opt })
 /* 数值范围：[最小, 最大, 步长]；枚举：可选值 */
@@ -25,12 +25,12 @@ export const RANGE = {
   res: [50, 150, 5], bright: [0.7, 1.5, 0.02], sharp: [0, 1, 0.05], gunX: [-3, 3, 0.25], gunY: [-3, 3, 0.25], gunZ: [-3, 3, 0.25], bob: [0, 1.5, 0.05], hud: [0.75, 1.3, 0.05],
 }
 export const ENUM = {
-  unit: ['nx', 'val', 'cs'], adsMode: ['hold', 'tap'], crouchMode: ['hold', 'tap'], walkMode: ['hold', 'tap'], cap: [0, 60, 90, 120, 144, 240], shadow: ['auto', 'high', 'medium', 'low'], mirror: ['auto', 'on', 'off'], aa: ['auto', '4', '2', '0'], side: ['right', 'left'], rim: ['red', 'purple', 'yellow', 'off'], ace: ['steel', 'brass', 'heavy'],
+  adsMode: ['hold', 'tap'], crouchMode: ['hold', 'tap'], walkMode: ['hold', 'tap'], cap: [0, 60, 90, 120, 144, 240], shadow: ['auto', 'high', 'medium', 'low'], mirror: ['auto', 'on', 'off'], aa: ['auto', '4', '2', '0'], side: ['right', 'left'], rim: ['red', 'purple', 'yellow', 'off'],
 }
 /* 改了要重新载入页面才生效的选项 */
 export const RELOAD = ['shadow', 'mirror', 'aa']
-/* 每次鼠标计数转过的角度：换算其他游戏的灵敏度 */
-export const YAW = { nx: 0.0022 * 180 / Math.PI, val: 0.07, cs: 0.022 }
+/* 灵敏度为 1 时，每次鼠标计数转过的角度 */
+export const YAW = 0.0022 * 180 / Math.PI
 export const RIM = { red: [1, 0.10, 0.06], purple: [0.72, 0.12, 1], yellow: [1, 0.82, 0.05], off: [0, 0, 0] }
 
 export const get = (k) => (k in opt ? opt[k] : settings[k])
@@ -73,12 +73,12 @@ export function drawCross(el, gap) {
 /* ---------- 设置页排布 ----------
  * 每行：[键, 种类]；种类 r 滑条、b 开关、e 枚举，其余由界面单独处理。when: touch / mouse / post 表示只在触屏、键鼠、中高画质下出现 */
 export const PAGES = [
-  { id: 'control', groups: [['aim', [['sens', 'r', 'mouse'], ['unit', 'e', 'mouse'], ['dpi', 'r', 'mouse'], ['turn', 'x', 'mouse'], ['touchSens', 'r', 'touch'], ['sensAds', 'r'], ['sensScope', 'r'], ['invertY', 'b']]],
+  { id: 'control', groups: [['aim', [['sens', 'r', 'mouse'], ['dpi', 'r', 'mouse'], ['turn', 'x', 'mouse'], ['touchSens', 'r', 'touch'], ['sensAds', 'r'], ['sensScope', 'r'], ['invertY', 'b']]],
     ['holds', [['adsMode', 'e', 'mouse'], ['crouchMode', 'e', 'mouse'], ['walkMode', 'e', 'mouse'], ['assist', 'b', 'touch'], ['btnSize', 'r', 'touch'], ['btnAlpha', 'r', 'touch']]]] },
   { id: 'keys', when: 'mouse', groups: [['move', ['fwd', 'back', 'left', 'right', 'jump', 'crouch', 'walk']], ['fight', ['fire', 'aim', 'reload', 'slot1', 'slot2', 'swap', 'arms', 'inspect', 'board']]] },
   { id: 'cross', groups: [['lines', [['xLen', 'r'], ['xWide', 'r'], ['xGap', 'r'], ['xAlpha', 'r'], ['xDyn', 'b'], ['xAds', 'b']]], ['dot', [['xDot', 'r'], ['xEdge', 'r'], ['xEdgeA', 'r']]]] },
   { id: 'video', groups: [['picture', [['quality', 'x'], ['res', 'r'], ['adapt', 'b'], ['cap', 'e'], ['full', 'b', 'mouse'], ['showFps', 'b']]], ['view', [['fov', 'r'], ['bright', 'r'], ['sharp', 'r', 'post']]],
     ['detail', [['shadow', 'e'], ['mirror', 'e', 'post'], ['aa', 'e', 'post'], ['bloom', 'b', 'post'], ['rays', 'b', 'post'], ['grain', 'b', 'post']]]] },
-  { id: 'sound', groups: [['mix', [['volume', 'r'], ['volSfx', 'r'], ['volUI', 'r'], ['volMusic', 'r'], ['ace', 'e'], ['hrtf', 'b']]]] },
+  { id: 'sound', groups: [['mix', [['volume', 'r'], ['volSfx', 'r'], ['volUI', 'r'], ['volMusic', 'r'], ['hrtf', 'b']]]] },
   { id: 'show', groups: [['hands', [['side', 'e'], ['gunX', 'r'], ['gunY', 'r'], ['gunZ', 'r'], ['bob', 'r']]], ['info', [['lang', 'x'], ['rim', 'e'], ['hud', 'r'], ['feed', 'b'], ['marker', 'b'], ['dmg', 'b']]]] },
 ]

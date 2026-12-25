@@ -1,6 +1,6 @@
 /* 权威模拟：输入 = 每个玩家每个 tick 一条指令，输出 = 新状态 + 事件。
  * 同样的初始状态和指令序列必然得到同样的结果，因此以后可以原样搬到服务器上跑。 */
-import { AIM, BODY, BTN, DT, HISTORY_TICKS, MATCH, MOVE } from './constants.js'
+import { AIM, BODY, BTN, CLIMB, DT, HISTORY_TICKS, MATCH, MOVE, RUN, SLIDE } from './constants.js'
 import { DEFAULT_LOADOUT, WEAPONS, damageAt, gunOf, validLoadout } from './weapons.js'
 import { RAD, approach, clamp, dirFrom, lerp, rand, rayCapsule, raySphere } from './math.js'
 
@@ -11,15 +11,19 @@ export function createState(seed = 1) {
 export function addPlayer(state, id, name, isBot = false, load = DEFAULT_LOADOUT) {
   const p = {
     id, name, isBot, pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, ground: true, crouch: 0,
-    hp: BODY.hp, armor: BODY.armor, alive: false, respawnT: 0, free: false, invuln: 0,
+    hp: BODY.hp, armor: BODY.armor, alive: false, respawnT: 0, pickT: 0, free: false, invuln: 0,
     load: [...load], cur: 0, gun: load[0], mags: load.map((g) => WEAPONS[g].mag),   // 主武器、副武器
     mag: WEAPONS[load[0]].mag, reloadT: 0, cool: 0, equipT: 0, ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, trig: false, want: 0, burst: 0,
     jumpHeld: false, stepD: 0, killer: null,
+    run: 0, low: 0, dash: RUN.dashT, slide: 0, slideCd: 0, duckHeld: false, leap: false, climb: null,      // run：0 走 1 奔跑 2 冲刺；low：枪放低了多少
     kills: 0, deaths: 0, streak: 0, best: 0, shots: 0, hits: 0, heads: 0, lastSeq: 0,
   }
   state.players.push(p)
   return p
 }
+
+/* 一步的长度（米）：脚步声、镜头晃动共用；k 是速度占全速的比例 */
+export const stride = (k) => (k > 1.05 ? 2.05 + (k - 1) * 1.4 : k > 0.62 ? 2.05 : 1.35)
 
 export const eyeHeight = (p) => lerp(BODY.eyeStand, BODY.eyeCrouch, p.crouch)
 
@@ -44,7 +48,8 @@ export function rayPlayer(o, d, pos, yaw, crouch) {
 export function spreadDeg(p) {
   const w = gunOf(p), sp = Math.hypot(p.vel[0], p.vel[2]) / w.speed
   let s = lerp(w.spreadHip, w.spreadAds, p.ads) * lerp(1, w.spreadCrouch, p.crouch)
-  if (sp > AIM.accurateSpeed) s += lerp(w.spreadWalk, w.spreadMove, clamp((sp - AIM.accurateSpeed) / (1 - AIM.accurateSpeed), 0, 1)) * lerp(1, 0.8, p.ads)
+  if (p.slide > 0) s += lerp(w.spreadWalk, w.spreadMove, SLIDE.spread) * lerp(1, 0.8, p.ads)
+  else if (sp > AIM.accurateSpeed) s += lerp(w.spreadWalk, w.spreadMove, clamp((sp - AIM.accurateSpeed) / (1 - AIM.accurateSpeed), 0, 1)) * lerp(1, 0.8, p.ads)
   if (!p.ground) s += w.spreadAir
   return Math.max(0, s + p.bloom)
 }
@@ -71,6 +76,7 @@ export function createSim(world, state) {
       pos: [best.x, best.y, best.z], vel: [0, 0, 0], yaw: best.yaw, pitch: 0, ground: true, crouch: 0,
       hp: BODY.hp, armor: BODY.armor, alive: true, invuln: MATCH.invuln, reloadT: 0, cool: 0, want: 0, burst: 0,
       ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, stepD: 0, killer: null,
+      run: 0, low: 0, dash: RUN.dashT, slide: 0, slideCd: 0, duckHeld: true, leap: false, climb: null,
     })
     refill(p); p.cur = 0; draw(p)
     return best
@@ -100,7 +106,9 @@ export function createSim(world, state) {
       for (const p of state.players) {
         if (!p.alive) {
           const press = !!((cmds[p.id]?.buttons || 0) & (BTN.FIRE | BTN.JUMP)); if (!press) p.free = true      // 阵亡时还按着开火不算
-          p.respawnT -= DT; if (press && p.free && p.respawnT < MATCH.respawn - MATCH.skip) p.respawnT = 0
+          const c = cmds[p.id]; if (c?.load && validLoadout(c.load)) p.load = [...c.load]                     // 等重生时换好枪，起身就是新的
+          if (c?.pick && p.pickT < MATCH.pick && p.respawnT < MATCH.respawn - MATCH.skip - 0.1) p.pickT += DT; else p.respawnT -= DT                               // 正在挑枪，先不自动重生
+          if (press && p.free && p.respawnT < MATCH.respawn - MATCH.skip) p.respawnT = 0
           if (p.respawnT <= 0) { spawn(p); ev.push({ t: 'spawn', id: p.id }) }
           continue
         }
@@ -122,26 +130,69 @@ export function createSim(world, state) {
     weapon(p, live ? b : b & BTN.INSPECT, c, ev)
   }
 
-  function move(p, b, ev) {
-    const { pos, vel } = p
-    const wantCrouch = !!(b & BTN.CROUCH)
-    const height = () => lerp(BODY.height, BODY.crouchHeight, p.crouch)
-    if (wantCrouch) p.crouch = approach(p.crouch, 1, MOVE.crouchRate * DT)
-    else if (p.crouch > 0 && !world.blocked(pos[0], pos[2], pos[1] + 1.3, pos[1] + BODY.height, BODY.radius * 0.9)) p.crouch = approach(p.crouch, 0, MOVE.crouchRate * DT)
+  /* 面前有没有够得着、上面也站得下的边沿 */
+  function ledge(p, wx, wz) {
+    const [x, y, z] = p.pos, r = BODY.radius, d = r + CLIMB.near, top = world.groundAt(x + wx * d, z + wz * d, y + CLIMB.reach, 0.06), up = top - y
+    if (up < CLIMB.min || top > world.climbY) return null
+    const t = d + CLIMB.over, tx = x + wx * t, tz = z + wz * t
+    if (Math.abs(world.groundAt(tx, tz, top + 0.3, r * 0.6) - top) > 0.3) return null                                        // 栏杆顶、墙头这种站不住的不算
+    if (world.blocked(tx, tz, top + 0.32, top + BODY.crouchHeight, r * 0.95) || world.blocked(x, z, y + BODY.height, top + BODY.crouchHeight, r * 0.9)) return null
+    if (world.blocked(x + wx * t * 0.5, z + wz * t * 0.5, top + 0.32, top + BODY.crouchHeight, r * 0.8)) return null
+    return [tx, world.groundAt(tx, tz, top + 0.3, r * 0.6), tz]
+  }
 
+  function move(p, b, ev) {
+    const { pos, vel } = p, W = gunOf(p), full = W.speed
     const f = (b & BTN.FWD ? 1 : 0) - (b & BTN.BACK ? 1 : 0), r = (b & BTN.RIGHT ? 1 : 0) - (b & BTN.LEFT ? 1 : 0)
     const l = Math.hypot(f, r) || 1, sy = Math.sin(p.yaw), cy = Math.cos(p.yaw)
-    const wx = (-sy * f + cy * r) / l, wz = (-cy * f - sy * r) / l
-    let sp = gunOf(p).speed * lerp(1, MOVE.adsMul, p.ads)
+    const wx = (-sy * f + cy * r) / l, wz = (-cy * f - sy * r) / l, moving = f || r
+    const duck = !!(b & BTN.CROUCH), press = duck && !p.duckHeld; p.duckHeld = duck
+    const height = () => lerp(BODY.height, BODY.crouchHeight, p.crouch)
+    p.slideCd = Math.max(0, p.slideCd - DT)
+
+    // 攀爬：先把身体拉到边沿的高度，再翻上去；这段时间不受碰撞和重力影响
+    if (p.climb) {
+      const c = p.climb; c.t += DT
+      const k = Math.min(1, c.t / c.T), u = Math.min(1, k / 0.72), v = clamp((k - 0.5) / 0.5, 0, 1), uy = 1 - (1 - u) ** 2, uv = v * v * (3 - 2 * v)
+      pos[0] = lerp(c.a[0], c.b[0], uv); pos[1] = lerp(c.a[1], c.b[1], uy); pos[2] = lerp(c.a[2], c.b[2], uv)
+      p.crouch = approach(p.crouch, world.blocked(c.b[0], c.b[2], c.b[1] + 1.3, c.b[1] + BODY.height, BODY.radius * 0.9) ? 1 : k < 0.75 ? 0.6 : 0, 5 * DT)
+      if (k >= 1) { p.climb = null; p.ground = true; p.stepD = 0; const o = moving ? CLIMB.out * (b & BTN.SPRINT ? 1.8 : 1) : 0; vel[0] = wx * o; vel[1] = 0; vel[2] = wz * o; ev.push({ t: 'land', id: p.id, v: 1, pos: [...pos] }) }
+      p.jumpHeld = !!(b & BTN.JUMP); return
+    }
+
+    // 奔跑：按着前进才行；开火、开镜、下蹲都会打断
+    const speed = Math.hypot(vel[0], vel[2]), busy = b & (BTN.FIRE | BTN.ADS) || p.want > 0 || p.burst > 0 || p.sinceShot < RUN.again
+    const can = b & BTN.SPRINT && f > 0 && !busy && !p.slide && !(duck && p.ground) && !(b & BTN.WALK)
+    if (!can) p.run = 0
+    else if (b & BTN.DASH && p.dash > 0 && !p.reloadT && (p.run === 2 || p.dash > 0.6)) p.run = 2
+    else p.run = 1
+    p.dash = p.run === 2 ? Math.max(0, p.dash - DT) : Math.min(RUN.dashT, p.dash + DT * RUN.dashBack)
+
+    // 滑铲：跑起来以后按下蹲；在空中按住，落地就滑
+    const fast = speed > full * SLIDE.need && !p.slideCd
+    if (p.ground && !p.slide && fast && (press || (duck && p.leap))) {
+      const v = Math.max(speed, full * SLIDE.speed), k = Math.min(v, SLIDE.jump + 0.6) / speed
+      vel[0] *= k; vel[2] *= k; p.slide = SLIDE.time; p.run = 0; ev.push({ t: 'slide', id: p.id, pos: [...pos] })
+    } else if (p.slide && press) { p.slide = 0; p.slideCd = SLIDE.rest; p.duckHeld = false }                                    // 再按一次就提前站起来
+    if (p.ground) p.leap = false
+    if (p.slide) { p.slide = Math.max(0, p.slide - DT); if (speed < SLIDE.end || !p.ground) p.slide = 0; if (!p.slide) p.slideCd = SLIDE.rest }
+
+    if (p.slide || (duck && !p.slideCd) || (duck && speed < full * 0.6)) p.crouch = approach(p.crouch, 1, (p.slide ? SLIDE.rate : MOVE.crouchRate) * DT)
+    else if (p.crouch > 0 && !world.blocked(pos[0], pos[2], pos[1] + 1.3, pos[1] + BODY.height, BODY.radius * 0.9)) p.crouch = approach(p.crouch, 0, MOVE.crouchRate * DT)
+
+    let sp = full * lerp(1, MOVE.adsMul, p.ads) * (p.run === 2 ? RUN.dash : p.run ? RUN.sprint : 1)
     if (b & BTN.WALK) sp *= MOVE.walk
+    if (p.reloadT && p.run) sp *= 0.94
     sp *= lerp(1, MOVE.crouch, p.crouch)
-    const moving = f || r
-    if (p.ground) {
+    if (p.slide) {
+      if (SLIDE.time - p.slide > SLIDE.glide) { const k = Math.max(0, 1 - SLIDE.drag * DT / Math.max(speed, 0.1)); vel[0] *= k; vel[2] *= k }
+      if (moving && speed > 0.1) { const s = Math.hypot(vel[0], vel[2]); vel[0] += wx * SLIDE.steer * DT; vel[2] += wz * SLIDE.steer * DT; const n = Math.hypot(vel[0], vel[2]) || 1, k = Math.min(1, s / n); vel[0] *= k; vel[2] *= k }      // 只能稍微拐一点，不能加速
+    } else if (p.ground) {
       const tx = moving ? wx * sp : 0, tz = moving ? wz * sp : 0
       const dx = tx - vel[0], dz = tz - vel[2], d = Math.hypot(dx, dz)
       const against = moving && vel[0] * wx + vel[2] * wz < -0.1
       const slowing = !moving || Math.hypot(tx, tz) < Math.hypot(vel[0], vel[2]) - 0.05
-      const a = (against ? MOVE.counter : slowing ? MOVE.friction : MOVE.accel) * DT
+      const a = (against ? MOVE.counter : slowing ? MOVE.friction : p.run ? RUN.accel : MOVE.accel) * DT
       const k = d > a ? a / d : 1
       vel[0] += dx * k; vel[2] += dz * k
     } else if (moving) {
@@ -149,9 +200,21 @@ export function createSim(world, state) {
       vel[0] += wx * add; vel[2] += wz * add
     }
     if (b & BTN.JUMP) {
-      if (p.ground && !p.jumpHeld) { vel[1] = MOVE.jumpV; p.ground = false; ev.push({ t: 'jump', id: p.id }) }
+      if (p.ground && !p.jumpHeld) {
+        if (p.slide) { p.slide = 0; p.slideCd = SLIDE.rest; const v = Math.hypot(vel[0], vel[2]), k = Math.min(1, SLIDE.jump / Math.max(v, 0.1)); vel[0] *= k; vel[2] *= k }
+        vel[1] = MOVE.jumpV; p.ground = false; p.leap = true; ev.push({ t: 'jump', id: p.id })
+      }
       p.jumpHeld = true
     } else p.jumpHeld = false
+    // 腾空时往前够到边沿就翻上去：起跳的那一下，或者空中再按跳跃
+    if (!p.ground && f > 0 && (p.leap || b & BTN.JUMP) && vel[1] < MOVE.jumpV * 0.8) {
+      const to = ledge(p, wx, wz)
+      if (to) {
+        p.climb = { t: 0, T: CLIMB.base + CLIMB.per * (to[1] - pos[1]), a: [...pos], b: to }; vel[0] = vel[1] = vel[2] = 0; p.run = 0; p.leap = false
+        if (p.reloadT > (W.shell ? 0 : W.reload - W.reloadCommit)) p.reloadT = 0
+        ev.push({ t: 'climb', id: p.id, pos: to, up: to[1] - pos[1] }); return
+      }
+    }
 
     const ox = pos[0], oz = pos[2]
     pos[0] += vel[0] * DT; pos[2] += vel[2] * DT
@@ -170,14 +233,14 @@ export function createSim(world, state) {
       const g2 = world.groundAt(pos[0], pos[2], pos[1] + 0.02, BODY.radius * 0.7)
       if (vel[1] <= 0 && y <= g2) {
         ev.push({ t: 'land', id: p.id, v: -vel[1], pos: [...pos] })
-        if (vel[1] < -4) { vel[0] *= MOVE.landSlow; vel[2] *= MOVE.landSlow }
+        if (vel[1] < -4 && !(duck && p.leap && !p.slideCd)) { const k = p.run ? RUN.land : MOVE.landSlow; vel[0] *= k; vel[2] *= k }
         pos[1] = g2; vel[1] = 0; p.ground = true
       } else pos[1] = y
     }
-    if (p.ground) {
+    if (p.ground && !p.slide) {
       p.stepD += Math.hypot(pos[0] - ox, pos[2] - oz)
-      const loud = Math.hypot(vel[0], vel[2]) > gunOf(p).speed * 0.62
-      if (p.stepD > (loud ? 2.05 : 1.35)) { p.stepD = 0; ev.push({ t: 'step', id: p.id, loud, pos: [...pos] }) }
+      const now = Math.hypot(vel[0], vel[2]), loud = now > full * 0.62
+      if (p.stepD > stride(now / full)) { p.stepD = 0; ev.push({ t: 'step', id: p.id, loud, run: p.run, pos: [...pos] }) }
     }
   }
 
@@ -193,6 +256,10 @@ export function createSim(world, state) {
     const fire = !!(b & BTN.FIRE), edge = fire && !p.trig, auto = w.mode === 'auto'
     p.trig = fire
     if (edge) p.want = Math.max(AIM.buffer, DT * 1.5)
+    // 奔跑、攀爬时枪是放低的，要先抬起来；抬枪途中按下的开火会记着
+    const up = p.climb ? 1 : p.run ? p.run : 0, raise = RUN.raise[w.cls]
+    p.low = up > p.low ? approach(p.low, up, DT / 0.16) : approach(p.low, up, DT / (p.low > 1 ? RUN.raiseDash : raise))
+    if (p.low > 0.05 && p.want > 0) p.want = Math.max(p.want, DT * 1.5)
     if (p.reloadT > 0) {
       const was = p.reloadT; p.reloadT -= DT
       if (w.shell) {                                       // 逐发装填：随时可以打断开枪
@@ -205,8 +272,8 @@ export function createSim(world, state) {
       }
     }
     const reloading = p.reloadT > (w.shell ? 0 : w.reload - w.reloadCommit), cycling = w.scope === 2 && p.cool > 0.3   // 重狙拉栓时退镜
-    p.ads = approach(p.ads, b & BTN.ADS && !p.reloadT && !p.equipT && !cycling ? 1 : 0, DT / w.adsTime)
-    if ((b & BTN.RELOAD || (p.mag === 0 && (edge || p.sinceShot > Math.max(0.25, w.interval * 0.9)))) && !p.reloadT && !p.equipT && p.mag < w.mag) {
+    p.ads = approach(p.ads, b & BTN.ADS && !p.reloadT && !p.equipT && !cycling && p.low < 0.5 ? 1 : 0, DT / w.adsTime)
+    if ((b & BTN.RELOAD || (p.mag === 0 && (edge || p.sinceShot > Math.max(0.25, w.interval * 0.9)))) && !p.reloadT && !p.equipT && !p.climb && p.mag < w.mag) {
       if (p.mag === 0 && edge) ev.push({ t: 'dry', id: p.id })
       p.burst = 0; p.reloadT = w.shell ? w.shell.start + w.shell.each : w.reload; ev.push({ t: 'reload', id: p.id, empty: p.mag === 0 })
       return
@@ -214,7 +281,7 @@ export function createSim(world, state) {
     if (p.mag <= 0) p.burst = 0
     if (w.burst && p.ads > 0.5 && !p.burst && p.want && p.cool <= 0 && p.mag > 0) p.burst = w.burst.n                    // 开镜三连发
     const go = p.burst > 0 || (w.burst && p.ads > 0.5 ? false : auto ? fire : p.want > 0)
-    if (!go || p.cool > 0 || p.equipT > 0 || reloading || p.mag <= 0) return
+    if (!go || p.low > 0.05 || p.cool > 0 || p.equipT > 0 || reloading || p.mag <= 0) return
     p.reloadT = 0; p.invuln = 0; p.want = 0
     shoot(p, w, c, ev)
     if (p.burst > 0 && --p.burst === 0) p.cool += w.burst.gap
@@ -267,7 +334,7 @@ export function createSim(world, state) {
     const kill = v.hp <= 0
     ev.push({ t: 'hit', id: v.id, by: by.id, zone, dmg, at, dir, kill })
     if (!kill) return
-    v.hp = 0; v.alive = false; v.deaths++; v.streak = 0; v.respawnT = MATCH.respawn; v.free = false; v.killer = by.id
+    v.hp = 0; v.alive = false; v.deaths++; v.streak = 0; v.respawnT = MATCH.respawn; v.free = false; v.pickT = 0; v.killer = by.id
     by.kills++; by.streak++; by.best = Math.max(by.best, by.streak)
     by.hp = BODY.hp; by.armor = BODY.armor; refill(by); by.reloadT = 0             // 死斗规则：击杀回满
     ev.push({ t: 'kill', id: v.id, by: by.id, zone, at, dir, gun: by.gun })

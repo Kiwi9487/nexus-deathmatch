@@ -9,7 +9,7 @@ MATMAP['ochre']={A+'_plaster':tintmat(A+'_plaster','plaster_ochre',(.80,.56,.30)
 MATMAP['rose']={A+'_plaster':tintmat(A+'_plaster','plaster_rose',(.76,.50,.40),.4),A+'_trim_01':MATMAP['white'][A+'_trim_01']}
 for k in ('ochre','rose'): merged(k,'teal')
 # ----- 地面 -----
-plane('g_main',0,0,W,34.4,0,PAV,2.4); plane('g_ring',19.5,17.5,34.5,30.5,.006,SLAB,2.2)
+plane('g_main',0,0,W,36.3,0,PAV,2.4); plane('g_ring',19.5,17.5,34.5,30.5,.006,SLAB,2.2)
 for y in (34.25,): pass
 box(W/2,D/2,-.5,W/2+4,D/2+4,.5,0,'stone')
 TZ=1.5     # 北侧高台
@@ -59,6 +59,7 @@ house('W',0,24,[['WL','D','S','W1','WL'],['W2','W1','WL','W2','W1'],['W1','W2','
 # 高台东西两端（y39-46 是 z0=0 的墙向上补齐）
 for sd,ln,m in (('E',W,'cream+teal'),('W',0,'rose+teal')):
     facade(A,sd,ln,39,[['WL','W1'],['W2','W1'],['W1','W2']],z0=TZ,mat=m,piers=3) ; roof(*((ln,39,ln+5,46) if sd=='E' else (ln-5,39,ln,46)),TZ+9.62)
+    cube('corner_fill',ln+(.24 if sd=='E' else -.24),45.55,TZ+4.6,.25,.62,4.7,MATMAP[m.split('+')[0]][A+'_plaster'],dens=.5,uv=2.4)      # 转角处墙板差一米，补实
 # 教堂：石砌正面、三角楣、玫瑰窗、钟楼
 cx0,cx1=18.0,36.0
 def solid(name,x0,y0,z0,x1,y1,z1,mat,dens=.7,uv=2.2,bev=0,col=None): 

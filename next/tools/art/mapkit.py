@@ -69,10 +69,32 @@ def prop(kit,x,y,z=0,r=0,s=1,parts=None,col=True,mat='wood',dens=.6,shrink=.0,wa
     M=T(x,y,z,r,s)@Matrix.Translation([-v for v in c])
     for n in ps: put(kit,n,M,dens=dens,raw=False)
     if col:
-        h=[(hi[k]-lo[k])/2*s for k in range(3)]
-        cy=0 if not wall else -h[1]
-        q=Matrix.Rotation(math.radians(r),4,'Z')@Vector((0,cy,0))
-        box(x+q.x,y+q.y,z+h[2],h[0]-shrink,h[1]-shrink,h[2],r,mat)
+        q=Matrix.Rotation(math.radians(r),4,'Z')
+        for (x0,x1,y0,y1,z0,z1) in slabs(kit,tuple(ps)):       # 按轮廓分层贴合，不再用一个大方块罩住，免得踩在空气上、子弹打在空气上
+            v=q@Vector((((x0+x1)/2-c[0])*s,((y0+y1)/2-c[1])*s,0)); box(x+v.x,y+v.y,z+((z0+z1)/2-lo[2])*s,max(.03,(x1-x0)/2*s-shrink),max(.03,(y1-y0)/2*s-shrink),(z1-z0)/2*s,r,mat)
+SLABS={}
+def slabs(kit,ps,step=.11,tol=.07,most=5):
+    """把道具从下到上切成薄片，每片取外接矩形，相近的合并"""
+    if (kit,ps) in SLABS: return SLABS[kit,ps]
+    d=load(kit); T_=[]
+    for n in ps:
+        me,mw=d[n]; me.calc_loop_triangles(); V=[mw@v.co for v in me.vertices]; T_+=[[V[i] for i in t.vertices] for t in me.loop_triangles]
+    z0=min(v.z for t in T_ for v in t); z1=max(v.z for t in T_ for v in t); n=max(1,min(14,round((z1-z0)/step))); dz=(z1-z0)/n; B=[None]*n
+    def grow(i,x,y):
+        b=B[i]; B[i]=[x,x,y,y] if b is None else [min(b[0],x),max(b[1],x),min(b[2],y),max(b[3],y)]
+    for t in T_:
+        for v in t: grow(min(n-1,int((v.z-z0)/dz)),v.x,v.y)
+        for a,b in ((t[0],t[1]),(t[1],t[2]),(t[2],t[0])):
+            for i in range(1,n):
+                h=z0+i*dz
+                if (a.z-h)*(b.z-h)<0: k=(h-a.z)/(b.z-a.z); X,Y=a.x+(b.x-a.x)*k,a.y+(b.y-a.y)*k; grow(i,X,Y); grow(i-1,X,Y)
+    out=[[*b,z0+i*dz,z0+(i+1)*dz] for i,b in enumerate(B) if b]
+    gap=lambda a,b: max(abs(a[k]-b[k]) for k in range(4))
+    while len(out)>1:
+        i=min(range(len(out)-1),key=lambda i:gap(out[i],out[i+1]))
+        if gap(out[i],out[i+1])>tol and len(out)<=most: break
+        a,b=out[i],out[i+1]; out[i:i+2]=[[min(a[0],b[0]),max(a[1],b[1]),min(a[2],b[2]),max(a[3],b[3]),a[4],b[5]]]
+    SLABS[kit,ps]=out; return out
 def box(x,y,z,hx,hy,hz,r=0,mat='stone'): COL.append(dict(c=[x,y,z],h=[hx,hy,hz],yaw=math.radians(r),mat=mat))
 
 # ---------- 材质 ----------

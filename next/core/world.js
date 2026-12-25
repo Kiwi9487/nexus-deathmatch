@@ -11,6 +11,8 @@ export function createWorld(layout) {
     const ex = Math.abs(cos) * h[0] + Math.abs(sin) * h[2], ez = Math.abs(sin) * h[0] + Math.abs(cos) * h[2]
     return { c, h, cos, sin, mat: b.mat, x0: c[0] - ex, x1: c[0] + ex, z0: c[2] - ez, z1: c[2] + ez, y0: c[1] - h[1], y1: c[1] + h[1] }
   })
+  // 地图四边立一圈看不见的高墙：无论从哪个缺口走、从哪个箱顶跳，都出不去（rail：挡人，不挡子弹和视线）
+  for (const [x, z, a, b] of [[ox + 1, 0, 1, oy + 2], [-ox - 1, 0, 1, oy + 2], [0, oy + 1, ox + 2, 1], [0, -oy - 1, ox + 2, 1]]) boxes.push({ c: [x, 20, z], h: [a, 24, b], cos: 1, sin: 0, mat: 'rail', edge: true, x0: x - a, x1: x + a, z0: z - b, z1: z + b, y0: -4, y1: 44 })
   const spawns = layout.spawns.map(([x, y, yaw]) => ({ x: x - ox, z: -(y - oy), yaw: yaw * Math.PI / 180 }))
   // 粗筛网格：大地图上每次查询只看附近的盒子
   const C = 3, G0x = -ox - 12, G0z = -oy - 12, GW = Math.ceil((sx + 24) / C), GH = Math.ceil((sz + 24) / C)
@@ -18,7 +20,7 @@ export function createWorld(layout) {
   const cx = (x) => Math.max(0, Math.min(GW - 1, Math.floor((x - G0x) / C))), cz = (z) => Math.max(0, Math.min(GH - 1, Math.floor((z - G0z) / C)))
   boxes.forEach((b, i) => { b.i = i; for (let v = cz(b.z0 - 0.5); v <= cz(b.z1 + 0.5); v++) for (let u = cx(b.x0 - 0.5); u <= cx(b.x1 + 0.5); u++) grid[v * GW + u].push(b) })
   const near = (x, z) => grid[cz(z) * GW + cx(x)]                                // 半径不超过 0.5 的查询只需要一格
-  const w = { boxes, spawns, size: [sx, sz], navY: layout.navY || 0.8, start: layout.start || [-8, 1], raycast, groundAt, ceilAt, blocked, resolve }
+  const w = { boxes, spawns, size: [sx, sz], navY: layout.navY || 0.8, climbY: layout.climbY || 99, start: layout.start || [-8, 1], raycast, groundAt, ceilAt, blocked, resolve }
   for (const s of spawns) {                                  // 朝向地图中部开阔处
     s.yaw = Math.atan2(s.x, s.z)
     s.y = groundAt(s.x, s.z, layout.spawnY || Math.max(1.5, w.navY + 0.1), BODY.radius)

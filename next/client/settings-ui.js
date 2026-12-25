@@ -17,8 +17,8 @@ const shown = (when) => !when || (when === 'touch' ? touchy() : when === 'mouse'
 const SWATCH = ['#ffffff', '#4df3ff', '#6bff7a', '#ffe14d', '#ff7ad9', '#ff5040']
 /* 数值怎么显示：[倍数, 小数位, 单位] */
 const PCT = [100, 0, '%']
-const FMT = { volume: PCT, volSfx: PCT, volUI: PCT, volMusic: PCT, xAlpha: PCT, xEdgeA: PCT, btnSize: PCT, btnAlpha: PCT, bob: PCT, hud: PCT, bright: PCT, sharp: PCT, res: [1, 0, '%'], fov: [1, 0, '°'], sensAds: [1, 2, '×'], sensScope: [1, 2, '×'], touchSens: [1, 2, ''], gunX: [1, 2, ' cm'], gunY: [1, 2, ' cm'], gunZ: [1, 2, ' cm'] }
-const fmt = (k) => (k === 'sens' ? [YAW.nx / YAW[opt.unit], opt.unit === 'val' ? 3 : 2, ''] : FMT[k] || [1, 0, ''])
+const FMT = { sens: [1, 2, ''], volume: PCT, volSfx: PCT, volUI: PCT, volMusic: PCT, xAlpha: PCT, xEdgeA: PCT, btnSize: PCT, btnAlpha: PCT, bob: PCT, hud: PCT, bright: PCT, sharp: PCT, res: [1, 0, '%'], fov: [1, 0, '°'], sensAds: [1, 2, '×'], sensScope: [1, 2, '×'], touchSens: [1, 2, ''], gunX: [1, 2, ' cm'], gunY: [1, 2, ' cm'], gunZ: [1, 2, ' cm'] }
+const fmt = (k) => FMT[k] || [1, 0, '']
 const show = (k) => { const [m, d, u] = fmt(k); return (get(k) * m).toFixed(d) + u }
 const label = (k, t = T()) => `<span>${t.o[k]}${t.h[k] ? `<small>${t.h[k]}</small>` : ''}</span>`
 
@@ -40,7 +40,7 @@ export const SettingsPage = {
     if (k === 'lang') return `<div class="row"><span>${t.o.lang}</span>${this._seg('lang', LANGUAGES.map((l) => [l.code, l.label]), settings.lang)}</div>`
     return ''
   },
-  _turn() { return T().cm.replace('{n}', (360 / (settings.sens * YAW.nx) / opt.dpi * 2.54).toFixed(1)) },
+  _turn() { return T().cm.replace('{n}', (360 / (settings.sens * YAW) / opt.dpi * 2.54).toFixed(1)) },
   _paint() {
     const t = T(), pages = PAGES.filter((p) => shown(p.when)), P = pages.find((p) => p.id === this.tab) || pages[0], pause = this.from === 'pause', old = $('#set', this.el.panel), same = old?.dataset.tab === P.id, top = same ? $('.opts', old).scrollTop : 0
     this.tab = P.id
@@ -53,7 +53,7 @@ export const SettingsPage = {
       <div class="row code"><span>${t.code}</span><div><input type="text" class="num" spellcheck="false" aria-label="${t.code}" value="${crossCode()}"><button class="alt" data-do="xcopy">${t.copy}</button><button class="alt" data-do="xpaste">${t.paste}</button></div></div></section>` + body
     const note = P.id === 'keys' ? t.bindHint : P.id === 'video' && !pause ? t.h.reload : '', dirty = !pause && RELOAD.some((k) => opt[k] !== this.boot?.[k])
     this.el.panel.className = 'layer' + (P.id === 'video' || P.id === 'show' ? ' peek' : '')
-    this.el.panel.innerHTML = `<div id="set" data-tab="${P.id}"><header><h2>${pause ? s('paused') : s('settings')}</h2>${pause ? `<button class="go" data-do="resume">${s('resume')}</button><button class="alt" data-do="arsenal:pause">${s('arms')}</button><button class="alt" data-do="quit">${s('toMenu')}</button>` : `${dirty ? `<button class="alt" data-do="reload">${t.apply}</button>` : ''}<button class="go" data-do="close">${s('done')}</button>`}</header>
+    this.el.panel.innerHTML = `<div id="set" data-tab="${P.id}"><header><h2>${pause ? s('paused') : s('settings')}</h2>${pause ? `<button class="go" data-do="resume">${s('resume')}</button><button class="alt" data-do="arsenal:pause">${s('arms')}</button>${this._full().replace('class="fs"', 'class="alt fs"')}<button class="alt" data-do="quit">${s('toMenu')}</button>` : `${dirty ? `<button class="alt" data-do="reload">${t.apply}</button>` : ''}<button class="go" data-do="close">${s('done')}</button>`}</header>
       <nav>${pages.map((p) => `<button data-do="page:${p.id}" class="${p === P ? 'on' : ''}" aria-pressed="${p === P}">${t.pages[p.id]}</button>`).join('')}</nav>
       <div class="opts">${body}<footer>${note ? `<p class="hint">${note}</p>` : ''}<p class="hint said" role="status">${this.said || ''}</p><button class="alt" data-do="defaults">${t.reset}</button><button class="alt" data-do="defaultsAll">${t.resetAll}</button></footer></div>
       ${P.id === 'cross' ? `<div class="demo">${Object.keys(MAPS).map((m) => `<div style="background-image:url(${imageUrl(`map/${m}/thumb.webp`)})"><i class="cx"></i></div>`).join('')}</div>` : ''}</div>`

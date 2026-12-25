@@ -7,7 +7,7 @@ QUAY=pbr('ground_quay','concrete_floor_worn_001',(1.05,1.0,.92)); PLATE=pbr('met
 RED=paint('paint_red',(.40,.135,.10)); BLUE=paint('paint_blue',(.13,.225,.315)); TEALP=paint('paint_teal',(.145,.31,.29)); OCH=paint('paint_ochre',(.56,.375,.145)); GREY=paint('paint_grey',(.47,.47,.44)); CRANE=paint('paint_crane',None,(1.05,.92,.75),base='paint_ochre'); HULL=paint('paint_hull',None,(.55,.62,.72),base='paint_blue'); BOOT=paint('paint_boot',None,(.75,.7,.7),base='paint_red'); SHIPW=flat('ship_white',(.72,.72,.69),.5)
 P=[RED,BLUE,TEALP,OCH,GREY]
 # ----- 地面与水 -----
-plane('g_yard',0,8.2,W,D,0,ASP,4); plane('g_quay',0,.6,W,7.6,0,QUAY,3)
+plane('g_yard',-9,8.2,W+9,D,0,ASP,4); plane('g_quay',0,.6,W,7.6,0,QUAY,3)
 cube('kerb_rail',W/2,7.9,-.02,W/2,.32,.02,CWL,uv=2)
 for y in (7.75,8.05): cube('kerb_r2',W/2,y,-.004,W/2,.035,.012,STEEL,dens=.4)
 cube('kerb_edge',W/2,.3,-.35,W/2,.32,.40,CWL,uv=2,bev=.03,dens=.8); cube('back_quay',W/2,.02,-2.4,W/2,.05,1.8,CWL,uv=2,dens=.4); box(W/2,D/2-.0,-.5,W/2+4,D/2+4,.5,0,'concrete')
@@ -15,10 +15,10 @@ WAT=flat('water',(.02,.05,.06),.08); w=poly('water',[(-160,-220,-2.4),(220,-220,
 for x in range(4,60,7):       # 系船柱与轮胎护舷
     lathe('bollard',x,.75,0,[(.24,0),(.24,.06),(.15,.10),(.14,.32),(.24,.40),(.25,.47),(.17,.53),(0,.54)],YEL if x%2 else STEEL,16,.5); box(x,.75,.27,.17,.17,.27,0,'metal')
     prop('old_tyre',x+3,-.02,-.9,0,s=1.3,col=False)
-box(W/2,.12,1.4,W/2,.12,1.6,0,'metal')     # 看不见的护栏，防止掉海
+box(W/2,.0,20,W/2,.12,20.4,0,'rail')     # 看不见的护栏，防止掉海；不挡子弹，也踩不上去
 # ----- 北：红砖库房 -----
 NOPIER.clear()
-facade(F,'N',D,0,[['WL','S','G','WM','G','WM','D','WM','G','WM','G','S','WL','S'],['WL','W2']*9+['WL','WL'] ,['W2','WM']*10],piers=2)
+facade(F,'N',D,0,[['WL','S','G','WM','G','WM','D','WM','G','WM','G','S','WL','S','WM','WL'],['WL','W2']*9+['WL','WL'] ,['W2','WM']*10],piers=2)
 facade(F,'W',0,16,[['WL','S','D','WL','G','S','WM','WL','S'],['WL','WM']*5],piers=2)
 facade(F,'E',W,22,[['S','WL','D','WL','S','WM','S','WL'],['WM','WL']*4,['W2','WM']*4],piers=2)
 # ----- 装卸平台 -----
@@ -29,7 +29,7 @@ def dock(x0,y0,x1,y1,z=DZ):
 dock(9,39,51,46)
 RUB=bpy.data.materials['rubber']
 for x in (14,20,27,33,40,46): cube('bump',x,38.93,.62,.12,.09,.22,RUB,dens=.4,bev=.02)
-ramp(4.2,42.5,1,0,4.2,4.8,DZ,CWL); ramp(55.8,42.5,-1,0,4.2,4.8,DZ,CWL)
+ramp(4.2,42.5,1,0,7,4.8,DZ,CWL); ramp(55.8,42.5,-1,0,7,4.8,DZ,CWL)      # 和月台同宽，贴着墙，不留坑
 stairs(30,39-6*.32,0,1,3.4,6,DZ/6,.32,CWL,cm='concrete'); stairs(17,39-6*.32,0,1,2.0,6,DZ/6,.32,CWL,cm='concrete'); stairs(43,39-6*.32,0,1,2.0,6,DZ/6,.32,CWL,cm='concrete')
 CAN=pbr('canopy_iron','worn_corrugated_iron',(.75,.95,.95))
 cube('canopy',30,42.6,5.05,21,3.4,.03,CAN,dens=.5,uv=1.6); cube('canbeam',30,39.3,4.95,21,.06,.11,STEEL,dens=.3)
@@ -106,6 +106,8 @@ CM={}
 for (x,y,r,c,n,*z) in C:
     for k in range(n): CM[(x,y,k)]=container(x,y,r+(random.uniform(-1.5,1.5) if k else 0),2.6*k+(z[0] if z else 0),P[(c+k*2)%5])
 # 边界：叠放三层的集装箱墙
+for x,y1 in ((-3.4,17),(63.6,23)): cube('back_wall',x,(y1+.6)/2,4.2,.15,(y1-.6)/2,4.2,CWL,uv=2,dens=.4)      # 集装箱缝里看出去也有墙
+container(-1.3,15.8,90,0,P[4]); container(-1.3,15.8,90,2.6,P[1]); container(-1.3,15.8,90,5.2,P[2]); container(61.4,20.4,0,5.2,P[4])
 for i in range(2):
     for k in range(3):
         container(-1.3,3.3+i*6.2+(.2 if k%2 else 0),90,2.6*k,P[(i*2+k)%5]); container(61.3,3.3+i*6.2,90,2.6*k,P[(i+k*2+1)%5])
@@ -127,23 +129,42 @@ for y in (-9.0,):
     for dx in (-.4,.4): pipe(30.5+dx,y,13.0,30.5+dx,y,5.6,.03,STEEL)
 M=container(30.5,-9.0,0,2.95,RED,col=False)
 # ----- 停靠的货轮 -----
-sec=[(35,-6.2),(37,-3.2),(41,-2.1),(46,-1.7),(78,-1.7)]
-hv=[]; hf=[]
-for i,(x,y) in enumerate(sec): hv+=[(x+(1.6 if i==0 else .6 if i==1 else 0),y-(.8 if i<3 else 0),-2.6),(x+(.7 if i==0 else 0),y-(.3 if i<3 else 0),-.6),(x,y,4.8)]
-n=len(sec)
-hf1=[(3*i,3*i+3,3*i+4,3*i+1) for i in range(n-1)]; hf2=[(3*i+1,3*i+4,3*i+5,3*i+2) for i in range(n-1)]
-poly('ship_boot',hv,hf1,BOOT,.3,2.3); poly('ship_hull',hv,hf2,HULL,.3,2.3)
-bk=[(35,-6.2),(37,-9.2),(41,-13.5),(46,-15),(78,-15)]
-poly('ship_far',[(x,y,z) for (x,y) in bk for z in (-2.6,4.8)],[(2*i,2*i+1,2*i+3,2*i+2) for i in range(n-1)],HULL,.05,2.3)
-poly('ship_deck',[(x,y,4.0) for (x,y) in sec]+[(x,y,4.0) for (x,y) in bk],[(i,i+1,n+i+1,n+i) for i in range(n-1)],PLATE,.1,2)
-for i in range(n-1): 
-    a,b=sec[i],sec[i+1]; rail((a[0],a[1]-.05,4.8),(b[0],b[1]-.05,4.8),1.0,SHIPW,bars=0,col=False)
+YC,HB=-8.35,6.65           # 船体中线、半宽
+def hull(x,z):             # 船艏前倾、上宽下窄，往后渐渐变直
+    t=max(0,min(1,(x-(34.0+(4.8-z)*.52))/(9.5+(4.8-z)*1.1))); return HB*(math.sin(t*math.pi/2)**.82 if t>0 else 0)
+def side(name,zs,mat,x1=78,n=26):
+    V=[];F=[]
+    for z in zs:
+        x0=34.0+(4.8-z)*.52
+        for sgn in (1,-1):
+            for i in range(n+1): k=(i/n)**1.7; x=x0+(x1-x0)*k; V.append((x,YC+sgn*hull(x,z),z))
+    m=n+1
+    for j in range(len(zs)-1):
+        for q in (0,1):
+            for i in range(n): a=(2*j+q)*m+i; c=(2*j+2+q)*m+i; F.append((a,a+1,c+1,c) if q else (a,c,c+1,a+1))
+    o=poly(name,V,F,mat,.4,2.3)
+    uv=o.data.uv_layers.active.data; A=[0]*len(V)            # 贴图沿船壳的弧长铺，锈迹竖直往下淌
+    for r in range(0,len(V),m):
+        for i in range(n-1,-1,-1): A[r+i]=A[r+i+1]+math.hypot(V[r+i+1][0]-V[r+i][0],V[r+i+1][1]-V[r+i][1])
+    K={tuple(round(c,4) for c in v):A[i] for i,v in enumerate(V)}
+    for f in o.data.polygons:
+        f.use_smooth=True
+        for l in f.loop_indices: c=o.data.vertices[o.data.loops[l].vertex_index].co; uv[l].uv=(K[tuple(round(q,4) for q in c)]/2.3,c.z/2.3)
+    return o
+side('ship_boot',(-3.6,-2.7,-1.9),BOOT); side('ship_hull',(-1.9,-.6,.9,2.4,3.7,4.8),HULL)
+DK=[34.6+(78-34.6)*(i/18)**1.6 for i in range(19)]
+poly('ship_deck',[(x,YC+hull(x,4.0),4.0) for x in DK]+[(x,YC-hull(x,4.0),4.0) for x in DK],[(i,i+1,19+i+1,19+i) for i in range(18)],PLATE,.1,2)
+RX=[34.2,34.9,36.0,37.6,39.6,42.0,45.0]+list(range(48,79,3))
+for sg in (1,-1):
+    for a,b in zip(RX,RX[1:]): rail((a,YC+sg*(hull(a,4.8)-.05),4.8),(b,YC+sg*(hull(b,4.8)-.05),4.8),1.0,SHIPW,bars=0,col=False)
+for sg in (1,):            # 锚和锚链孔
+    x=37.9; y=YC+sg*hull(x,3.1); lathe('hawse',x,y,3.1,[(.0,-.05),(.34,-.05),(.36,.05),(0,.05)],DARK,12,.3); cube('anchor',x+.1,y+.12,2.35,.07,.07,.62,DARK,dens=.4); cube('anchor',x+.1,y+.14,1.76,.52,.08,.11,DARK,dens=.4,bev=.03)
 cube('ship_sup',66,-8,9.0,5,5.2,5.0,SHIPW,dens=.12,uv=3); cube('ship_sup',66,-8,15.0,3.6,6.4,1.4,SHIPW,dens=.12); cube('ship_win',66,-1.58,15.2,3.3,.03,.5,DARK,dens=.05); cube('ship_win',62.37,-8,15.2,.03,5.8,.5,DARK,dens=.05)
 for k in range(4): cube('ship_win',61.0,-8,5.8+k*2.2,.04,4.4,.32,DARK,dens=.05)
 cube('ship_fun',69,-8,17.6,1.2,1.6,2.0,RED,dens=.1)
 for (x,k) in ((49,0),(49,1),(56,0),(43.5,0)): container(x,-7.0,0,4.1+2.6*k,P[(int(x)+k)%5],col=False); container(x,-10.2,0,4.1+2.6*k,P[(int(x)+k+2)%5],col=False)
 for x in (47,58): pipe(x,-1.7,4.2,x-3,.75,.45,.022,RUB)
-decal('decal_ship',stencil('decal_ship','NORDKAP',1024,192,(232,228,216),140),T(43.4,-1.905,3.4,176.4),4.4,.82)
+decal('decal_ship',stencil('decal_ship','NORDKAP',1024,192,(232,228,216),140),T(50.4,-1.692,3.0,180),4.4,.82)
 # ----- 码头与场地道具 -----
 def drum(x,y,r=0,s=1):      # 电缆盘
     M=T(x,y,.75*s,r)@Matrix.Rotation(math.pi/2,4,'X')

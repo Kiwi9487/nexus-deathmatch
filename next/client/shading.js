@@ -19,6 +19,7 @@ export const U = {
   nxAmb: { value: 1 }, nxFog: { value: new THREE.Vector4(0.6, 0.7, 0.8, 0) },
 }
 
+export const noise = () => (U.nxNoise.value ||= noiseTexture())
 /* 无缝噪声贴图（两组不同频率的分形噪声），打散重复的贴图、划出水洼 */
 function noiseTexture(N = 256) {
   let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647), sum = [0, 1].map(() => new Float32Array(N * N))
@@ -157,7 +158,7 @@ vec3 nxAmbient(vec3 n){
   #if defined(NX_LIGHTMAP)
   vec3 e = texture2D(nxLmMap, nxLm).rgb; e *= e * ${IRR_SCALE.toFixed(1)};
   #elif defined(NX_VERTEX_IRR)
-  vec3 e = nxIrrV;
+  vec3 e = max(nxIrrV, vec3(0.0));
   #elif defined(NX_PROBE)
   vec3 q = n * n;
   vec3 e = q.x * (n.x > 0.0 ? nxProbe[0] : nxProbe[1]) + q.y * (n.y > 0.0 ? nxProbe[2] : nxProbe[3]) + q.z * (n.z > 0.0 ? nxProbe[4] : nxProbe[5]);
@@ -180,22 +181,24 @@ float nxContact(){
 
 /* 水面倒影：沿反射方向在上一帧画面里找第一个挡住的东西。返回颜色和可信度，找不到就由全景补上 */
 export const SSR = (steps) => `
-uniform sampler2D nxPrev; uniform mat4 nxPrevVP; uniform float nxPrevOn;
+uniform sampler2D nxPrev; uniform mat4 nxPrevVP; uniform float nxPrevOn; float nxFar;     // 反射光线走了多远（米）
+vec4 nxTexel(vec2 u){ ivec2 z = textureSize(nxPrev, 0); return texelFetch(nxPrev, clamp(ivec2(u * vec2(z)), ivec2(0), z - 1), 0); }
+float nxDeep(vec2 u){ return nxTexel(u).a; }     // 深度不能插值，否则物体边缘会冒出假的命中点
 vec4 nxMirror(vec3 p, vec3 r, float j){
-  if (nxPrevOn < 0.5) return vec4(0.0);
+  nxFar = 1e3; if (nxPrevOn < 0.5) return vec4(0.0);
   // 在屏幕上等距前进，深度按 1/w 插值；每一步都用整段深度去比，细柱子也不会漏
   vec4 A = nxPrevVP * vec4(p, 1.0), B = nxPrevVP * vec4(p + r * 60.0, 1.0); if (B.w < 0.1 || A.w < 0.05) return vec4(0.0);
   vec3 a = vec3(A.xy / A.w * 0.5 + 0.5, 1.0 / A.w), b = vec3(B.xy / B.w * 0.5 + 0.5, 1.0 / B.w); vec2 u = b.xy - a.xy; u = mix(u, vec2(1e-5), lessThan(abs(u), vec2(1e-5)));
   vec2 l = (step(0.0, u) - a.xy) / u; float m = clamp(min(l.x, l.y), 0.0, 1.0), s0 = 0.0, z0 = A.w, s = 0.0, sure = 1.0; bool hit = false;
   for (int i = 0; i < ${steps}; i++) {
-    float f = (float(i) + 0.3 + 0.7 * j) / ${steps.toFixed(1)}; s = m * f * (0.45 + 0.55 * f); vec3 q = mix(a, b, s); float z = 1.0 / q.z, d = textureLod(nxPrev, q.xy, 0.0).a;
+    float f = (float(i) + 0.3 + 0.7 * j) / ${steps.toFixed(1)}; s = m * f * (0.45 + 0.55 * f); vec3 q = mix(a, b, s); float z = 1.0 / q.z, d = nxDeep(q.xy);
     if (z > d * 1.003 + 0.02 && z0 < d + 0.7) { hit = true; sure = 1.0 - smoothstep(0.15, 0.7, z0 - d); break; } s0 = s; z0 = z;
   }
   vec2 uv;
-  if (hit) for (int i = 0; i < 5; i++) { float n = (s0 + s) * 0.5; vec3 q = mix(a, b, n); uv = q.xy; if (1.0 / q.z > textureLod(nxPrev, uv, 0.0).a * 1.003 + 0.02) s = n; else s0 = n; }
-  else { vec4 c = nxPrevVP * vec4(r, 0.0); if (c.w <= 0.0) return vec4(0.0); uv = c.xy / c.w * 0.5 + 0.5; if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || textureLod(nxPrev, uv, 0.0).a < 400.0) return vec4(0.0); }
+  if (hit) { for (int i = 0; i < 5; i++) { float n = (s0 + s) * 0.5; vec3 q = mix(a, b, n); uv = q.xy; if (1.0 / q.z > nxDeep(uv) * 1.003 + 0.02) s = n; else s0 = n; } float n = 1.0 / mix(a.z, b.z, s), d = nxDeep(mix(a, b, s).xy); sure *= 1.0 - smoothstep(0.02, 0.05, abs(n - d) / (d + 4.0)); uv = mix(a, b, s).xy; nxFar = 60.0 * s * b.z / mix(a.z, b.z, s); }     // 收敛处深度对不上，就是擦着物体边缘过去的，不算
+  else { vec4 c = nxPrevVP * vec4(r, 0.0); if (c.w <= 0.0) return vec4(0.0); uv = c.xy / c.w * 0.5 + 0.5; if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || nxDeep(uv) < 400.0) return vec4(0.0); }
   vec2 e = smoothstep(vec2(0.0), vec2(0.09), uv) * smoothstep(vec2(0.0), vec2(0.09), 1.0 - uv);
-  return vec4(min(textureLod(nxPrev, uv, 0.0).rgb, vec3(10.0)), e.x * e.y * sure);
+  return vec4(min(hit ? textureLod(nxPrev, uv, 0.0).rgb : nxTexel(uv).rgb, vec3(10.0)), e.x * e.y * sure);
 }`
 
 /* 墙面和地面的真实痕迹：大面积明暗不匀、墙脚积灰、地面潮湿和水洼 */
@@ -291,8 +294,8 @@ const DIR = THREE.ShaderChunk.lights_fragment_begin.replace(
 const MAPS = `
 #if defined( RE_IndirectDiffuse )
   vec3 nxE = nxAmbient(nxWN);
-  #ifdef NX_AO
-  nxE *= mix(vec3(1.0), vec3(pow(nxAo, NX_AOK)), 0.92);
+  #ifdef NX_AO      // 多重采样时，三角形边缘的插值会跑到范围外；负数开方在显卡上是无效值，远处的人会冒白点
+  nxE *= mix(vec3(1.0), vec3(pow(clamp(nxAo, 0.004, 1.0), NX_AOK)), 0.92);
   #endif
   #ifndef NX_PROBE
   // 烘焙只存了几何法线的结果，用细节法线把凹凸感补回来
@@ -412,7 +415,7 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
         vec3 nxGN = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
         ${DIR}`)
       .replace('#include <lights_fragment_maps>', MAPS)
-      .replace('#include <opaque_fragment>', (solo ? '' : HAZE) + 'outgoingLight = min(outgoingLight, vec3(' + (solo ? '6.0' : '40.0') + '));\n#include <opaque_fragment>')
+      .replace('#include <opaque_fragment>', (solo ? '' : HAZE) + 'if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) outgoingLight = vec3(0.0);\noutgoingLight = clamp(outgoingLight, vec3(0.0), vec3(' + (solo ? '6.0' : rim ? '12.0' : '40.0') + '));\n#include <opaque_fragment>')
       .replace('#include <lights_fragment_end>', END + (rim ? `
         { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * f; }` : ''))
   }

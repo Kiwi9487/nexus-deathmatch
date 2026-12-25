@@ -9,7 +9,7 @@
 import glob, json, os, sys
 import numpy as np
 from dsp import *
-from ace import Ace, STYLE
+from ace import Ace
 
 SRC, OUT = sys.argv[1], sys.argv[2]; ONLY = sys.argv[3:]
 GUNS, SFX = SRC + '/buddingmonkey/freefirearmssfxlibrary', SRC + '/robj1925/free-sfx-library'; OGA = SRC + '/zuujis-cc0/'
@@ -202,7 +202,7 @@ def score():
             if head: p += [(pan(hit, 0), 0.55, 0), (pan(ham, 0.1), 0.5, 0.001), (pan(rate(tink, 0.94), -0.1), 0.42, 0.002), (pan(hp(glass, 1500), 0.35), 0.28, 0.018), (pan(hp(bone, 600), -0.3), 0.3, 0.006)]
             x = mix(*p); x = sat(norm(x), 1.5); add(('killh' if head else 'kill') + str(i), decay(x[:, :int(1.7 * R)], 0.9, 1.6), db=-6.8 if head else -7.4)
     ace = Ace(SRC + '/sgossner/VSCO-2-CE', SFX, STEEL + 'Sabre Norse Sword Blade on Blade.wav')
-    for k in STYLE: add('ace_' + k, ace(k), db=-6.4)
+    add('ace_heavy', ace('heavy'), db=-6.4)
     # 对局提示：定音鼓、铃和吊镲
     add('beep', pan(mix((rim, 0.6, 0), (one(FS + 'bongo/579853__curesforbrokenhearts__lp-matador-bongo-drum-hembra.wav', 1.14, b=0.4), 1, 0)), 0), db=-20)
     add('go', mix((pan(tim, 0), 1, 0), (pan(lp(rate(ph, 0.6), 220), 0), 0.8, 0), (crash, 0.35, 0), (pan(hp(slam, 600), 0), 0.4, 0), ring(293.66, 2, 0.25, -0.2, 0.01), ring(440, 2, 0.2, 0.2, 0.09))[:, :int(2.2 * R)] * np.linspace(1, 0, int(2.2 * R)), db=-12)

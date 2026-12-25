@@ -132,7 +132,7 @@ export class Audio {
     if (ace) { this.ace(); if (head) this.play('head', { bus: 'ui', gain: 0.8 }) } else this.play((head ? 'killh' : 'kill') + i, { bus: 'ui', gain: 1.15, hall: 0.22, fixed: true })
     g.cancelScheduledValues(t); g.setTargetAtTime(ace ? 0.3 : 0.42, t, 0.008); g.setTargetAtTime(1, t + (ace ? ace.at(-1) + 0.3 : 0.16), ace ? 0.35 : 0.16)
   }
-  ace() { this.play('ace_' + opt.ace, { bus: 'ui', gain: 1.25, hall: 0.16, fixed: true }) }
+  ace() { this.play('ace_heavy', { bus: 'ui', gain: 1.25, hall: 0.16, fixed: true }) }
   /* pos 省略 = 自己发出的声音（不做定位） */
   play(name, { pos = null, gain = 1, rate = 1, wet = 0, hall = 0, bus = 'sfx', muffle = 0, delay = 0, fixed = false } = {}) {
     if (!this.ok || this.ctx.state !== 'running') return

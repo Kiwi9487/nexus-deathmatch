@@ -6,7 +6,7 @@ export const DT = 1 / TICK_RATE
 export const HISTORY_TICKS = 32          // 命中回溯窗口（0.5 秒），联机时用于延迟补偿
 
 export const BTN = {
-  FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, JUMP: 16, CROUCH: 32, WALK: 64, FIRE: 128, ADS: 256, RELOAD: 512, INSPECT: 1024,
+  FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, JUMP: 16, CROUCH: 32, WALK: 64, FIRE: 128, ADS: 256, RELOAD: 512, INSPECT: 1024, SPRINT: 2048, DASH: 4096,
 }
 
 export const MATCH = {
@@ -14,6 +14,7 @@ export const MATCH = {
   timeSec: CFG.match.timeMinutes * 60,
   respawn: 2.8,                           // 看完倒地和击杀者的镜头
   skip: 1.2,                              // 过了这么久，重新按开火或跳跃就立刻重生
+  pick: 12,                               // 阵亡后挑枪最多多等这么久
   invuln: 1.0,
   countdown: CFG.match.countdown,
 }
@@ -42,6 +43,19 @@ export const MOVE = {
   landSlow: 0.55,        // 落地瞬间保留的速度比例，避免无代价连跳
   crouchRate: 7.5,
 }
+
+/* 奔跑、冲刺、滑铲、攀爬，手感参照使命召唤：奔跑时枪放低，要先抬起来才能开火；
+ * 冲刺更快、枪竖起来，只能维持几秒；滑铲中可以开火和开镜，能用跳跃打断并带着速度跳出去；
+ * 跳起来够到边沿就双手撑上去，过程中不能用枪。 */
+export const RUN = {
+  sprint: 1.2, dash: 1.36, dashT: 2.4, dashBack: 0.5,      // 速度倍率；冲刺能维持的秒数，松开后每秒恢复的比例
+  accel: 34,
+  raise: { sidearm: 0.13, smg: 0.15, shotgun: 0.2, rifle: 0.2, sniper: 0.27, heavy: 0.32 }, raiseDash: 0.09,      // 从奔跑到能开火
+  again: 0.22,                                            // 开火后隔这么久才能重新跑起来
+  land: 0.8,
+}
+export const SLIDE = { speed: 1.5, need: 0.95, time: 0.8, glide: 0.2, drag: 6.4, end: 2.6, steer: 5, rest: 0.4, rate: 11, spread: 0.4, jump: 8.2 }
+export const CLIMB = { reach: 2.0, min: 0.55, near: 0.2, over: 0.42, base: 0.26, per: 0.19, out: 2.6 }
 
 
 export const AIM = {

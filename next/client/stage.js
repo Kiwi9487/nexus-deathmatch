@@ -3,6 +3,7 @@ import * as THREE from 'three'
 import { Post, TIERS, createRenderer } from './render.js'
 import { opt } from './options.js'
 import { SUN_DIR, Shadows, U } from './shading.js'
+import { Ocean, canOcean } from './water.js'
 
 export class Stage {
   constructor(canvas, tier) {
@@ -26,9 +27,10 @@ export class Stage {
   }
   /* 换上一张地图：几何、天空、阳光、反射环境和静态阴影一起换，旧的释放显存 */
   setMap(m) {
-    if (this.map) { this.scene.remove(this.map, this.sky); this.free() }
+    if (this.map) { this.scene.remove(this.map, this.sky); this.free(); if (this.ocean) { this.scene.remove(this.ocean.mesh); this.ocean.dispose(); this.ocean = null } }
     const { sunDir, sun, fog, ambient, wet, rays, lit } = m.view
     this.map = m.map; this.sky = m.sky; this.free = m.free; this.scene.add(m.map, m.sky)
+    const sea = m.map.userData.sea; if (sea && canOcean(this.r)) { this.ocean = new Ocean(sea.skyU, sea.SKY, this.q, sea); this.scene.add(this.ocean.mesh); m.map.children.filter((o) => o.name === 'water').forEach((o) => o.removeFromParent()) }
     SUN_DIR.set(...sunDir).normalize(); U.nxFog.value.set(...fog); U.nxAmb.value = ambient; U.nxWet.value = wet; U.nxLit.value = lit; this.rayC = new THREE.Vector3(...sun.slice(1)).multiplyScalar(rays)
     for (const l of this.suns) { l.color.setRGB(...sun.slice(1)); l.intensity = sun[0]; l.position.copy(SUN_DIR) }
     // 反射环境：离线在地图中央拍好的全景（重拍方法见 next/tools/README.md），这里只做预滤波
@@ -65,6 +67,7 @@ export class Stage {
       this.shadows.renderSelf(this.view, f.multiplyScalar(show ? 2.2 : 0.42).add(c.position).addScaledVector(c.up, show ? 0 : -0.1), show ? 0.75 : 0.5)
     }
     if (this.post) this.post.fm.uniforms.eye.value = this.eye * opt.bright; else r.toneMappingExposure = this.eye * opt.bright
+    this.ocean?.update(r, time, this.camera)
     r.setRenderTarget(this.post ? this.post.main : null)
     r.clear()
     r.render(this.scene, this.camera)

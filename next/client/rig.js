@@ -112,3 +112,8 @@ export function mixPose(a, b, t) {
   const l = (x, y) => x.map((v, i) => Array.isArray(v) ? l(v, y[i]) : v + (y[i] - v) * t)
   return { p: l(a.p, b.p), f: l(a.f, b.f), n: l(a.n, b.n), fingers: l(a.fingers, b.fingers), thumb: l(a.thumb, b.thumb) }
 }
+/* 从一个手型走到另一个，中途向外绕开（out 是枪本地坐标的最大偏移），手指顺势张开，不从枪身里穿过去 */
+export function arcPose(a, b, t, out) {
+  const m = mixPose(a, b, t), k = Math.sin(t * Math.PI); if (t <= 0 || t >= 1) return m
+  m.p = m.p.map((x, i) => x + out[i] * k); m.fingers = m.fingers.map((f) => f.map((x) => x * (1 - 0.55 * k))); return m
+}
