@@ -92,6 +92,32 @@ def painted(c, name, out, wear=1.0, seed=None, maps=True):
     h = -chip * 1.1 + 0.035 * fine + 0.02 * grain + chip * fine * 0.12; dx, dy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)), (np.roll(h, -1, 0) - np.roll(h, 1, 0)); n = np.stack([-dx * 1.1, dy * 1.1, np.ones_like(h)], 2); n /= np.linalg.norm(n, axis=2, keepdims=True); Image.fromarray(((n * 0.5 + 0.5) * 255).astype('uint8')).save(f'{out}/{name}_nor.png')
 
 
+def container(c, name, out, maps):
+    """集装箱：海上跑旧的漆。大片褪色、棱上磨白、成片的锈斑、锈水长长地往下淌、蹭出来的划痕"""
+    global rng
+    rng = np.random.default_rng(41); big, mid, fine, grain, tall = noise(1, 4, 1), noise(5, 26, 1.0), noise(40, 300, 0.5), noise(220, 512, 0), noise(6, 200, 0.7, 1, 14)
+    f = fine * 0.5 + mid * 0.95 + big * 0.6; rust = smooth(f, 2.05, 2.25); halo = smooth(f, 1.55, 2.2); spots = smooth(noise(60, 200, 0.3) + 0.35 * mid, 3.1, 3.4); rust = np.maximum(rust, spots)
+    run = np.zeros((N, N)); s = np.maximum(rust * smooth(mid, 0.4, 1.4), spots * 0.9); acc = np.zeros(N)
+    for _ in range(2):
+        for y in range(N): acc = np.maximum(acc * 0.9962, s[y]); run[y] = acc
+    run = run * np.clip(0.62 + 0.5 * tall, 0, 1); scr = np.zeros((N, N))
+    for _ in range(46):                                                    # 吊具和邻箱蹭的划痕
+        x, y, l, a, w = rng.integers(0, N), rng.integers(0, N), rng.integers(40, 260), rng.normal(0, 0.12) + (np.pi / 2 if rng.random() < 0.35 else 0), rng.uniform(0.3, 1.0)
+        for k in range(l): scr[int(y + k * np.sin(a)) % N, int(x + k * np.cos(a)) % N] = w
+    c = np.array(c); base = c[None, None] * (1 + 0.07 * big + 0.05 * mid + 0.045 * fine + 0.03 * grain + 0.04 * tall)[..., None]
+    fade = smooth(big + 0.5 * tall, -0.2, 2.4)[..., None]; base = base * (1 - 0.32 * fade) + 0.32 * fade * (base.mean(2, keepdims=True) * 0.7 + 0.24)
+    dirt = smooth(tall + 0.5 * mid, 0.2, 2.2)[..., None]; base *= 1 - 0.30 * dirt * np.array([0.9, 1, 1.08])
+    base = base * (1 - 0.18 * scr[..., None]) + 0.16 * scr[..., None]; base = base * (1 - 0.35 * halo[..., None]) + 0.35 * halo[..., None] * np.array([0.30, 0.17, 0.10])
+    base = base * (1 - 0.78 * run[..., None]) + 0.78 * run[..., None] * np.array([0.24, 0.13, 0.075])
+    r = np.array([0.23, 0.125, 0.075]) * (1 + 0.38 * fine + 0.25 * grain + 0.2 * mid)[..., None]; col = base * (1 - rust[..., None]) + r * rust[..., None]
+    Image.fromarray((np.clip(col, 0, 1) * 255).astype('uint8')).save(f'{out}/tex_{name}.png')
+    if not maps: return
+    rough = 0.62 + 0.05 * mid + 0.12 * dirt[..., 0] + 0.05 * grain + 0.36 * rust + 0.2 * run - 0.08 * scr; Image.fromarray((np.clip(np.stack([1 - 0.25 * rust, rough, rust * 0], 2), 0, 1) * 255).astype('uint8')).save(f'{out}/cont_arm.png')
+    normal(-0.9 * rust + rust * fine * 0.35 + 0.022 * fine + 0.012 * grain + 0.10 * mid - 0.35 * scr, 'cont', out)
+
+
+CONT = dict(red=(0.44, 0.165, 0.13), blue=(0.17, 0.27, 0.38), teal=(0.17, 0.34, 0.315), ochre=(0.62, 0.42, 0.165), grey=(0.53, 0.525, 0.49))
 if __name__ == '__main__':
     out, font = sys.argv[1:3]; painted((0.66, 0.44, 0.10), 'crane', out); verdigris(out); posters(out, font)
     for i, (c, n) in enumerate((((0.33, 0.375, 0.385), 'steel'), ((0.80, 0.62, 0.19), 'yellow'), ((0.25, 0.39, 0.35), 'shutter'))): painted(c, n, out, 0.7, 23, i == 0)
+    for i, (k, c) in enumerate(CONT.items()): container(c, 'cont_' + k, out, i == 0)

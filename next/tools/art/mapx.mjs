@@ -39,6 +39,7 @@ if(!only) for(const m of root.listMaterials()){
 const TEX='/home/user/art/src/ph/t/', MADE='/home/user/art/out/', PHT=a=>({diff:TEX+a+'/Diffuse.jpg',nor:TEX+a+'/nor_gl.jpg',arm:TEX+a+'/arm.jpg'}), OWN=(k,...w)=>Object.fromEntries((w.length?w:['diff','nor','arm']).map(x=>[x,MADE+(x==='diff'?'tex_'+k:k+'_'+x)+'.png']))
 const SWAP={paint_crane:['crane',OWN('crane'),[1,1,1]], stone_carved:['worn_rock_natural_01',PHT('worn_rock_natural_01'),[1.0,1.08,1.28]], kiosk_paint:['green_metal_rust',PHT('green_metal_rust'),[1,1.05,1.15]], posters:['posters',OWN('posters','diff'),[1,1,1],0.8],
   copper:['verdigris',OWN('verdigris'),[1,1,1]], wood_green:['green_rough_planks',PHT('green_rough_planks'),[0.62,0.78,0.72]],
+  ...Object.fromEntries(['red','blue','teal','ochre','grey'].map(k=>['paint_'+k,['cont_'+k,{diff:MADE+`tex_cont_${k}.png`,nor:MADE+'cont_nor.png',arm:MADE+'cont_arm.png'},[1,1,1]]])),
   ...Object.fromEntries([['steel_painted','steel'],['safety_yellow','yellow'],['shutter_green','shutter']].map(([n,k])=>[n,[k,{diff:MADE+`tex_${k}.png`,nor:MADE+'steel_nor.png',arm:MADE+'steel_arm.png'},[1,1,1]]]))}
 for(const [n,[k,src,c,r]] of Object.entries(SWAP)) if(mats[n]){
   const o=mats[n]={...mats[n],c,m:src.arm?1:0,r:r||1}; delete o.nor; delete o.arm
