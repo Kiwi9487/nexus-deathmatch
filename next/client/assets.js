@@ -2,8 +2,9 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
-import { SUN_DIR, U, patch } from './shading.js'
+import { SSR, SUN_DIR, U, patch } from './shading.js'
 import { Arsenal, LOOK } from './arsenal.js'
+import { hasPlants, plants } from './plants.js'
 
 // 资源与页面同目录（public/next/ → …/next/）
 let base = ''
@@ -48,6 +49,7 @@ export async function loadAssets(q, onProgress, from = '', guns = ['nx4', 'p9'])
 export const CAST = ['ranger', 'breaker', 'scout', 'warden']
 export const loadSkin = (id, q) => glb(`cast/${id}.${q.tex}.glb`)
 
+let bush
 /* 一张地图的全部画面资源；贴图池各图共用，按文件名去重 */
 export async function loadMap(id, { size, view }, q, probes, onProgress) {
   const dir = `map/${id}/`, hi = q.tex === 'hi', track = progress(onProgress)
@@ -67,6 +69,7 @@ export async function loadMap(id, { size, view }, q, probes, onProgress) {
   const dome = buildSky(sky, view, q.post), group = buildMap(map.scene, defs, tex, lm, q, size, dome.material.uniforms)
   if (id === 'yard') { const u = new THREE.Mesh(new THREE.PlaneGeometry(size[0], size[1]).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0b0a09 })); u.position.y = -0.03; u.userData.noCast = true; group.add(u) }      // 垫住地砖之间的细缝
   probes.set(new Uint8Array(bytes), size)
+  if (hasPlants(id)) { const f = plants(id, await (bush ||= glb('bush.glb')), q, probes); f.position.copy(group.position).negate(); group.add(f); group.updateMatrixWorld(true) }
   const free = () => { group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose() } }); dome.geometry.dispose(); dome.material.dispose(); for (const t of [...Object.values(tex), lm, sky]) { t.dispose(); t.image.close?.() } }
   return { map: group, sky: dome, env, view, size, free }
 }
@@ -91,13 +94,13 @@ function buildMap(root, defs, tex, lm, q, [sx, sz], skyU) {
   group.position.set(-sx / 2, 0, sz / 2)                  // Blender 原点在地图角落，游戏原点在中心
   root.updateMatrixWorld(true)
   const meshes = []
-  root.traverse((o) => { if (o.isMesh) meshes.push(o) })
+  root.traverse((o) => { if (o.isMesh && o.material.name !== 'shrub_03') meshes.push(o) })
   for (const o of meshes) {
     const g = o.geometry, name = o.material.name, isLm = !!g.attributes.uv1, key = name + (isLm ? '|l' : '|v')
     if (isLm) { g.setAttribute('uv1x', g.attributes.uv1); g.deleteAttribute('uv1') }
     if (g.attributes.color) { g.setAttribute('irr', g.attributes.color); g.deleteAttribute('color') }
     const d = defs[name]
-    if (/water/.test(name)) cache[key] ||= water(skyU, name === 'fountain_water')
+    if (/water/.test(name)) cache[key] ||= water(skyU, name === 'fountain_water', q.ssr)
     if (!cache[key]) {
       if (name === 'decal_ship') cache[key] = new THREE.MeshBasicMaterial({ map: tex[d.diff], color: new THREE.Color(0.3, 0.32, 0.34), transparent: true, depthWrite: false })      // 船名有一半烘焙在船壳里，光照不可用
       if (name.startsWith('haze')) cache[key] = new THREE.MeshBasicMaterial({ color: new THREE.Color(...d.c), side: THREE.DoubleSide })
@@ -113,7 +116,7 @@ function buildMap(root, defs, tex, lm, q, [sx, sz], skyU) {
       else if (/_glass$/.test(name)) { m.transparent = true; m.opacity = 0.35; m.roughness = 0.15 }
       if (name === 'bulb') { m.emissive.setRGB(1, 0.62, 0.28); m.emissiveIntensity = 7 }
       if (/lamp_02_bulb/.test(name)) { m.emissive.setRGB(1, 0.75, 0.45); m.emissiveIntensity = 2 }
-      patch(m, isLm ? 'lightmap' : 'vertex', { taps: q.taps, lm: isLm ? lm : null, surface: q.post && isLm && !m.transparent && !GLASS.test(name), wet: q.post && isLm && /^(ground|floor|street|cobble|pave|sidewalk)/.test(name) && !/lamp/.test(name) })
+      patch(m, isLm ? 'lightmap' : 'vertex', { taps: q.taps, lm: isLm ? lm : null, surface: q.post && isLm && !m.transparent && !GLASS.test(name), glass: q.post && /facade.*glass|windows_glass/.test(name), wet: q.post && isLm && /^(ground|floor|street|cobble|pave|sidewalk)/.test(name) && !/lamp/.test(name), ssr: q.ssr })
     }
     o.material = cache[key]
     for (const part of tiles(g, o.matrixWorld)) {
@@ -186,11 +189,11 @@ function buildSky(map, { sun, sky }, mark) {
 }
 
 /* 水面：几层流动的波纹法线 + 菲涅耳反射天空 + 阳光碎光，远处融进地平线 */
-function water(skyU, pool) {
+function water(skyU, pool, ssr) {
   return new THREE.ShaderMaterial({
-    side: THREE.DoubleSide, toneMapped: true, uniforms: { ...skyU, nxTime: U.nxTime, nxFog: U.nxFog },
+    side: THREE.DoubleSide, toneMapped: true, uniforms: { ...skyU, nxTime: U.nxTime, nxFog: U.nxFog, nxPrev: U.nxPrev, nxPrevVP: U.nxPrevVP, nxPrevOn: U.nxPrevOn },
     vertexShader: 'varying vec3 w; void main(){ vec4 p = modelMatrix * vec4(position, 1.0); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }',
-    fragmentShader: `varying vec3 w; uniform float nxTime; uniform vec4 nxFog; ${SKY}
+    fragmentShader: `varying vec3 w; uniform float nxTime; uniform vec4 nxFog; ${SKY} ${ssr ? SSR(ssr) : ''}
       #include <common>
       float h2(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       vec3 nd(vec2 p){ vec2 i = floor(p), f = fract(p), u = f * f * (3.0 - 2.0 * f), du = 6.0 * f * (1.0 - f); float a = h2(i), b = h2(i + vec2(1, 0)), c = h2(i + vec2(0, 1)), d = h2(i + vec2(1, 1));
@@ -202,7 +205,9 @@ function water(skyU, pool) {
         vec3 n = normalize(vec3(-g.x, 1.0, -g.y)); if (dot(n, v) > 0.0) n = normalize(n - v * dot(n, v) * 1.02);
         vec3 r = reflect(v, n); r.y = abs(r.y) + 0.015; r = normalize(r);
         float f = 0.02 + 0.98 * pow(1.0 - max(dot(-v, n), 0.0), 5.0), s = max(dot(r, sun), 0.0);
-        vec3 deep = ${pool ? 'vec3(0.05, 0.085, 0.085)' : 'vec3(0.012, 0.042, 0.052)'} * (0.5 + sunC.w * 0.12), c = mix(deep, nxSky(r, 1.0), f);
+        vec3 deep = ${pool ? 'vec3(0.05, 0.085, 0.085)' : 'vec3(0.012, 0.042, 0.052)'} * (0.5 + sunC.w * 0.12), m0 = nxSky(r, 1.0);
+        ${ssr ? 'vec4 mr = nxMirror(w, r, h2(gl_FragCoord.xy)); m0 = mix(m0, mr.rgb, mr.a);' : ''}
+        vec3 c = mix(deep, m0, f);
         c += sunC.rgb * sunC.w * f * (pow(s, 420.0) * 22.0 + pow(s, 60.0) * 0.8);
         c = mix(c, nxFog.rgb * (1.0 + 0.9 * pow(max(dot(v, sun), 0.0), 8.0)), 1.0 - exp(-max(dist - 60.0, 0.0) * 0.0035));
         gl_FragColor = vec4(c, 1.0);

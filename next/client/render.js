@@ -1,9 +1,10 @@
 /* 渲染管线。高/中画质：HDR + MSAA → 泛光 → 调色；低画质：直接画到屏幕，用同一条色调曲线。 */
 import * as THREE from 'three'
+import { U } from './shading.js'
 
 export const TIERS = {
-  high: { dpr: 1.6, tex: 'hi', shadow: 4096, taps: 10, post: true, msaa: 4, aniso: 8 },
-  medium: { dpr: 1.25, tex: 'hi', shadow: 2048, taps: 5, post: true, msaa: 4, aniso: 4 },
+  high: { dpr: 1.6, tex: 'hi', shadow: 4096, taps: 10, post: true, msaa: 4, aniso: 8, ssr: 22 },
+  medium: { dpr: 1.25, tex: 'hi', shadow: 2048, taps: 5, post: true, msaa: 4, aniso: 4, ssr: 12 },
   low: { dpr: 1.0, tex: 'lo', shadow: 2048, taps: 1, post: false, msaa: 0, aniso: 2 },
 }
 
@@ -25,7 +26,7 @@ vec3 nxTone(vec3 c){
 export function createRenderer(canvas, tier) {
   const q = TIERS[tier]
   if (!q.post) {
-    THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', TONE + '\nvec3 CustomToneMapping( vec3 color ) { return nxTone(color); }')
+    THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', TONE + '\nvec3 CustomToneMapping( vec3 color ) { return nxTone(color * toneMappingExposure); }')
   }
   const r = new THREE.WebGLRenderer({ canvas, antialias: !q.post, powerPreference: 'high-performance', stencil: false, depth: true, alpha: false })
   r.toneMapping = q.post ? THREE.NoToneMapping : THREE.CustomToneMapping
@@ -46,6 +47,10 @@ export class Post {
     this.r = r; this.q = q
     const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }
     this.main = new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: true, samples: q.msaa })
+    this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType)
+    // 半分辨率的上一帧（alpha 存距离），给水面倒影用
+    this.prev = new THREE.WebGLRenderTarget(4, 4, o)
+    this.cm = mk(`varying vec2 v; uniform sampler2D t; uniform highp sampler2D d; uniform vec2 nf; void main(){ float z = texture2D(d, v).r * 2.0 - 1.0; gl_FragColor = vec4(min(texture2D(t, v).rgb, vec3(24.0)), 2.0 * nf.x * nf.y / (nf.y + nf.x - z * (nf.y - nf.x))); }`, { t: { value: null }, d: { value: null }, nf: { value: new THREE.Vector2() } })
     this.down = Array.from({ length: 5 }, () => new THREE.WebGLRenderTarget(4, 4, o))
     this.up = Array.from({ length: 4 }, () => new THREE.WebGLRenderTarget(4, 4, o))
     this.dm = mk(`varying vec2 v; uniform sampler2D t; uniform vec2 px; uniform float first;
@@ -62,10 +67,10 @@ export class Post {
         for (int i = 0; i < 9; i++) { float f = float(i) / 8.0, k = 1.0 - f * 0.55; vec2 q = v + d * f; vec4 c = texture2D(t, clamp(q, 0.001, 0.999)); vec2 e = (q - sun.xy) * vec2(sun.z, 1.0);
           a += k * (first > 0.5 ? (1.0 - c.a) * exp(-dot(e, e) * 5.0) : c.r); w += k; }
         gl_FragColor = vec4(a / w, 0.0, 0.0, 1.0); }`, { t: { value: null }, sun: { value: new THREE.Vector3() }, len: { value: 1 }, first: { value: 1 } })
-    this.fm = mk(`varying vec2 v; uniform sampler2D t; uniform sampler2D b; uniform sampler2D ray; uniform vec3 rayC; uniform vec2 px; uniform float time, hurt, dead, sharp;
+    this.fm = mk(`varying vec2 v; uniform sampler2D t; uniform sampler2D b; uniform sampler2D ray; uniform vec3 rayC; uniform vec2 px; uniform float time, hurt, dead, sharp, eye;
       ${TONE}
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + time) * 43758.5453); }
-      vec3 g(vec2 u){ return nxTone(texture2D(t, u).rgb + texture2D(b, u).rgb * 0.055 + texture2D(ray, u).r * rayC); }
+      vec3 g(vec2 u){ return nxTone((texture2D(t, u).rgb + texture2D(b, u).rgb * 0.055) * eye + texture2D(ray, u).r * rayC); }
       void main(){
         vec3 c = g(v);
         if (sharp > 0.0) { vec3 n = (g(v + vec2(px.x, 0.0)) + g(v - vec2(px.x, 0.0)) + g(v + vec2(0.0, px.y)) + g(v - vec2(0.0, px.y))) * 0.25; c = clamp(c + clamp(c - n, -0.12, 0.12) * sharp, 0.0, 1.0); }
@@ -76,14 +81,16 @@ export class Post {
         c = pow(c, vec3(1.0 / 2.2));
         c += (h(gl_FragCoord.xy) - 0.5) * 0.016;
         gl_FragColor = vec4(c, 1.0);
-      }`, { t: { value: null }, b: { value: null }, ray: { value: null }, rayC: { value: new THREE.Vector3() }, px: { value: new THREE.Vector2() }, time: { value: 0 }, hurt: { value: 0 }, dead: { value: 0 }, sharp: { value: 0.45 } })
+      }`, { t: { value: null }, b: { value: null }, ray: { value: null }, rayC: { value: new THREE.Vector3() }, px: { value: new THREE.Vector2() }, time: { value: 0 }, hurt: { value: 0 }, dead: { value: 0 }, sharp: { value: 0.45 }, eye: { value: 1 } })
   }
   setSize(w, h) {
-    this.main.setSize(w, h)
+    this.main.setSize(w, h); this.prev.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1)); U.nxPrevOn.value = 0
     for (let i = 0; i < 5; i++) { const s = 2 << i; this.down[i].setSize(Math.max(2, w / s | 0), Math.max(2, h / s | 0)); if (i < 4) this.up[i].setSize(Math.max(2, w / s | 0), Math.max(2, h / s | 0)) }
     this.fm.uniforms.px.value.set(1 / w, 1 / h); for (const t of this.rays) t.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2))
   }
   _pass(m, target) { quad.material = m; this.r.setRenderTarget(target); this.r.render(quad, qcam) }
+  /* 世界画完、武器还没画时存一份，下一帧的水面倒影从这里取 */
+  keep(cam) { const u = this.cm.uniforms; u.t.value = this.main.texture; u.d.value = this.main.depthTexture; u.nf.value.set(cam.near, cam.far); this._pass(this.cm, this.prev); U.nxPrev.value = this.prev.texture; U.nxPrevVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); U.nxPrevOn.value = 1 }
   finish(time, hurt, dead, sun, sunC) {
     let src = this.main
     this.down.forEach((d, i) => { const u = this.dm.uniforms; u.t.value = src.texture; u.px.value.set(1 / src.width, 1 / src.height); u.first.value = i ? 0 : 1; this._pass(this.dm, d); src = d })

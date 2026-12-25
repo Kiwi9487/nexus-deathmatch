@@ -17,14 +17,14 @@ export class Stage {
       const sun = new THREE.DirectionalLight(0xffffff, 9); this.suns = [...(this.suns || []), sun]; s.add(sun, sun.target)
     }
     this.shadows = new Shadows(this.r, this.q.shadow)
-    this.scale = 1; this.hurt = 0; this.dead = 0
+    this.eye = 1; this.scale = 1; this.hurt = 0; this.dead = 0
   }
   /* 换上一张地图：几何、天空、阳光、反射环境和静态阴影一起换，旧的释放显存 */
   setMap(m) {
     if (this.map) { this.scene.remove(this.map, this.sky); this.free() }
-    const { sunDir, sun, fog, ambient, wet, rays } = m.view
+    const { sunDir, sun, fog, ambient, wet, rays, lit } = m.view
     this.map = m.map; this.sky = m.sky; this.free = m.free; this.scene.add(m.map, m.sky)
-    SUN_DIR.set(...sunDir).normalize(); U.nxFog.value.set(...fog); U.nxAmb.value = ambient; U.nxWet.value = wet; this.rayC = new THREE.Vector3(...sun.slice(1)).multiplyScalar(rays)
+    SUN_DIR.set(...sunDir).normalize(); U.nxFog.value.set(...fog); U.nxAmb.value = ambient; U.nxWet.value = wet; U.nxLit.value = lit; this.rayC = new THREE.Vector3(...sun.slice(1)).multiplyScalar(rays)
     for (const l of this.suns) { l.color.setRGB(...sun.slice(1)); l.intensity = sun[0]; l.position.copy(SUN_DIR) }
     // 反射环境：离线在地图中央拍好的全景（重拍方法见 next/tools/README.md），这里只做预滤波
     const pm = new THREE.PMREMGenerator(this.r), old = this.env
@@ -55,9 +55,11 @@ export class Stage {
     U.nxTime.value = time
     this.camera.updateMatrixWorld()
     this.shadows.renderDynamic(casters, near, far || near)
+    if (this.post) this.post.fm.uniforms.eye.value = this.eye; else r.toneMappingExposure = this.eye
     r.setRenderTarget(this.post ? this.post.main : null)
     r.clear()
     r.render(this.scene, this.camera)
+    if (this.q.ssr && U.nxWet.value > 0) { this.post.keep(this.camera); r.setRenderTarget(this.post.main) }
     if (showView) {
       this.vcam.position.copy(this.camera.position); this.vcam.quaternion.copy(this.camera.quaternion); this.vcam.updateMatrixWorld()
       r.clearDepth()
@@ -67,6 +69,11 @@ export class Stage {
       const f = SUN_DIR.dot(this.camera.getWorldDirection(this._f ||= new THREE.Vector3())), p = (this._p ||= new THREE.Vector3()).copy(SUN_DIR).multiplyScalar(100).add(this.camera.position).project(this.camera)
       this.post.finish(time, this.hurt, this.dead, p.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, Math.min(1, Math.max(0, (f - 0.25) / 0.35))), this.rayC)
     }
+  }
+  /* 眼睛适应明暗：走进暗处慢慢看清，回到亮处很快收回来 */
+  look(probes, dt) {
+    const p = this.camera.position, f = this.camera.getWorldDirection(this._l ||= new THREE.Vector3()), l = probes.level(p.x, p.z) * 0.6 + probes.level(p.x + f.x * 4, p.z + f.z * 4) * 0.4
+    const to = Math.min(1.45, Math.max(0.92, Math.max(l, 0.02) ** -0.3)); this.eye += (to - this.eye) * (1 - Math.exp(-dt * (to > this.eye ? 1.6 : 3.2)))
   }
   /* 掉帧时先降内部分辨率，再提示降档 */
   adapt(ms) {

@@ -14,7 +14,8 @@ export const U = {
   nxChars: { value: Array.from({ length: CONTACTS }, () => new THREE.Vector4(0, -99, 0, 0)) },
   nxFlash: { value: new THREE.Vector4(0, 0, 0, 0) },
   nxTime: { value: 0 }, nxSunW: { value: SUN_DIR }, nxSunK: { value: new THREE.Vector3(0.00085, 0.00098, 0.0002) },
-  nxNoise: { value: null }, nxWet: { value: 0 },
+  nxBlk: { value: null }, nxNoise: { value: null }, nxWet: { value: 0 }, nxLit: { value: 0 },
+  nxPrev: { value: null }, nxPrevVP: { value: new THREE.Matrix4() }, nxPrevOn: { value: 0 },
   nxAmb: { value: 1 }, nxFog: { value: new THREE.Vector4(0.6, 0.7, 0.8, 0) },
 }
 
@@ -38,6 +39,9 @@ function noiseTexture(N = 256) {
 }
 
 const PARS_V = `
+#ifdef NX_SWAY
+uniform float nxTime;
+#endif
 varying vec3 nxP;
 #ifdef NX_VERTEX_IRR
 attribute vec3 irr; varying vec3 nxIrrV;
@@ -45,6 +49,11 @@ attribute vec3 irr; varying vec3 nxIrrV;
 #ifdef NX_LIGHTMAP
 attribute vec2 uv1x; varying vec2 nxLm;
 #endif`
+const SWAY = `
+#if defined( NX_SWAY ) && defined( USE_INSTANCING )
+{ float k = instanceMatrix[3].x * 1.7 + instanceMatrix[3].z, h = max(transformed.y, 0.0); transformed.xz += h * h * 0.16 * vec2(sin(nxTime * 1.3 + k + transformed.x * 5.0), sin(nxTime * 1.7 + k * 2.0 + transformed.z * 6.0)); }
+#endif
+`
 const MAIN_V = `
 { vec4 q = vec4(transformed, 1.0);
 #ifdef USE_INSTANCING
@@ -89,12 +98,24 @@ float nxTap(highp sampler2DShadow m, vec3 s, vec2 r, float a){
   return texture(m, s);
   #endif
 }
+#ifdef NX_PCSS
+uniform highp sampler2D nxBlk;
+#endif
 float nxSunVis(vec3 n, float ndl){
   float a = nxIGN(gl_FragCoord.xy) * 6.2831853;
   vec3 p = nxP + n * mix(0.035, 0.012, clamp(ndl, 0.0, 1.0));
   vec3 s = (nxSunMat * vec4(p, 1.0)).xyz * 0.5 + 0.5;
   float v = 1.0;
-  if (all(greaterThan(s.xy, vec2(0.0))) && all(lessThan(s.xy, vec2(1.0)))) v = nxTap(nxSunMap, vec3(s.xy, s.z - nxSunK.z), nxSunK.xy, a);
+  if (all(greaterThan(s.xy, vec2(0.0))) && all(lessThan(s.xy, vec2(1.0)))) {
+  #ifdef NX_PCSS
+    // 影子离投影物越远越柔：先找遮挡物的平均深度，再决定模糊半径（nxSunK.xy 对应 3.9 厘米，深度范围 200 米）
+    float b = 0.0, k = 0.0;
+    for (int i = 0; i < 7; i++) { float f = sqrt((float(i) + 0.5) / 7.0), t = float(i) * 2.39996 + a; float d = texture2D(nxBlk, s.xy + vec2(cos(t), sin(t)) * f * nxSunK.xy * 9.0).r; if (d < s.z - 0.0009) { b += d; k += 1.0; } }
+    if (k > 0.5) { float w = clamp((s.z - b / k) * 200.0 * 0.016, 0.018, 0.34); v = nxTap(nxSunMap, vec3(s.xy, s.z - nxSunK.z - w * 0.0022 * (2.0 - clamp(ndl, 0.0, 1.0))), nxSunK.xy * (w / 0.039), a); }
+  #else
+    v = nxTap(nxSunMap, vec3(s.xy, s.z - nxSunK.z), nxSunK.xy, a);
+  #endif
+  }
   #ifndef NX_NODYN
   if (nxDynOn > 0.5) {
     // 近处一张细的（自己和身边的人），远处一张粗的
@@ -130,6 +151,26 @@ float nxContact(){
 }
 #endif`
 
+/* 水面倒影：沿反射方向在上一帧画面里找第一个挡住的东西。返回颜色和可信度，找不到就由全景补上 */
+export const SSR = (steps) => `
+uniform sampler2D nxPrev; uniform mat4 nxPrevVP; uniform float nxPrevOn;
+vec4 nxMirror(vec3 p, vec3 r, float j){
+  if (nxPrevOn < 0.5) return vec4(0.0);
+  // 在屏幕上等距前进，深度按 1/w 插值；每一步都用整段深度去比，细柱子也不会漏
+  vec4 A = nxPrevVP * vec4(p, 1.0), B = nxPrevVP * vec4(p + r * 60.0, 1.0); if (B.w < 0.1 || A.w < 0.05) return vec4(0.0);
+  vec3 a = vec3(A.xy / A.w * 0.5 + 0.5, 1.0 / A.w), b = vec3(B.xy / B.w * 0.5 + 0.5, 1.0 / B.w); vec2 u = b.xy - a.xy; u = mix(u, vec2(1e-5), lessThan(abs(u), vec2(1e-5)));
+  vec2 l = (step(0.0, u) - a.xy) / u; float m = clamp(min(l.x, l.y), 0.0, 1.0), s0 = 0.0, z0 = A.w, s = 0.0; bool hit = false;
+  for (int i = 0; i < ${steps}; i++) {
+    float f = (float(i) + 0.3 + 0.7 * j) / ${steps.toFixed(1)}; s = m * f * (0.45 + 0.55 * f); vec3 q = mix(a, b, s); float z = 1.0 / q.z, d = textureLod(nxPrev, q.xy, 0.0).a;
+    if (z > d * 1.003 + 0.02 && z0 < d + 0.7) { hit = true; break; } s0 = s; z0 = z;
+  }
+  vec2 uv;
+  if (hit) for (int i = 0; i < 5; i++) { float n = (s0 + s) * 0.5; vec3 q = mix(a, b, n); uv = q.xy; if (1.0 / q.z > textureLod(nxPrev, uv, 0.0).a * 1.003 + 0.02) s = n; else s0 = n; }
+  else { vec4 c = nxPrevVP * vec4(r, 0.0); if (c.w <= 0.0) return vec4(0.0); uv = c.xy / c.w * 0.5 + 0.5; if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || textureLod(nxPrev, uv, 0.0).a < 400.0) return vec4(0.0); }
+  vec2 e = smoothstep(vec2(0.0), vec2(0.09), uv) * smoothstep(vec2(0.0), vec2(0.09), 1.0 - uv);
+  return vec4(min(textureLod(nxPrev, uv, 0.0).rgb, vec3(10.0)), e.x * e.y);
+}`
+
 /* 墙面和地面的真实痕迹：大面积明暗不匀、墙脚积灰、地面潮湿和水洼 */
 const SURFACE = `
 #include <normal_fragment_maps>
@@ -141,6 +182,14 @@ const SURFACE = `
   roughnessFactor = clamp(roughnessFactor + (n2.r - 0.5) * 0.16, 0.05, 1.0);
   float foot = (1.0 - smoothstep(0.05, 0.35 + 0.7 * n2.r, nxP.y)) * (1.0 - smoothstep(0.3, 0.7, a.y));
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.60, 0.56, 0.50), foot);
+  float near = 1.0 - smoothstep(1.2, 5.0, distance(nxP, cameraPosition));
+  if (near > 0.01) {                               // 贴近看时补上细颗粒和微小起伏，贴图不会糊成一片
+    vec2 u = q * 2.9, e = vec2(0.0035, 0.0); float h0 = textureLod(nxNoise, u, 0.0).g, m = textureLod(nxNoise, q * 9.7, 0.0).g;
+    diffuseColor.rgb *= 1.0 + (h0 * 0.45 + m * 0.55 - 0.5) * 0.30 * near;
+    vec2 d = vec2(textureLod(nxNoise, u + e.xy, 0.0).g, textureLod(nxNoise, u + e.yx, 0.0).g) - h0;
+    vec3 w = a.y > 0.6 ? vec3(d.x, 0.0, d.y) : (a.x > a.z ? vec3(0.0, d.y, d.x) : vec3(d.x, d.y, 0.0));
+    normal = normalize(normal - (viewMatrix * vec4(w, 0.0)).xyz * 0.9 * near);
+  }
   #ifdef NX_WET
   float open = smoothstep(0.17, 0.33, dot(texture2D(nxLmMap, nxLm).rgb, vec3(0.3333)));      // 屋檐和室内淋不到雨
   float up = smoothstep(0.93, 0.99, g.y), h = n1.g * 0.72 + n2.r * 0.28 + (dot(normal, nonPerturbedNormal) - 0.97) * 0.8, T = 1.0 - nxWet;
@@ -149,6 +198,25 @@ const SURFACE = `
   roughnessFactor = mix(mix(roughnessFactor, roughnessFactor * 0.68, damp), 0.035, pool);
   normal = normalize(mix(normal, nonPerturbedNormal, pool * 0.985));
   #endif
+}`
+
+/* 窗户：每块玻璃略有倾斜，倒影各不相同；玻璃后面用光线求交画出一间间房，有的亮着灯 */
+const WINDOW = `
+#include <normal_fragment_maps>
+vec3 nxRoom = vec3(0.0);
+{
+  vec3 g = inverseTransformDirection(nonPerturbedNormal, viewMatrix), v = normalize(nxP - cameraPosition); if (dot(g, v) > 0.0) g = -g;
+  g = abs(g.x) > abs(g.z) ? vec3(sign(g.x), 0.0, 0.0) : vec3(0.0, 0.0, sign(g.z)); vec3 t = vec3(g.z, 0.0, -g.x);
+  vec3 S = vec3(3.1, 3.0, 3.8), d = vec3(dot(v, t), v.y, max(dot(v, -g), 0.02)); vec2 p = vec2(dot(nxP, t) + 0.4, nxP.y + 0.05), c = floor(p / S.xy), f = p - c * S.xy;
+  vec3 id = vec3(c, dot(nxP, g) > 0.0 ? 1.0 : 2.0) + g * 7.0; float r = nxHash(id), r2 = nxHash(id + 3.7);
+  float tx = ((d.x > 0.0 ? S.x : 0.0) - f.x) / (abs(d.x) < 1e-4 ? 1e-4 : d.x), ty = ((d.y > 0.0 ? S.y : 0.0) - f.y) / (abs(d.y) < 1e-4 ? 1e-4 : d.y), tz = S.z / d.z, m = min(tz, min(tx, ty));
+  vec3 h = vec3(f, 0.0) + d * m, wall = mix(vec3(0.34, 0.30, 0.25), vec3(0.24, 0.28, 0.31), r2);
+  vec3 k = m == ty ? (d.y > 0.0 ? vec3(0.42) : vec3(0.13, 0.09, 0.06)) : wall * (m == tz ? 1.0 : 0.72);
+  if (m == tz) { vec2 q = abs(h.xy - vec2(S.x * (0.3 + 0.4 * r2), 1.45)); if (q.x < 0.42 && q.y < 0.34) k *= 0.35; if (h.y < 0.95 && abs(h.x - S.x * r) < 0.75) k = vec3(0.07, 0.05, 0.035); }      // 墙上的画、靠墙的柜子
+  bool lit = r < nxLit; float lamp = 1.0 / (0.6 + dot(h - vec3(S.x * 0.5, 2.5, 1.9), h - vec3(S.x * 0.5, 2.5, 1.9)));
+  nxRoom = k * (lit ? vec3(1.0, 0.62, 0.30) * lamp * 5.0 : vec3(0.75, 0.85, 1.0) * 0.55 * exp(-h.z * 0.75)) * (0.35 + 0.65 * step(0.03, h.z));
+  float cur = 0.42 * r2; if (r2 > 0.35 && (f.x < cur * S.x || f.x > (1.0 - cur * 0.8) * S.x)) nxRoom = mix(vec3(0.42, 0.38, 0.31), vec3(0.30, 0.16, 0.13), step(0.7, r)) * (0.55 + 0.45 * sin(f.x * 38.0)) * (lit ? vec3(0.9, 0.55, 0.28) : vec3(0.22, 0.24, 0.27));
+  vec3 pane = floor(vec3(p / vec2(0.62, 0.8), 1.0)); normal = normalize(normal + (viewMatrix * vec4((nxHash(pane) - 0.5) * 0.05 * t + vec3(0.0, (nxHash(pane + 5.0) - 0.5) * 0.05, 0.0), 0.0)).xyz);
 }`
 
 const DIR = THREE.ShaderChunk.lights_fragment_begin.replace(
@@ -170,6 +238,12 @@ const MAPS = `
   vec3 nxR = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );
   #ifdef NX_WET
   nxR = mix(nxR, vec3(dot(nxR, vec3(0.3, 0.55, 0.15))) * vec3(0.92, 0.98, 1.06), nxPool * 0.75);      // 全景只在一处拍，水洼里别映出不在场的颜色
+  #ifdef NX_SSR
+  if (nxPool > 0.02) { vec3 r = reflect(normalize(nxP - cameraPosition), nxWN); r.y = max(r.y, 0.02); vec4 m = nxMirror(nxP + vec3(0.0, 0.01, 0.0), normalize(r), nxIGN(gl_FragCoord.xy)); nxR = mix(nxR, m.rgb, m.a * nxPool); nxOcc = mix(nxOcc, 1.0, m.a * nxPool); }
+  #endif
+  #endif
+  #ifdef NX_GLASS
+  nxOcc = max(nxOcc, 0.75); totalEmissiveRadiance += nxRoom * (1.0 - pow(1.0 - clamp(dot(normal, geometryViewDir), 0.0, 1.0), 4.0) * 0.9);
   #endif
   radiance += nxR * nxOcc;
 #endif`
@@ -188,10 +262,13 @@ export const HAZE = `
 `
 
 /* 给标准材质装上样板的光照。mode: 'lightmap' | 'vertex' | 'probe' */
-export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, spec = 2.4, solo = false, surface = false, wet = false } = {}) {
+export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, spec = 2.4, solo = false, surface = false, wet = false, glass = false, sway = false, ssr = 0 } = {}) {
   mat.defines = { ...mat.defines, NX_TAPS: taps, NX_SPEC: spec.toFixed(2), [{ lightmap: 'NX_LIGHTMAP', vertex: 'NX_VERTEX_IRR', probe: 'NX_PROBE' }[mode]]: '' }
   if (rim) mat.defines.NX_RIM = ''
   if (wet) mat.defines.NX_WET = ''
+  if (wet && ssr) mat.defines.NX_SSR = ''
+  if (sway) mat.defines.NX_SWAY = ''
+  if (taps >= 10) mat.defines.NX_PCSS = ''
   if (surface) U.nxNoise.value ||= noiseTexture()
   if (solo) mat.defines.NX_NODYN = ''                       // 第一人称模型不接收自己身体的影子
   mat.onBeforeCompile = (s) => {
@@ -199,20 +276,20 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
     if (lm) s.uniforms.nxLmMap = { value: lm }
     if (probe) s.uniforms.nxProbe = probe
     if (rim) s.uniforms.nxRim = rim
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + PARS_V).replace('#include <project_vertex>', '#include <project_vertex>' + MAIN_V)
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + PARS_V).replace('#include <project_vertex>', SWAY + '#include <project_vertex>' + MAIN_V)
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>' + PARS_F + (rim ? '\nuniform vec4 nxRim;' : '') + (surface ? '\nuniform sampler2D nxNoise; uniform float nxWet; float nxPool = 0.0;' : ''))
-      .replace('#include <normal_fragment_maps>', surface ? SURFACE : '#include <normal_fragment_maps>')
+      .replace('#include <common>', '#include <common>' + PARS_F + (rim ? '\nuniform vec4 nxRim;' : '') + (surface ? '\nuniform sampler2D nxNoise; uniform float nxWet; float nxPool = 0.0;' : '') + (wet && ssr ? SSR(ssr) : '') + (glass ? '\n#define NX_GLASS\nuniform float nxLit; float nxHash(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }' : ''))
+      .replace('#include <normal_fragment_maps>', surface ? SURFACE : glass ? WINDOW : '#include <normal_fragment_maps>')
       .replace('#include <lights_fragment_begin>', `
         vec3 nxWN = inverseTransformDirection(normal, viewMatrix);
         vec3 nxGN = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
         ${DIR}`)
       .replace('#include <lights_fragment_maps>', MAPS)
-      .replace('#include <opaque_fragment>', solo ? '#include <opaque_fragment>' : HAZE + '#include <opaque_fragment>')
+      .replace('#include <opaque_fragment>', (solo ? '' : HAZE) + 'outgoingLight = min(outgoingLight, vec3(40.0));\n#include <opaque_fragment>')
       .replace('#include <lights_fragment_end>', END + (rim ? `
         { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * f; }` : ''))
   }
-  mat.customProgramCacheKey = () => mode + taps + spec + (rim ? 'r' : '') + (solo ? 's' : '') + (surface ? 'f' : '') + (wet ? 'w' : '')
+  mat.customProgramCacheKey = () => mode + taps + spec + (rim ? 'r' : '') + (solo ? 's' : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '')
   return mat
 }
 
@@ -237,6 +314,9 @@ export class Shadows {
     this.stat = shadowTarget(size); this.dyn = shadowTarget(size >= 4096 ? 1536 : 1024); this.dyn2 = shadowTarget(size >= 4096 ? 2048 : 1024)
     this.dcam = sunCamera(3.4, 3.4, 40); this.dcam2 = sunCamera(15, 15, 90)
     U.nxSunMap.value = this.stat.depthTexture; U.nxDynMap.value = this.dyn.depthTexture; U.nxDynMap2.value = this.dyn2.depthTexture
+    if (size >= 4096) {                                     // 同一份深度再画一张不带比较的，给柔影找遮挡物
+      this.blk = new THREE.WebGLRenderTarget(2048, 2048, { depthBuffer: true, generateMipmaps: false }); const d = this.blk.depthTexture = new THREE.DepthTexture(2048, 2048, THREE.UnsignedIntType); d.minFilter = d.magFilter = THREE.NearestFilter; U.nxBlk.value = d
+    }
     this.over = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false })
   }
   /* 让静态阴影贴图刚好罩住整张地图（含四周建筑），阳光斜射时也不浪费精度 */
@@ -258,7 +338,7 @@ export class Shadows {
       o.material = m.alphaTest ? new THREE.MeshBasicMaterial({ map: m.map, alphaTest: m.alphaTest, side: THREE.DoubleSide, colorWrite: false }) : this.over
       if (m.transparent || o.userData.noCast) o.visible = false
     })
-    this._draw(this.stat, scene, this.cam)
+    this._draw(this.stat, scene, this.cam); if (this.blk) this._draw(this.blk, scene, this.cam)
     for (const [o, m] of swapped) { o.material = m; o.visible = true }
   }
   /* 角色阴影：near 以自己为中心，far 覆盖前方一大片。roots 是要投影的角色 */
@@ -284,10 +364,14 @@ export class Shadows {
 
 /* ---------- 探针网格 ---------- */
 export class Probes {
+  /* 某处的平均亮度，相对整张地图的中位数；用来模拟眼睛适应明暗 */
+  level(x, z) { const o = this.tmp ||= Array.from({ length: 6 }, () => new THREE.Vector3()); this.sample(x, z, o); let v = 0; for (const c of o) v += c.x * 0.3 + c.y * 0.55 + c.z * 0.15; return v / 6 / this.mid }
   set(bytes, [w, h]) {
     this.w = w; this.h = h
     this.d = new Float32Array(bytes.length)
     for (let i = 0; i < bytes.length; i++) { const v = bytes[i] / 255; this.d[i] = v * v * IRR_SCALE }
+    const l = []; for (let i = 0; i < this.d.length; i += 18) { let v = 0; for (let k = 0; k < 18; k += 3) v += this.d[i + k] * 0.3 + this.d[i + k + 1] * 0.55 + this.d[i + k + 2] * 0.15; if (v > 0.05) l.push(v / 6) }
+    this.mid = l.sort((a, b) => a - b)[l.length >> 1] || 1
   }
   sample(x, z, out) {
     const W = this.w, H = this.h, gx = Math.min(W - 1.001, Math.max(0, x + W / 2 - 0.5)), gy = Math.min(H - 1.001, Math.max(0, H / 2 - 0.5 - z))
