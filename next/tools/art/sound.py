@@ -175,6 +175,7 @@ def foley():
 
 
 # ------------------------------------------------------------------ 击杀与对局
+ACE = 0.14                                                              # 五杀连敲的间隔（秒）
 LADDER = [293.66, 349.23, 392, 440, 523.25, 587.33]                    # 连杀往上走的音高
 
 
@@ -195,9 +196,15 @@ def score():
             # 紧跟着的钟声给出音高，连杀时一声比一声高，也更亮、更长
             p += [ring(f, 2, 0.72 + 0.05 * i, -0.2, 0.012, 1.5 + 0.1 * i), ring(f, 4, 0.28 + 0.05 * i, 0.3, 0.016, 0.8 + 0.1 * i)]
             if i: p.append(ring(f, 3, 0.26 + 0.04 * i, -0.4, 0.085, 1.1))
-            if i >= 4: p += [(crash, 0.16 + 0.05 * (i - 4), 0.01), (pan(lp(tim, 900), 0), 0.5, 0)] + [ring(f, r, 0.32, pp, t, 1.8) for r, pp, t in ((2.5, 0.5, 0.13), (3, -0.4, 0.18), (4, 0.4, 0.23))]
+            if i == 5: p += [(crash, 0.18, 0.01), (pan(lp(tim, 900), 0), 0.5, 0)]
+            if i == 4:      # 五杀：四下连着往上敲，第五下落在高音上，配定音鼓和吊镲收住
+                def knock(f, v, pp, t):
+                    return [(pan(shape(hp(ph, 60), 0.025, 0.16), 0), 0.5 * v, t), (pan(shape(lp(tim, 1100), 0.05, 0.22), 0), 0.45 * v, t), (shape(steel(f / 587.33), 0.03, 0.18), 0.5 * v, t + 0.002), (pan(rim, pp), 0.4 * v, t), ring(f, 2, 0.95 * v, pp, t + 0.006, 0.7), ring(f, 4, 0.35 * v, -pp, t + 0.008, 0.4)]
+                p = [k for n, (f_, v, pp) in enumerate(((293.66, 0.8, -0.35), (349.23, 0.86, 0.35), (440, 0.92, -0.25), (523.25, 1, 0.25))) for k in knock(f_, v, pp, n * ACE)]; end = 4 * ACE
+                p += [(pan(shape(hp(ph, 60), 0.03, 0.3), 0), 0.62, end), (pan(hp(slam, 900), 0.1), 0.4, end), (steel(1), 0.5, end + 0.003), (pan(lp(tim, 1100), 0), 0.7, end), (crash, 0.3, end)]
+                p += [ring(587.33, r, v, pp, end + 0.006, 2.2) for r, v, pp in ((1, 0.35, 0), (2, 0.95, -0.15), (3, 0.42, 0.4), (4, 0.4, -0.4))]
             if head: p += [(pan(hit, 0), 0.55, 0), (pan(ham, 0.1), 0.5, 0.001), (pan(rate(tink, 0.94), -0.1), 0.42, 0.002), (pan(hp(glass, 1500), 0.35), 0.28, 0.018), (pan(hp(bone, 600), -0.3), 0.3, 0.006)]
-            x = mix(*p); x = sat(norm(x), 1.5); add(('killh' if head else 'kill') + str(i), decay(x[:, :int(1.7 * R)], 0.9, 1.6), db=-6.8 if head else -7.4)
+            x = mix(*p); x = sat(norm(x), 1.5); add(('killh' if head else 'kill') + str(i), decay(x[:, :int((2.7 if i == 4 else 1.7) * R)], 1.4 if i == 4 else 0.9, 1.6), db=-6.8 if head else -7.4)
     # 对局提示：定音鼓、铃和吊镲
     add('beep', pan(mix((rim, 0.6, 0), (one(FS + 'bongo/579853__curesforbrokenhearts__lp-matador-bongo-drum-hembra.wav', 1.14, b=0.4), 1, 0)), 0), db=-20)
     add('go', mix((pan(tim, 0), 1, 0), (pan(lp(rate(ph, 0.6), 220), 0), 0.8, 0), (crash, 0.35, 0), (pan(hp(slam, 600), 0), 0.4, 0), ring(293.66, 2, 0.25, -0.2, 0.01), ring(440, 2, 0.2, 0.2, 0.09))[:, :int(2.2 * R)] * np.linspace(1, 0, int(2.2 * R)), db=-12)

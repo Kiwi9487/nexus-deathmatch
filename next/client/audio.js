@@ -122,12 +122,12 @@ export class Audio {
     this.play('down', { bus: 'ui', gain: 1.1 })
   }
   clear() { if (!this.ok) return; const t = this.ctx.currentTime, f = this.ear.frequency; f.cancelScheduledValues(t); f.setValueAtTime(Math.max(400, f.value), t); f.exponentialRampToValueAtTime(20000, t + 0.25) }
-  /* 第 n 连杀（从 1 数）；短暂压低其他声音 */
+  /* 第 n 连杀（从 1 数）；短暂压低其他声音。每满五杀响一次「登登登登」，中间的几杀用单声 */
   kill(n, head) {
     if (!this.ok) return
-    const i = Math.min(STREAK, Math.max(1, n)) - 1, t = this.ctx.currentTime, g = this.duck.gain
+    const ace = n > 0 && n % 5 === 0, i = ace ? 4 : Math.min(STREAK, Math.max(1, n)) - 1, t = this.ctx.currentTime, g = this.duck.gain
     this.play((head ? 'killh' : 'kill') + i, { bus: 'ui', gain: 1.15, hall: 0.22, fixed: true })
-    g.cancelScheduledValues(t); g.setTargetAtTime(0.42, t, 0.008); g.setTargetAtTime(1, t + 0.16, 0.16)
+    g.cancelScheduledValues(t); g.setTargetAtTime(0.42, t, 0.008); g.setTargetAtTime(1, t + (ace ? 0.62 : 0.16), ace ? 0.25 : 0.16)
   }
   /* pos 省略 = 自己发出的声音（不做定位） */
   play(name, { pos = null, gain = 1, rate = 1, wet = 0, hall = 0, bus = 'sfx', muffle = 0, delay = 0, fixed = false } = {}) {
