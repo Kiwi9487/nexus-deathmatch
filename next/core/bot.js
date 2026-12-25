@@ -6,17 +6,18 @@ import { RAD, clamp, lerp, rand, wrap } from './math.js'
 import { eyeHeight, hitboxes } from './sim.js'
 
 /* react 反应秒数；view 视野半角；err0/err1 刚瞄上/稳定后的误差（度）；settle 稳定所需秒数；comp 压枪比例；
- * stop 开枪前急停的概率；cover 残血或换弹时找掩体的概率；hold 架枪概率；hear 听力倍率；chase 追击记忆秒数 */
+ * stop 开枪前急停的概率；cover 残血或换弹时找掩体的概率；hold 架枪概率；hear 听力倍率；chase 追击记忆秒数；
+ * run 会不会一路奔跑；slide 滑铲突进、滑进掩体的概率 */
 const dist2 = (a, p) => (a.pos[0] - p.pos[0]) ** 2 + (a.pos[2] - p.pos[2]) ** 2
 
 export const LEVEL = {
-  easy: { react: [0.62, 0.95], view: 0.8, turn: 4.5, err0: 7, err1: 3.4, settle: 1.6, comp: 0.25, head: 0, burst: [2, 4], rest: [0.45, 0.9], strafe: 0.15, stop: 0.35, cover: 0, hold: 0, hear: 0.4, chase: 1.5, walk: 0.45, crouch: 0, lead: 0,
+  easy: { react: [0.62, 0.95], view: 0.8, turn: 4.5, err0: 7, err1: 3.4, settle: 1.6, comp: 0.25, head: 0, burst: [2, 4], rest: [0.45, 0.9], strafe: 0.15, stop: 0.35, cover: 0, hold: 0, hear: 0.4, chase: 1.5, walk: 0.45, crouch: 0, lead: 0, run: 0.35, slide: 0.03,
     guns: ['nx4', 's9', 'b5', 'g12', 'a12', 'h6', 'p9'] },
-  normal: { react: [0.32, 0.5], view: 1.05, turn: 8, err0: 4, err1: 1.7, settle: 0.9, comp: 0.62, head: 0.12, burst: [3, 6], rest: [0.2, 0.45], strafe: 0.6, stop: 0.75, cover: 0.35, hold: 0.12, hear: 0.8, chase: 4, walk: 0.12, crouch: 0.2, lead: 0.5,
+  normal: { react: [0.32, 0.5], view: 1.05, turn: 8, err0: 4, err1: 1.7, settle: 0.9, comp: 0.62, head: 0.12, burst: [3, 6], rest: [0.2, 0.45], strafe: 0.6, stop: 0.75, cover: 0.35, hold: 0.12, hear: 0.8, chase: 4, walk: 0.12, crouch: 0.2, lead: 0.5, run: 0.75, slide: 0.15,
     guns: ['nx4', 'nx4', 'kv7', 'kv7', 's9', 'b5', 'd8', 'g12', 'l7', 'h6'] },
-  hard: { react: [0.2, 0.3], view: 1.3, turn: 13, err0: 2.2, err1: 0.75, settle: 0.5, comp: 0.88, head: 0.42, burst: [3, 7], rest: [0.12, 0.28], strafe: 0.85, stop: 0.95, cover: 0.75, hold: 0.3, hear: 1.1, chase: 7, walk: 0.1, crouch: 0.35, lead: 0.85,
+  hard: { react: [0.2, 0.3], view: 1.3, turn: 13, err0: 2.2, err1: 0.75, settle: 0.5, comp: 0.88, head: 0.42, burst: [3, 7], rest: [0.12, 0.28], strafe: 0.85, stop: 0.95, cover: 0.75, hold: 0.3, hear: 1.1, chase: 7, walk: 0.1, crouch: 0.35, lead: 0.85, run: 0.95, slide: 0.4,
     guns: ['kv7', 'kv7', 'nx4', 'nx4', 'd8', 'x50', 'l7', 's9'] },
-  elite: { react: [0.13, 0.19], view: 1.55, turn: 19, err0: 1.1, err1: 0.3, settle: 0.28, comp: 0.97, head: 0.8, burst: [2, 5], rest: [0.08, 0.18], strafe: 0.95, stop: 1, cover: 1, hold: 0.4, hear: 1.35, chase: 10, walk: 0.15, crouch: 0.2, lead: 1,
+  elite: { react: [0.13, 0.19], view: 1.55, turn: 19, err0: 1.1, err1: 0.3, settle: 0.28, comp: 0.97, head: 0.8, burst: [2, 5], rest: [0.08, 0.18], strafe: 0.95, stop: 1, cover: 1, hold: 0.4, hear: 1.35, chase: 10, walk: 0.15, crouch: 0.2, lead: 1, run: 1, slide: 0.6,
     guns: ['kv7', 'kv7', 'kv7', 'nx4', 'x50', 'd8'] },
 }
 /* 每类枪的舒适距离：远了就靠近，近了就拉开 */
@@ -39,7 +40,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99) {
   const L = LEVEL[level], r = { seed }, R = (a, b) => a + rand(r) * (b - a), W = sim.world
   const spots = nav.spots ||= survey(sim.world, nav)
   let seq = 0, path = [], goal = null, repath = 0, seenT = 0, lostT = 9, last = null, foe = null, aimHead = false, need = 0.4, load = null
-  let eX = 0, eY = 0, errT = 0, burst = 0, pause = 0, side = 1, sideT = 0, yaw = 0, pitch = 0, vy = 0, vp = 0, wasAlive = false, stuck = 0, jump = 0, held = 0, hide = null, hideT = 0, camp = 0, stopping = true, duck = false, sweep = 0, slowT = 0, tap = 0, hp = 100
+  let eX = 0, eY = 0, errT = 0, burst = 0, pause = 0, side = 1, sideT = 0, yaw = 0, pitch = 0, vy = 0, vp = 0, wasAlive = false, stuck = 0, jump = 0, held = 0, hide = null, hideT = 0, camp = 0, stopping = true, duck = false, sweep = 0, slowT = 0, tap = 0, hp = 100, slip = 0, quick = false
   return { think, hear }
 
   function me() { return sim.state.players.find((p) => p.id === id) }
@@ -100,7 +101,8 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99) {
       let best = null, bd = 1e9
       for (const q of s.players) if (q.id !== id && q.alive && sees(p, q)) { const d = Math.hypot(q.pos[0] - p.pos[0], q.pos[2] - p.pos[2]) * (q === foe ? 0.7 : 1); if (d < bd) { bd = d; best = q } }
       if (best !== foe) {
-        if (best) { aimHead = rand(r) < L.head * (w.cls === 'shotgun' || w.scope === 2 ? 0.2 : 1); need = R(...L.react) * (last && lostT < 2 ? 0.75 : 1); const e = L.err0; eX = R(-e, e); eY = R(-e, e) * 0.5; stopping = rand(r) < L.stop; duck = rand(r) < L.crouch }
+        if (best) { aimHead = rand(r) < L.head * (w.cls === 'shotgun' || w.scope === 2 ? 0.2 : 1); need = R(...L.react) * (last && lostT < 2 ? 0.75 : 1); const e = L.err0; eX = R(-e, e); eY = R(-e, e) * 0.5; stopping = rand(r) < L.stop; duck = rand(r) < L.crouch
+          if (p.run && bd < 13 && rand(r) < L.slide * (REACH[w.cls][1] < 20 ? 1.3 : 0.6)) slip = 0.12 }                              // 跑动中撞见人：滑铲压低身位抢近身
         foe = best
       }
     }
@@ -111,7 +113,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99) {
     if (s.phase !== 'live') seenT = 0                          // 倒计时里不许预瞄，开战后双方同时开始反应
     const danger = lostT < 2.5 && last, weak = p.hp < 40 || p.reloadT > 0 || p.mag === 0
     hideT -= DT
-    if (danger && weak && hideT <= 0) { hideT = 2.2; hide = rand(r) < L.cover ? findCover(p, last) : null; if (hide) { path = nav.path(p.pos, hide); repath = 3 } }
+    if (danger && weak && hideT <= 0) { hideT = 2.2; hide = rand(r) < L.cover ? findCover(p, last) : null; if (hide) { path = nav.path(p.pos, hide); repath = 3; quick = rand(r) < L.run } }
     if (hide && (!weak || hideT <= 0)) { hide = null; path = [] }
 
     let ty = yaw, tp = 0
@@ -157,6 +159,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99) {
             if (goal && !path.length && rand(r) < L.hold * (w.scope ? 2 : 1) * (upstairs(p) ? 1.8 : 1)) { camp = R(1.5, 4); goal[3] = open(p) } else goal = null
             if (!goal) goal = roam()
             if (slowT <= 0) slowT = rand(r) < L.walk ? R(2, 5) : -1
+            quick = rand(r) < L.run
           }
           if (camp <= 0) path = nav.path(p.pos, hide || (hunt ? last : goal))
           repath = hunt ? 1 : 7
@@ -173,11 +176,22 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99) {
           b |= steer(p, yaw)
           if (hunt && L.hear > 0.7 && lostT > 1 && d < 3) b |= BTN.WALK
           if (slowT > 0 && !hunt && !hide) b |= BTN.WALK
-          stuck = Math.hypot(p.vel[0], p.vel[2]) < 0.4 && !p.equipT ? stuck + DT : 0
+          const rise = n[1] - p.pos[1]
+          if (rise > 0.6 && (d < 1.7 || p.climb)) {                                                                                   // 路线要翻上箱子、矮墙：对准边沿，跳起来攀上去
+            const to = Math.atan2(-(n[0] - p.pos[0]), -(n[2] - p.pos[2])), off = Math.abs(wrap(to - yaw)), v = Math.hypot(p.vel[0], p.vel[2]), drift = v > 1 && (-Math.sin(to) * p.vel[0] - Math.cos(to) * p.vel[2]) / v < 0.93
+            ty = to; b &= ~(BTN.WALK | BTN.LEFT | BTN.RIGHT | BTN.FWD | BTN.BACK); if (off < 0.3 || p.climb || !p.ground) b |= BTN.FWD; if (off < 0.2 && !drift && p.ground && !p.jumpHeld) b |= BTN.JUMP
+          } else if (quick && !(b & BTN.WALK) && b & BTN.FWD && !p.reloadT && (hide || !last || lostT > 1.5 || Math.hypot(last[0] - p.pos[0], last[2] - p.pos[2]) > 12)) {
+            // 赶路用跑的；逃去掩体或者路还远就冲刺，快到掩体时滑进去
+            const left = path.reduce((a, q, i) => a + (i ? Math.hypot(q[0] - path[i - 1][0], q[2] - path[i - 1][2]) : d), 0)
+            if (left > 3.5 || hide) b |= BTN.SPRINT | (hide || (left > 14 && L.comp > 0.8) ? BTN.DASH : 0)
+            if (hide && p.run && left < 4.5 && left > 2 && rand(r) < L.slide * 0.12) slip = 0.12
+          }
+          stuck = Math.hypot(p.vel[0], p.vel[2]) < 0.4 && !p.equipT && !p.climb ? stuck + DT : 0
           if (stuck > 0.6) { path = []; repath = 0; goal = null; last = null; hide = null; stuck = 0; jump = 0.1 }
         }
       }
     }
+    slip -= DT; if (slip > 0) b |= BTN.CROUCH
     jump -= DT; if (jump > 0) b |= BTN.JUMP
     // 视角：带惯性的跟踪，看起来像人手在甩枪
     const k = L.turn * (foe ? 1 : 0.6), c = 2 * Math.sqrt(k * 12), cap = lerp(5, 14, clamp(L.turn / 19, 0, 1))

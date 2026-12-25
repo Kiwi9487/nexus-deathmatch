@@ -10,7 +10,12 @@ import { WEAPONS } from '../core/weapons.js'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion()
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1)
+const _ap = V(), _aq = Q(), _as = V(), _bp = V(), _bq = Q()
+function blend(a, b, k) { a.decompose(_ap, _aq, _as); b.decompose(_bp, _bq, _as); return a.compose(_ap.lerp(_bp, k), _aq.slerp(_bq, k), _as.set(1, 1, 1)) }
 const LOWER = ['Pelvis', 'Spine', 'LThigh', 'LCalf', 'LFoot', 'LToe0', 'RThigh', 'RCalf', 'RFoot', 'RToe0']
+
+/* 骨骼：[离父骨骼的距离倍率, 自身缩放] */
+const FIT = { LCalf: [1.045], RCalf: [1.045], LFoot: [1.045], RFoot: [1.045], LUpperArm: [1.07], RUpperArm: [1.07], Head: [1, 0.945] }
 
 export function rifleMaterial(src, q, probe, solo = false) {
   const m = src.clone(); m.envMapIntensity = 1
@@ -47,6 +52,9 @@ export class Character {
       o.material.metalnessMap = null; o.material.metalness = 0; o.material.vertexColors = false; o.material.color.multiplyScalar(1.12)
       if (fine) { const c = o.clone(); c.geometry = g.userData.fine ||= refine(g); c.skeleton = o.skeleton; c.material = o.material; c.visible = false; o.parent.add(c); this.fine.push([o, c]) }
     }
+    // 比例：原模型腿短、肩窄、戴上头盔显得头大，按真实军人的身材调一点
+    if (!skin.fit) { skin.fit = {}; skin.scene.traverse((o) => { if (o.isBone) { const n = o.name.replace(/^Bip01_?/, '').replace(/[_ ]/g, ''), k = FIT[n]; if (k) skin.fit[o.name] = k } }) }
+    this.body.traverse((o) => { const k = o.isBone && skin.fit[o.name]; if (k) { o.position.multiplyScalar(k[0]); if (k[1]) o.scale.setScalar(k[1]) } })
     this.rig = new Rig(this.body); this.root.add(this.body)
     this.hip = this.rig.by.Pelvis.p0.y - this.rig.by.LFoot.p0.y - 0.793                                   // 动作按男性腿长录制，腿长不同时抬高骨盆
   }
@@ -59,7 +67,7 @@ export class Character {
     }
     if (this.gunId) this.guns[this.gunId].visible = false
     this.gunId = id; this.guns[id].visible = true; this.L = LOOK[id]; this.w = WEAPONS[id]; this.support = supportPose(this.L)
-    this.magHand = this.L.mag ? { ...POSES.mag, p: this.L.mag.p } : { ...POSES.shell, p: [this.L.shellAt[0], this.L.shellAt[1] - 0.05, this.L.shellAt[2] + 0.08] }
+    this.magHand = this.L.mag ? { ...POSES.mag, p: this.L.mag.cyl ? [-0.115, -0.045, 0.02] : this.L.mag.p } : { ...POSES.shell, p: [this.L.shellAt[0], this.L.shellAt[1] - 0.14, this.L.shellAt[2] + 0.08] }
   }
   _legsOnly() {
     const keep = /Pelvis|Thigh|Calf|Foot|Toe/, add = []
@@ -135,34 +143,44 @@ export class Character {
     this.kick = damp(this.kick, 0, 14, dt); this.flinch = damp(this.flinch, 0, 9, dt)
     this.lean = damp(this.lean, clamp(sp / w.speed, 0, 1), 8, dt)
 
+    // 奔跑放低枪、冲刺竖枪甩臂、滑铲、攀爬各占几成
+    this.lo = damp(this.lo || 0, clamp(s.low || 0, 0, 1), 16, dt); this.up = damp(this.up || 0, clamp((s.low || 0) - 1, 0, 1) * (s.climb ? 0 : 1), 13, dt); this.sl = damp(this.sl || 0, s.slide ? 1 : 0, s.slide ? 13 : 9, dt); this.cl = damp(this.cl || 0, s.climb ? 1 : 0, s.climb ? 18 : 9, dt)
+    const sl = this.sl, cl = this.cl, ck = s.climb ? clamp(s.climb.t / s.climb.T, 0, 1) : 1, low1 = this.lo * (1 - this.up) * (1 - cl), dash = this.up
     const step = this.turnT < 0.3 ? Math.sin(this.turnT / 0.3 * Math.PI) : 0
-    const { D, pos } = this._loco(dt), R = this.rig, cr = Math.max(s.crouch, this.dip * 0.45, 0.13 * (1 - this.lean)), wide = Math.max(cr, 0.8 * (1 - this.lean)), turn = Q().setFromAxisAngle(Y, this.dir)
+    const { D, pos } = this._loco(dt), R = this.rig, cr = Math.max(s.crouch * (1 - sl), this.dip * 0.45, 0.13 * (1 - this.lean)) * (1 - cl * 0.7), wide = Math.max(cr, 0.8 * (1 - this.lean)), turn = Q().setFromAxisAngle(Y, this.dir)
     const air = s.ground ? 0 : 1; this.air = damp(this.air || 0, air, 12, dt)
-    pos.applyQuaternion(turn); pos.y += 0.012 + this.hip - cr * 0.36
+    pos.applyQuaternion(turn); pos.y += 0.012 + this.hip - cr * 0.36; if (sl > 0.01) { pos.y = lerp(pos.y, 0.30, sl); pos.x *= 1 - sl; pos.z *= 1 - sl }
     // 1) 站立动作里的双脚位置 → 2) 骨盆压低后用腿部 IK 把脚留在原处
     R.begin(pos)
     for (const n of LOWER) R.setD(n, Q().copy(turn).multiply(D[n]))
-    if (cr > 0.01 || this.air > 0.01 || step > 0.01) {
+    if (cr > 0.01 || this.air > 0.01 || step > 0.01 || sl > 0.01 || cl > 0.01) {
       const low = pos.clone(); pos.y += cr * 0.36
       R.fk()
       const feet = ['L', 'R'].map((k) => ({ k, p: R.by[k + 'Foot'].p.clone(), D: R.by[k + 'Foot'].D.clone(), T: R.by[k + 'Toe0'].D.clone() }))
       R.rootPos = low; R.fk()
       for (const f of feet) {
         const sx = f.k === 'L' ? 1 : -1, st = V(sx * 0.065 * wide, this.air * (0.16 + (sx > 0 ? 0.08 : 0)) + ((this.turnBy > 0) === (sx > 0) ? step * 0.09 : 0), (sx > 0 ? 0.17 : -0.19) * wide * (1 - this.lean)).applyQuaternion(turn)
-        f.p.add(st)
-        R.ik(R.leg[f.k], f.p, V(sx * 0.35, 0.1, 1).applyQuaternion(turn))
+        f.p.add(st); const knee = V(sx * 0.35, 0.1, 1).applyQuaternion(turn)
+        if (sl > 0.01) {                                     // 滑铲：左腿蹬直在前贴地，右腿屈膝压在身下
+          const a = sx > 0 ? V(0.10, 0.10, 0.82) : V(-0.22, 0.09, 0.10); f.p.lerp(a.applyQuaternion(turn), sl); knee.lerp((sx > 0 ? V(0.25, 1, 0.1) : V(-1, 0.12, 0.9)).applyQuaternion(turn), sl)
+          const tilt = Q().copy(turn).multiply(Q().setFromAxisAngle(X, sx > 0 ? -0.75 : 0.9)).multiply(Q().setFromAxisAngle(Z, sx > 0 ? 0.1 : -0.5)); f.D.slerp(tilt, sl); f.T.slerp(tilt, sl)
+        }
+        if (cl > 0.01) {                                     // 攀爬：一条腿先跨上去，另一条腿蹬墙
+          const lead = sx < 0, k = Math.sin(clamp(lead ? ck * 1.25 : ck * 1.25 - 0.35, 0, 1) * Math.PI); f.p.y += cl * (0.10 + k * (lead ? 0.52 : 0.34)); f.p.addScaledVector(V(0, 0, 1).applyQuaternion(turn), cl * k * (lead ? 0.30 : 0.05)); f.D.multiply(Q().setFromAxisAngle(X, cl * 0.45 * (1 - k)))
+        }
+        R.ik(R.leg[f.k], f.p, knee)
         R.setD(f.k + 'Foot', f.D); R.setD(f.k + 'Toe0', f.T)
       }
     }
     // 上半身：侧身据枪，跟随俯仰
-    const pitch = s.pitch + this.kick * 0.03, blade = -0.52
+    const pitch = s.pitch + this.kick * 0.03, blade = -0.52 * (1 - dash * 0.75 - cl * 0.5)
     const up = (y, p, r = 0) => Q().setFromAxisAngle(Y, y).multiply(Q().setFromAxisAngle(X, p)).multiply(Q().setFromAxisAngle(Z, r))
-    const breath = Math.sin(time * 1.7) * 0.012, tilt = 0.1 + this.lean * 0.12 + cr * 0.2 + this.sway.z * 0.8, fl = this.flinch * 0.22, roll = this.sway.x * 0.9 + Math.sin(this.t * 0.55 + this.idleK) * 0.012 * (1 - this.lean)
+    const breath = Math.sin(time * 1.7) * 0.012, tilt = 0.1 + this.lean * 0.12 + cr * 0.2 + this.sway.z * 0.8 + this.lo * 0.14 * (1 - cl) + dash * 0.10 - sl * 0.42 + cl * Math.sin(ck * Math.PI) * 0.45, fl = this.flinch * 0.22, roll = this.sway.x * 0.9 + Math.sin(this.t * 0.55 + this.idleK) * 0.012 * (1 - this.lean) + Math.sin(this.phase * Math.PI * 2) * 0.05 * this.lo * (1 - cl) - sl * 0.12
     R.setD('Spine', Q().copy(R.by.Spine.D).slerp(up(blade * 0.4 + this.dir * 0.35, tilt * 0.6, roll * 0.5), 0.6))
     R.setD('Spine1', up(blade * 0.8 + this.dir * 0.12, tilt - pitch * 0.35 + breath - fl, this.flinchDir * fl * 0.4 + roll))
     R.setD('Spine2', up(blade, tilt - pitch * 0.6 - fl, this.flinchDir * fl * 0.6 + roll))
     R.setD('Neck', up(blade * 0.35, 0.16 - pitch * 0.8 - fl * 0.5))
-    R.setD('Head', up(-0.05, 0.1 - pitch - fl, -0.14 - roll * 0.6))
+    R.setD('Head', up(-0.05, 0.1 - pitch - fl - this.lo * 0.04 + sl * 0.10, -0.14 - roll * 0.6))
     R.setD('LClavicle', up(blade * 0.8, tilt - pitch * 0.6, 0.06)); R.setD('RClavicle', up(blade * 0.9, tilt - pitch * 0.6, -0.04))
     R.fk()
     // 枪：瞄具贴着眼睛，奔跑时略微放低
@@ -173,11 +191,31 @@ export class Character {
     const re = this.reload = s.reloadT > 0 ? Math.min(1, this.reload + dt * 5) : Math.max(0, this.reload - dt * 5)
     const M = new THREE.Matrix4().makeBasis(V(-1, 0, 0), upv, aim.clone().negate())
     M.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(re * 0.25 - sw * 0.8 + this.kick * 0.035, 0, re * 0.35 + sw * 0.25))); M.setPosition(o.addScaledVector(upv, -re * 0.05))
+    const beat = Math.sin(this.phase * Math.PI * 2), pi = this.L.pistol ? 1 : 0
+    if (this.lo > 0.01 || cl > 0.01) {                         // 奔跑：枪斜挎在胸前；冲刺：右手单手竖着枪；攀爬：枪收在右侧
+      const chest = V(0, 0, 0).add(R.by.Spine2.p), put = (x, y, z, ex, ey, ez) => new THREE.Matrix4().compose(V(x, y, z).add(chest), Q().setFromEuler(new THREE.Euler(ex, ey, ez, 'YXZ')).premultiply(Q().setFromAxisAngle(Y, Math.PI)), V(1, 1, 1))
+      const to = put(-0.10 + beat * 0.02, (pi ? 0.02 : -0.06) + Math.abs(beat) * 0.015, 0.30, pi ? -0.45 : -0.30, pi ? 0.25 : 0.85 + beat * 0.08, 0.30)
+      if (dash > 0.01) blend(to, put(-0.24, -0.02 + beat * 0.03, 0.30 + beat * 0.05, 1.05 + beat * 0.08, 0.10, -0.12), dash)
+      if (cl > 0.01) blend(to, put(-0.27, -0.12, 0.22, -0.5, 0.15, 0.2), cl)
+      blend(M, to, Math.max(low1, dash, cl))
+    }
     this.gun.matrixAutoUpdate = false; this.gun.matrix.copy(M); this.gun.matrixWorldNeedsUpdate = true
     R.hand('R', POSES.grip, M, V(-0.75, -0.75, -0.1))
     const q = s.reloadT > 0 ? Math.sin(clamp(w.shell ? 1 - s.reloadT / w.shell.each : (w.reload - s.reloadT) / w.reloadCommit, 0, 1) * Math.PI) : 0
     R.hand('L', q > 0 ? mixPose(this.support, this.magHand, Math.min(1, q * 1.6)) : this.support, M, V(0.55, -0.85, 0.1))
+    if ((dash > 0.02 && s.reloadT <= 0) || cl > 0.02) this._free(s, R, M, dash, cl, ck, beat)
     R.write()
+  }
+  /* 空出来的左手：冲刺时前后摆臂，攀爬时撑住边沿 */
+  _free(s, R, M, dash, cl, ck, beat) {
+    const inv = M.clone().invert(), tq = Q().setFromRotationMatrix(inv), c = R.by.Spine2.p, put = (h, at, f, n) => ({ ...h, p: at.applyMatrix4(inv).toArray(), f: V(...f).applyQuaternion(tq).toArray(), n: V(...n).applyQuaternion(tq).toArray() })
+    let pose = this.support, k = dash
+    if (dash > 0.02) pose = put(POSES.fist, V(0.25, -0.16 - beat * 0.10, 0.12 - beat * 0.26).add(c), [-0.25, 0.45 - beat * 0.35, 0.85], [-1, 0, -0.1])
+    if (cl > 0.02 && s.climb) {
+      const e = V(s.climb.b[0], s.climb.b[1] + 0.03, s.climb.b[2]), d = V(s.climb.b[0] - s.climb.a[0], 0, s.climb.b[2] - s.climb.a[2]).normalize(); e.addScaledVector(d, -0.22).sub(this.root.position).applyAxisAngle(Y, -this.root.rotation.y); e.x += 0.18
+      const g = put(POSES.palm, e, [-0.2, 0.05, 1], [0, -1, 0]), w = 1 - clamp((ck - 0.78) / 0.22, 0, 1); pose = dash > 0.02 ? mixPose(pose, g, cl * w) : g; k = Math.max(dash, cl * w)
+    }
+    R.hand('L', mixPose(this.support, pose, clamp(k, 0, 1)), M, V(0.8, -0.6, -0.3))
   }
   /* 离镜头近（或被瞄准镜放大）时换成细分过的网格 */
   detail(d) { const on = d < 11; if (this.fine[0] && this.fine[0][1].visible !== on) for (const [a, b] of this.fine) { a.visible = !on; b.visible = on } }

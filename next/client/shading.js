@@ -347,11 +347,11 @@ const BODY = `
     float bare = smoothstep(0.22, 0.36, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, 0.01)) * smoothstep(0.08, 0.16, diffuseColor.r) * (1.0 - vivid);      // 露在外面的小臂不是布
     c = mix(c, mix(vec3(l), diffuseColor.rgb, 0.8), bare); cloth *= 1.0 - bare; roughnessFactor = mix(roughnessFactor, 0.55, bare);
     #endif
-    vec2 g = vNormalMapUv * vec2(13.0, 8.0) + texture2D(nxNoise, vNormalMapUv * 3.0).rg * 0.35, e = vec2(0.012, 0.0);
-    #define nxFold(p) (1.0 - abs(textureLod(nxNoise, p, 2.0).g * 2.0 - 1.0))
+    vec2 g = vNormalMapUv * vec2(6.5, 3.6) + texture2D(nxNoise, vNormalMapUv * 1.7).rg * 0.30, e = vec2(0.012, 0.0);
+    #define nxFold(p) (1.0 - abs(textureLod(nxNoise, p, 3.4).g * 2.0 - 1.0))
     float h = nxFold(g), s = texture2D(nxNoise, vNormalMapUv * 2.3 + 0.7).r; vec2 b = vec2(nxFold(g + e.xy), nxFold(g + e.yx)) - h;
-    normal = normalize(normal - (tbn[0] * b.x + tbn[1] * b.y) * 1.2 * cloth);
-    diffuseColor.rgb = c * mix(1.0, mix(0.80, 1.06, smoothstep(0.35, 0.95, h)) * mix(0.82, 1.08, smoothstep(0.3, 0.7, s)), cloth);
+    normal = normalize(normal - (tbn[0] * b.x + tbn[1] * b.y) * 1.25 * cloth);
+    diffuseColor.rgb = c * mix(1.0, mix(0.87, 1.04, smoothstep(0.35, 0.95, h)) * mix(0.86, 1.06, smoothstep(0.3, 0.7, s)), cloth);
   }
   #endif
   vec2 q = vNormalMapUv * 1500.0, w = fwidth(q); float k = n * cloth * (1.0 - smoothstep(0.6, 2.2, max(w.x, w.y)));

@@ -115,6 +115,8 @@ export class ViewModel {
     const mb = mat([0.75, 0.52, 0.22], 1, 0.3), mh = mat([0.42, 0.035, 0.025], 0, 0.45)
     const make = (g, m) => Array.from({ length: 6 }, () => { const s = new THREE.Mesh(g, m); s.visible = false; s.frustumCulled = false; s.userData = { v: V(), w: V(), t: 9 }; this.root.add(s); return s })
     this.brass = make(brass, mb); this.hulls = make(hull, mh); this.shells = [...this.brass, ...this.hulls]; this.si = 0
+    this.held = [brass, hull].map((g, i) => { const m = new THREE.Mesh(g, i ? mh : mb), o = new THREE.Group(); if (i) { const c = new THREE.Mesh(new THREE.CylinderGeometry(0.0101, 0.0101, 0.013, 12).rotateX(Math.PI / 2).translate(0, 0, 0.0235), mb); c.frustumCulled = false; o.add(c) } m.frustumCulled = false; o.add(m); o.visible = false; this.gun.add(o); return o })      // 手里正要装进去的那一发
+    this.loader = new THREE.Group(); { const k = mat([0.05, 0.05, 0.055], 0.6, 0.4), d = new THREE.CylinderGeometry(0.0165, 0.0165, 0.012, 20).rotateX(Math.PI / 2).translate(0, 0, 0.024), g = [new THREE.Mesh(d, k)]; for (let i = 0; i < 6; i++) { const m = new THREE.Mesh(brass, mb); m.position.set(Math.cos(i * Math.PI / 3) * 0.0112, Math.sin(i * Math.PI / 3) * 0.0112, 0); g.push(m) } for (const m of g) m.frustumCulled = false; this.loader.add(...g); this.loader.visible = false; this.gun.add(this.loader) }
   }
   _eject() {
     if (!this.L.eject) return
@@ -128,6 +130,8 @@ export class ViewModel {
     this.flash = 0.042; this.fl.rotation.z = Math.random() * 6.28; this.fl.scale.setScalar((sup ? 0.32 : 0.75 + this.L.kick * 0.22) * lerp(1, 0.6, a) * (0.8 + Math.random() * 0.45)); this.boltT = 0; this.inspect = 0; this.trig = 1
     if (this.L.cycle) { this.cyc = 0; this.ejected = false } else this._eject()
   }
+  /* 逐发装填时把枪翻过来，装弹口朝着自己 */
+  _present(p, e, k) { const v = this.L.load; p.x += v[0] * k; p.y += v[1] * k; p.z += v[2] * k; e[0] += v[3] * k; e[1] += v[4] * k; e[2] += v[5] * k }
   onShell() { this.shellBack = 1; this._jolt(0.10, 0.35, 0.5) }
   onReload(empty) { this.shellBack = 0; this.empty = empty; this.rt = 0 }
   /* 手碰到枪的那一下：给弹簧一个冲量，枪会真的晃一晃 */
@@ -146,7 +150,7 @@ export class ViewModel {
   /* 选枪页的展示台：只画枪，跟着面板里那块空位走，可以拖着转 */
   show(id, rect, spin, cam, sun, light, dt) {
     if (this.id !== id) { this.equip(id); spin.pop = 0 }
-    this.arms.visible = this.fl.visible = false; for (const o of [...this.shells, ...this.ghosts]) o.visible = false
+    this.arms.visible = this.fl.visible = this.held[0].visible = this.held[1].visible = this.loader.visible = false; for (const o of [...this.shells, ...this.ghosts]) o.visible = false
     for (const k in this.parts) { const p = this.parts[k]; p.position.set(0, 0, 0); p.quaternion.identity(); p.visible = true }
     if (!this.m.box) { this.gun.updateMatrixWorld(true); const inv = this.gun.matrixWorld.clone().invert(), b = new THREE.Box3(), q = new THREE.Box3(); this.m.group.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingBox(); b.union(q.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld.clone().premultiply(inv))) } }); this.m.box = b }
     if (!spin.drag) { spin.v = damp(spin.v, 0.0035, 2.5, dt); spin.yaw += spin.v * dt * 60; spin.pitch = damp(spin.pitch, 0, 1.2, dt) }
@@ -202,27 +206,35 @@ export class ViewModel {
     p.y -= eq * 0.23; p.x += eq * 0.05; p.z += eq * 0.03; e[0] -= eq * 0.75; e[1] -= eq * 0.25; e[2] += eq * (this.sw ? -0.3 : 0.55)
     if (hit(0.42) && L.cycle && L.cycle.kind !== 'bolt' && s.mag > 0) { this.cyc = L.cycle.t[0]; this.ejected = true; this.cues.push('pump') }
     if (hit(0.6)) { this._jolt(0.08, 0.3, 0.6); this.cues.push('tap') }
+    this.slug = this.six = null
     const pose = { r: POSES.grip, l: this.support }, P = this.parts; let mag = 0, magVisible = true, rack = 0; this.magP.set(0, 0, 0); this.magQ.identity()
     if (s.reloadT > 0 && w.shell) {                                       // 逐发压弹
       const tot = this.shellBack ? w.shell.each : w.shell.start + w.shell.each, u = clamp((tot - s.reloadT - (this.shellBack ? 0 : w.shell.start)) / w.shell.each, 0, 1), up = this.tilt = damp(this.tilt || 0, 1, 11, dt)
-      const push = seg(u, 0.55, 0.92), low = V(...L.shellAt), hold = { ...POSES.shell, p: low.clone().add(V(-0.012, -0.055 + push * 0.045, 0.10 - push * 0.045)).toArray() }
-      const away = Math.sin(clamp(u / 0.6, 0, 1) * Math.PI); hold.p[1] -= away * 0.10; hold.p[2] += away * 0.05
-      p.x -= up * 0.03; p.y += up * 0.055 + push * (1 - seg(u, 0.92, 1)) * 0.008; e[0] += up * 0.16; e[1] += up * 0.12; e[2] += up * -0.42
+      // 枪身翻过来露出装弹口：手从下面摸一发，对准，用拇指推进弹仓
+      const push = seg(u, 0.58, 0.88), done = seg(u, 0.90, 1), at = V(...L.shellAt), reach = 1 - seg(u, 0.10, 0.56) + done * 0.55, bump = push * (1 - seg(u, 0.88, 1))
+      const hold = { ...POSES.load, p: at.clone().add(V(-0.012 - reach * 0.05, -0.066 - reach * 0.17 + push * 0.016, 0.098 + reach * 0.07 - push * 0.045)).toArray() }
+      hold.thumb = [0.55 + push * 0.25, 0.45, 0.3, 0.2 - push * 0.1]
+      this._present(p, e, up); p.y += bump * 0.010; e[0] += bump * 0.035; e[2] += bump * 0.03
+      this.slug = u < 0.90 ? at.clone().add(V(-reach * 0.05, -0.014 - reach * 0.17 + push * 0.020, 0.012 + reach * 0.07 - push * 0.072)) : null
       pose.l = mixPose(this.support, hold, up)
-    } else if (this.tilt > 0.01) { const up = this.tilt = damp(this.tilt, 0, 11, dt); p.x -= up * 0.03; p.y += up * 0.055; e[0] += up * 0.16; e[1] += up * 0.12; e[2] += up * -0.42; pose.l = mixPose(this.support, { ...POSES.shell, p: [L.shellAt[0], L.shellAt[1] - 0.03, L.shellAt[2] + 0.08] }, up) } else if (s.reloadT > 0 && L.mag) {
+    } else if (this.tilt > 0.01) { const up = this.tilt = damp(this.tilt, 0, 11, dt); this._present(p, e, up); pose.l = mixPose(this.support, { ...POSES.shell, p: [L.shellAt[0], L.shellAt[1] - 0.03, L.shellAt[2] + 0.08] }, up) } else if (s.reloadT > 0 && L.mag) {
       // 所有弹匣枪共用一套节奏，再按各自的换弹时间伸缩：1.65 是弹匣到位的时刻
       const t0 = w.reload - s.reloadT, t = t0 < w.reloadCommit ? t0 * 1.65 / w.reloadCommit : 1.65 + (t0 - w.reloadCommit) * 0.7 / (w.reload - w.reloadCommit), was = this.rt, at = (k) => was < k && t >= k, E = this.empty, R = this.rack; this.rt = t
       if (L.mag.cyl) {
         const tilt = seg(t, 0, 0.28) * (1 - seg(t, 1.8, 2.25)), tap = Math.sin(seg(t, 1.42, 1.72) * Math.PI), dump = Math.sin(seg(t, 0.35, 0.95) * Math.PI)
         p.x += tilt * -0.035; p.y += tilt * 0.095 + tap * 0.014; p.z += tilt * 0.025; e[0] += tilt * 0.30 + tap * 0.05 + dump * 0.75; e[1] += tilt * 0.22; e[2] += (tilt * -0.30 - tap * 0.07) * -0.6
         mag = seg(t, 0.34, 0.5) * (1 - seg(t, 1.5, 1.62)) * L.mag.pull
-        const hold = { ...POSES.shell, p: V(...L.mag.p).addScaledVector(this.magAxis, mag * 0.6).toArray() }, fetch = Math.sin(seg(t, 0.75, 1.35) * Math.PI); hold.p[1] -= fetch * 0.14; hold.p[2] += fetch * 0.05
-        if (at(0.36)) { this.cues.push('magout'); this._jolt(0, 0.4, -1.2) } if (at(1.3)) { this.cues.push('shell'); this._jolt(0.05, 0.4, 0) } if (at(1.58)) { this.cues.push('magin'); this._jolt(0.1, 0.7, 2.2) }
+        // 左手：推开弹巢，按退壳杆倒掉空壳，摸出快速装弹器对准后膛一次压进六发，再用手掌合上
+        const cy = V(...L.mag.p).addScaledVector(this.magAxis, mag), open = { ...POSES.push, p: cy.clone().add(V(-0.048, -0.012 - dump * 0.02, 0.065)).toArray() }, down = 1 - seg(t, 1.02, 1.36), feed = { ...POSES.feed, p: cy.clone().add(V(-0.012 - down * 0.10, -0.008 - down * 0.27, 0.150 + down * 0.06 - seg(t, 1.36, 1.46) * 0.030)).toArray() }
+        const hold = t < 0.98 ? arcPose(open, feed, seg(t, 0.62, 0.96), [-0.05, -0.12, 0.03]) : t > 1.48 ? arcPose(feed, open, seg(t, 1.48, 1.60), [-0.05, 0, 0.02]) : feed
+        this.six = t > 0.86 && t < 1.47 ? V(...feed.p).add(V(0.012, 0.008, -0.092)) : null
+        if (at(0.36)) { this.cues.push('magout'); this._jolt(0, 0.4, -1.2) } if (at(1.44)) { this.cues.push('shell'); this._jolt(0.05, 0.4, 0) } if (at(1.58)) { this.cues.push('magin'); this._jolt(0.1, 0.7, 2.2) }
         const toFore = seg(t, 1.66, 2.1); pose.l = toFore > 0 ? mixPose(hold, this.support, toFore) : mixPose(this.support, hold, seg(t, 0.06, 0.36))
       } else {
-        const tilt = seg(t, 0, 0.27) * (1 - seg(t, E ? 2.02 : 1.76, E ? 2.35 : 2.2)), tug = Math.sin(lin(t, 0.36, 0.52) * Math.PI), look = seg(t, 0.45, 0.8) * (1 - seg(t, 1.1, 1.4)), pi = L.pistol ? 1 : 0
-        p.x += tilt * -0.035 - look * 0.008; p.y += tilt * (0.075 + pi * 0.03) - tug * 0.010 + look * 0.034; p.z += tilt * 0.025
-        e[0] += tilt * 0.28 - tug * 0.03 + look * 0.05; e[1] += tilt * 0.20 + look * 0.05; e[2] += tilt * -0.28 + tug * 0.05 - look * 0.10
+        const tilt = seg(t, 0, 0.27) * (1 - seg(t, E ? 2.02 : 1.76, E ? 2.35 : 2.2)), tug = Math.sin(lin(t, 0.36, 0.52) * Math.PI), look = seg(t, 0.45, 0.8) * (1 - seg(t, 1.42, 1.72)), pi = L.pistol ? 1 : 0
+        p.x += tilt * -0.035 - look * 0.008; p.y += tilt * (0.075 + pi * 0.03) - tug * 0.010 + look * 0.046; p.z += tilt * 0.025
+        e[0] += tilt * 0.28 - tug * 0.03 + look * 0.09; e[1] += tilt * 0.20 + look * 0.05; e[2] += tilt * -0.28 + tug * 0.05 - look * 0.10
+        if (L.view) { const v = L.view, k = tilt * (1 - seg(t, 1.7, 2.0)); p.x += v[0] * k; p.y += v[1] * k; p.z += v[2] * k; e[0] += v[3] * k; e[1] += v[4] * k; e[2] += v[5] * k }      // 弹匣在枪托里的枪要抬得更高，才看得到装填
         /* 弹匣和手是一个整体：先顺着弹匣井直着抽出 gate 这么远，完全离开枪身后才允许倾斜、平移；
          * 装入时反过来，先在井口下方摆正，再直着推进去。 */
         const gate = L.mag.gate, c = V(...L.mag.p), low = V(...AWAY), stage = this.magAxis.clone().multiplyScalar(gate + 0.014), shift = V(), rot = V()
@@ -240,7 +252,7 @@ export class ViewModel {
         else if (E && R && t > 1.66) {                                  // 空仓：再拉一下拉机柄（手枪按空仓释放）
           const reach = seg(t, 1.66, 1.88), pull = out3(lin(t, 1.88, 1.98)) * (1 - lin(t, 2.00, 2.03)), home = seg(t, 2.02, 2.35); rack = pull * R.travel
           if (R.right) {                                                // 拉机柄在右侧：右手松开握把去拉，左手回护木
-            const h = { ...POSES.knob, p: [R.at[0], R.at[1], R.at[2] + pull * R.travel] }; pose.l = arcPose(hold, this.support, seg(t, 1.66, 2.02), OUT); pose.r = home > 0 ? arcPose(h, POSES.grip, home, RIGHT) : arcPose(POSES.grip, h, reach, RIGHT)
+            const h = { ...POSES.hook, p: [R.at[0], R.at[1], R.at[2] + pull * R.travel] }; pose.l = arcPose(hold, this.support, seg(t, 1.66, 2.02), OUT); pose.r = home > 0 ? arcPose(h, POSES.grip, home, RIGHT) : arcPose(POSES.grip, h, reach, RIGHT)
           } else {
             const h = R.travel ? { ...POSES.rack, p: [R.at[0], R.at[1], R.at[2] + pull * R.travel + 0.02 * lin(t, 2, 2.05)] } : { ...POSES.mag, p: [R.at[0] - 0.03 * (1 - lin(t, 1.93, 2.0)), R.at[1], R.at[2]] }; pose.l = home > 0 ? arcPose(h, this.support, home, OUT) : arcPose(hold, h, reach, OUT)
           }
@@ -260,6 +272,8 @@ export class ViewModel {
     // 攀爬：枪收到右下方，左手撑住边沿，把身体按上去
     let vault = 0; if (s.climb) { const c = s.climb, k = Math.min(1, c.t / c.T); this.clb = { ...c, k }; vault = seg(k, 0, 0.16) * (1 - seg(k, 0.80, 1)) } else if (this.clb) { this.clb = null; this.land.v -= 0.12 }
     this.vlt = damp(this.vlt || 0, s.climb ? 1 : 0, s.climb ? 20 : 11, dt); if (this.vlt > 0.002) { const k = this.vlt, u = this.clb ? Math.sin(this.clb.k * Math.PI) : 0; p.x += k * 0.045; p.y += k * -0.075 - u * 0.02; p.z += k * 0.05; e[0] += k * -0.40; e[1] += k * 0.42; e[2] += k * 0.35 + u * 0.12 }
+    this.loader.visible = !!this.six; if (this.six) this.loader.position.copy(this.six)
+    this.held.forEach((o, i) => { o.visible = !!this.slug && !!L.hull === !!i; if (o.visible) { o.position.copy(this.slug); o.scale.setScalar(L.hull ? 1 : 1.35) } })
     if (P.mag && L.mag) { P.mag.position.copy(this.magAxis).multiplyScalar(mag).add(this.magP); P.mag.quaternion.copy(this.magQ); P.mag.visible = magVisible }
     // 泵动、杠杆、拉栓
     this.cyc += dt
