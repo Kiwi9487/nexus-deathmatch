@@ -1,4 +1,5 @@
 /* 设置页：左边分页，中间选项，右边实时预览。混入 UI 类使用（this 就是界面对象） */
+import { keep } from './keep.js'
 import { LANGUAGES } from '../../src/i18n.js'
 import { settings } from '../../src/config.js'
 import { TIERS } from './render.js'
@@ -81,7 +82,7 @@ export const SettingsPage = {
   preset(i) { readCross(CROSSES[i]); this._changed('cross'); this._paint() },
   async xcopy() { const e = $('.code .num', this.el.panel); try { await navigator.clipboard.writeText(crossCode()) } catch { e.value = crossCode(); e.select(); document.execCommand('copy') } this.said = T().copied; this._paint() },
   xpaste() { const ok = readCross($('.code .num', this.el.panel).value); this.said = ok ? '' : T().badCode; if (ok) this._changed('cross'); this._paint() },
-  quality(v) { if (v === prefs.quality) return; prefs.quality = v; savePrefs(); location.reload() },
+  quality(v) { if (v === prefs.quality) return; keep.unlimit(); prefs.quality = v; savePrefs(); location.reload() },
   reload() { savePrefs(); location.reload() },
   defaults() {
     const P = PAGES.find((p) => p.id === this.tab)

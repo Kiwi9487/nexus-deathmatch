@@ -3,6 +3,7 @@ import { loadSettings, settings } from '../../src/config.js'
 import { DEFAULT_MAP, MAPS } from '../core/maps/index.js'
 import { binds, loadBinds, loadOptions, opt } from './options.js'
 import { DEFAULT_LOADOUT, validLoadout } from '../core/weapons.js'
+import { keep } from './keep.js'
 const KEY = 'nexus-next-settings'
 const FIELDS = ['lang', 'touchSens', 'sens', 'fov', 'volume', 'volSfx', 'volUI', 'volMusic', 'crossColor', 'showCross', 'invertY', 'showFps']
 export const prefs = { level: 'normal', quality: 'auto', map: DEFAULT_MAP, crowd: {}, loadout: [...DEFAULT_LOADOUT] }
@@ -29,10 +30,11 @@ export function savePrefs() {
 }
 export function pickTier() {
   const q = new URLSearchParams(location.search).get('q')
-  if (['high', 'medium', 'low'].includes(q)) return q
-  if (prefs.quality !== 'auto') return prefs.quality
+  return keep.limit(['high', 'medium', 'low'].includes(q) ? q : prefs.quality !== 'auto' ? prefs.quality : guess())
+}
+function guess() {
   const coarse = matchMedia('(pointer: coarse)').matches
-  if (coarse) return 'low'
+  if (coarse || navigator.deviceMemory <= 4) return 'low'      // 内存 4 GB 以下的电脑放不下高清贴图
   const c = document.createElement('canvas').getContext('webgl2'), e = c?.getExtension('WEBGL_debug_renderer_info'), n = e ? c.getParameter(e.UNMASKED_RENDERER_WEBGL) : ''
   c?.getExtension('WEBGL_lose_context')?.loseContext()
   if (/swiftshader|llvmpipe|software|basic render/i.test(n)) return 'low'

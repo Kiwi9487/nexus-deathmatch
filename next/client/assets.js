@@ -24,14 +24,21 @@ async function get(p, kind) {
 }
 export const fetchAsset = (p, kind = 'arrayBuffer') => get(p, kind)
 const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-const glb = async (p) => gltf.parseAsync(await get(p, 'arrayBuffer'), '')
+const glb = async (p) => { const g = await gltf.parseAsync(await get(p, 'arrayBuffer'), ''); lighten(g.scene); return g }
+/* 贴图传进显存后，内存里解码好的那一份就没用了，立刻释放：高画质一张地图能省下五百多兆 */
+const release = (t) => { t.onUpdate = null; t.image?.close?.() }
+export function texturesOf(root) { const all = new Set(); root.traverse((o) => { if (o.isMesh) for (const m of [o.material].flat()) for (const k in m) if (m[k]?.isTexture) all.add(m[k]) }); return all }
+function lighten(root) {
+  const all = texturesOf(root), n = new Map(); for (const t of all) n.set(t.source, (n.get(t.source) || 0) + 1)
+  for (const t of all) if (n.get(t.source) === 1) t.onUpdate = release                      // 几张贴图共用一份图片时，另一张可能还没上传
+}
 async function texture(p, { srgb = false, repeat = true, aniso = 1, mip = true } = {}) {
   const bmp = await createImageBitmap(await get(p, 'blob'), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' })
   const t = new THREE.Texture(bmp)
   t.flipY = false; t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace
   t.wrapS = t.wrapT = repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping
   if (!mip) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter }
-  t.anisotropy = aniso; t.needsUpdate = true
+  t.anisotropy = aniso; t.needsUpdate = true; t.onUpdate = release
   return t
 }
 
@@ -74,8 +81,9 @@ export async function loadMap(id, layout, q, probes, onProgress) {
   probes.set(new Uint8Array(bytes), size, spawnY)
   if (hasPlants(id)) { const f = plants(id, await (bush ||= glb('bush.glb')), q, probes); f.position.copy(group.position).negate(); group.add(f) }
   { const f = litter(id, layout, q, probes); f.position.copy(group.position).negate(); group.add(f); group.updateMatrixWorld(true) }
-  const free = () => { group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose() } }); dome.geometry.dispose(); dome.material.dispose(); for (const t of [...Object.values(tex), lm, sky]) { t.dispose(); t.image.close?.() } }
-  return { map: group, sky: dome, env, view, size, free }
+  const free = () => { group.traverse((o) => { if (o.isMesh) { if (o.name === 'litter') o.material.map?.dispose(); o.geometry.dispose(); o.material.dispose() } }); dome.geometry.dispose(); dome.material.dispose(); for (const t of [...Object.values(tex), lm, sky]) { t.dispose(); t.image.close?.() } }
+  const used = texturesOf(group); used.add(lm).add(sky); for (const t of Object.values(tex)) if (!used.has(t)) release(t)
+  return { map: group, sky: dome, env, view, size, free, textures: [...used].filter((t) => t.onUpdate === release) }
 }
 
 /* 个别材质在实时画面里需要与离线预览不同的处理 */

@@ -1,6 +1,6 @@
 /* 对局会话：客户端只认识 send / advance / state / events。
  * 现在由本机充当主机；以后换成 WebSocket 或 WebRTC 实现同样的接口即可，画面与手感代码不用改。 */
-import { DT } from '../core/constants.js'
+import { DT, MATCH } from '../core/constants.js'
 import { createWorld } from '../core/world.js'
 import { createNav } from '../core/nav.js'
 import { createBot } from '../core/bot.js'
@@ -9,12 +9,16 @@ import { WEAPONS } from '../core/weapons.js'
 
 export class LocalSession {
   setMap(layout) { this.world = createWorld(layout); this.nav = createNav(this.world); this.events = [] }
-  start({ name, enemies, level, load }) {
+  /* back：接着打的旧状态；电脑对手的想法不保存，从当前位置重新判断 */
+  start({ name, enemies, level, load }, back = null) {
     const seed = (Math.random() * 2 ** 31) | 0
     this.state = createState(seed); this.sim = createSim(this.world, this.state)
     this.me = addPlayer(this.state, 1, name, false, load)
     this.bots = enemies.map((n, i) => { addPlayer(this.state, i + 2, n, true); return createBot(this.sim, this.nav, i + 2, level, seed + i * 77) })
-    for (const p of this.state.players) this.sim.spawn(p)
+    if (back) {
+      Object.assign(this.state, back); this.me = this.state.players[0]
+      for (const p of this.state.players) if (p.alive) p.invuln = Math.max(p.invuln, MATCH.invuln); else p.respawnT = Math.min(p.respawnT, 0.05)      // 镜头接不回阵亡画面，直接重生
+    } else for (const p of this.state.players) this.sim.spawn(p)
     this.events = []; this.acc = 0
   }
   /* 每个 tick 问客户端要一条指令；返回当前帧在两个 tick 之间的位置 */

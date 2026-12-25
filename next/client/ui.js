@@ -43,8 +43,8 @@ export class UI {
         <div id="feed"></div><div id="kill">${BADGE}<p></p></div><div id="big" hidden></div><div id="fall" hidden></div><div id="picks" hidden></div><div id="vcur" hidden></div><div id="blink"></div><div id="fps" hidden></div><div id="board" hidden></div>
       </div>
       <div id="menu" class="layer" hidden></div><div id="panel" class="layer" hidden></div>
-      <div id="load" class="layer"><div class="art"></div><h1>NEXUS</h1><div class="foot"><h2></h2><div class="bar"><i></i></div><div class="msg"></div></div></div>`
-    this.el = Object.fromEntries(['hud', 'cross', 'marker', 'dirs', 'dmg', 'top', 'clock', 'vital', 'ammo', 'note', 'feed', 'kill', 'big', 'fall', 'picks', 'vcur', 'blink', 'fps', 'board', 'menu', 'panel', 'load', 'scope'].map((k) => [k, $('#' + k, root)]))
+      <div id="load" class="layer"><div class="art"></div><h1>NEXUS</h1><div class="foot"><h2></h2><div class="bar"><i></i></div><div class="msg"></div></div></div><div id="toast" role="status" hidden></div>`
+    this.el = Object.fromEntries(['hud', 'cross', 'marker', 'dirs', 'dmg', 'top', 'clock', 'vital', 'ammo', 'note', 'feed', 'kill', 'big', 'fall', 'picks', 'vcur', 'blink', 'fps', 'board', 'menu', 'panel', 'load', 'toast', 'scope'].map((k) => [k, $('#' + k, root)]))
     this.cache = {}; this.rev = 0; this.arcs = []; this.mk = 0; this.kt = 0; this.spin = { yaw: 0, pitch: 0, v: 0, drag: false }
     root.addEventListener('click', (e) => {
       const b = e.target.closest('[data-do]'); if (performance.now() - (this.swallow || -999) < 400) { this.swallow = 0; return }
@@ -61,7 +61,8 @@ export class UI {
     this.cover()
   }
   loading(p, msg) { $('.bar i', this.el.load).style.transform = `scaleX(${p})`; $('.msg', this.el.load).textContent = msg || s('loading') }
-  fail(msg) { this.loading(0, msg); $('.bar', this.el.load).hidden = true }
+  fail(msg, again = false) { this.loading(0, msg); $('.bar', this.el.load).hidden = true; if (again) $('.msg', this.el.load).insertAdjacentHTML('afterend', `<button class="go" data-do="reload">${s('reloadPage')}</button>`) }
+  toast(msg) { this.el.toast.textContent = msg; this.el.toast.hidden = false; clearTimeout(this.toasting); this.toasting = setTimeout(() => { this.el.toast.hidden = true }, 9000) }
   cover() { clearTimeout(this.fade); $('h2', this.el.load).textContent = s('maps')[prefs.map][0]; $('.art', this.el.load).style.backgroundImage = `url(${imageUrl(`map/${prefs.map}/thumb.webp`)})`; this.el.load.hidden = false; this.el.load.style.opacity = 1; this.loading(0) }
   loaded() { this.el.load.style.opacity = 0; this.fade = setTimeout(() => { this.el.load.hidden = true }, 500) }
 
