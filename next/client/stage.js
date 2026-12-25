@@ -1,11 +1,16 @@
 /* 舞台：场景、天空、阳光、环境反射、阴影与出图顺序 */
 import * as THREE from 'three'
 import { Post, TIERS, createRenderer } from './render.js'
+import { opt } from './options.js'
 import { SUN_DIR, Shadows, U } from './shading.js'
 
 export class Stage {
   constructor(canvas, tier) {
-    this.tier = tier; this.q = { ...TIERS[tier] }
+    this.tier = tier; const q = this.q = { ...TIERS[tier] }
+    // 玩家在设置里单独指定的画面选项
+    if (opt.shadow !== 'auto') [q.shadow, q.taps] = { high: [4096, 10], medium: [2048, 5], low: [2048, 1] }[opt.shadow]
+    if (q.post && opt.mirror !== 'auto') q.ssr = opt.mirror === 'on' ? q.ssr || 12 : 0
+    if (q.post && opt.aa !== 'auto') q.msaa = +opt.aa
     if (matchMedia('(pointer: coarse)').matches) this.q.dpr = Math.max(this.q.dpr, 1.7)      // 手机的 CSS 像素很大，1 倍会糊
     this.r = createRenderer(canvas, tier)
     this.scene = new THREE.Scene()
@@ -55,7 +60,7 @@ export class Stage {
     U.nxTime.value = time
     this.camera.updateMatrixWorld()
     this.shadows.renderDynamic(casters, near, far || near)
-    if (this.post) this.post.fm.uniforms.eye.value = this.eye; else r.toneMappingExposure = this.eye
+    if (this.post) this.post.fm.uniforms.eye.value = this.eye * opt.bright; else r.toneMappingExposure = this.eye * opt.bright
     r.setRenderTarget(this.post ? this.post.main : null)
     r.clear()
     r.render(this.scene, this.camera)
@@ -86,6 +91,7 @@ export class Stage {
   }
   /* 掉帧时先降内部分辨率，再提示降档 */
   adapt(ms) {
+    if (!opt.adapt) { if (this.scale !== 1) { this.scale = 1; this.resize(this.w, this.h, this.res) } return }
     this.acc = (this.acc || 0) * 0.97 + ms * 0.03
     this.wait = (this.wait || 0) + 1
     if (this.wait < 120) return

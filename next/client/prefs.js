@@ -1,6 +1,7 @@
 /* 设置：起点沿用原版的存档（灵敏度、语言、音量…），但只写自己的键，不影响线上原版 */
 import { loadSettings, settings } from '../../src/config.js'
 import { DEFAULT_MAP, MAPS } from '../core/maps/index.js'
+import { binds, loadBinds, loadOptions, opt } from './options.js'
 import { DEFAULT_LOADOUT, validLoadout } from '../core/weapons.js'
 const KEY = 'nexus-next-settings'
 const FIELDS = ['lang', 'touchSens', 'sens', 'fov', 'volume', 'volSfx', 'volUI', 'volMusic', 'crossColor', 'showCross', 'invertY', 'showFps']
@@ -10,19 +11,21 @@ export const enemies = () => { const m = MAPS[prefs.map], n = prefs.crowd[prefs.
 
 export function loadPrefs() {
   const had = (() => { try { return !!localStorage.getItem('nexus-dm-settings') } catch { return false } })()
-  loadSettings(); settings.resolution = 100; settings.showFps = false
+  loadSettings(); settings.showFps = false
+  if (!had) settings.sens = 0.45      // 800 DPI 下转一圈约 20 厘米，原版的 1.0 对新玩家太快
   if (!had) { const l = (navigator.language || 'en').slice(0, 2); settings.lang = ['zh', 'es'].includes(l) ? l : 'en' }
   try {
     const d = JSON.parse(localStorage.getItem(KEY) || '{}')
     for (const k of FIELDS) if (k in d && typeof d[k] === typeof settings[k]) settings[k] = d[k]
     for (const k in prefs) if (typeof d[k] === typeof prefs[k]) prefs[k] = d[k]
+    loadOptions(d.opt); loadBinds(d.binds)
     if (!validLoadout(prefs.loadout)) prefs.loadout = [...DEFAULT_LOADOUT]
     if (!['easy', 'normal', 'hard', 'elite'].includes(prefs.level)) prefs.level = 'normal'
     if (!MAPS[prefs.map]) prefs.map = DEFAULT_MAP
   } catch { /* 存档损坏时用默认值 */ }
 }
 export function savePrefs() {
-  try { localStorage.setItem(KEY, JSON.stringify({ ...Object.fromEntries(FIELDS.map((k) => [k, settings[k]])), ...prefs })) } catch { /* 隐私模式 */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ ...Object.fromEntries(FIELDS.map((k) => [k, settings[k]])), ...prefs, opt, binds })) } catch { /* 隐私模式 */ }
 }
 export function pickTier() {
   const q = new URLSearchParams(location.search).get('q')

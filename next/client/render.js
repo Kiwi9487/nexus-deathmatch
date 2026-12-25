@@ -1,5 +1,6 @@
 /* 渲染管线。高/中画质：HDR + MSAA → 泛光 → 调色；低画质：直接画到屏幕，用同一条色调曲线。 */
 import * as THREE from 'three'
+import { opt } from './options.js'
 import { U } from './shading.js'
 
 export const TIERS = {
@@ -71,10 +72,10 @@ export class Post {
         for (int i = 0; i < 9; i++) { float f = float(i) / 8.0, k = 1.0 - f * 0.55; vec2 q = v + d * f; vec4 c = texture2D(t, clamp(q, 0.001, 0.999)); vec2 e = (q - sun.xy) * vec2(sun.z, 1.0);
           a += k * (first > 0.5 ? (1.0 - c.a) * exp(-dot(e, e) * 5.0) : c.r); w += k; }
         gl_FragColor = vec4(a / w, 0.0, 0.0, 1.0); }`, { t: { value: null }, sun: { value: new THREE.Vector3() }, len: { value: 1 }, first: { value: 1 } })
-    this.fm = mk(`varying vec2 v; uniform sampler2D t; uniform sampler2D b; uniform sampler2D ray; uniform vec3 rayC; uniform vec2 px; uniform float time, hurt, dead, sharp, eye;
+    this.fm = mk(`varying vec2 v; uniform sampler2D t; uniform sampler2D b; uniform sampler2D ray; uniform vec3 rayC; uniform vec2 px; uniform float time, hurt, dead, sharp, eye, glow, grain;
       ${TONE}
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + time) * 43758.5453); }
-      vec3 g(vec2 u){ return nxTone((texture2D(t, u).rgb + texture2D(b, u).rgb * 0.055) * eye + texture2D(ray, u).r * rayC); }
+      vec3 g(vec2 u){ return nxTone((texture2D(t, u).rgb + texture2D(b, u).rgb * glow) * eye + texture2D(ray, u).r * rayC); }
       void main(){
         vec3 c = g(v);
         if (sharp > 0.0) { vec3 n = (g(v + vec2(px.x, 0.0)) + g(v - vec2(px.x, 0.0)) + g(v + vec2(0.0, px.y)) + g(v - vec2(0.0, px.y))) * 0.25; c = clamp(c + clamp(c - n, -0.12, 0.12) * sharp, 0.0, 1.0); }
@@ -83,9 +84,9 @@ export class Post {
         c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(0.92, 0.95, 1.0) * 0.8, dead);
         c = mix(c, vec3(0.45, 0.02, 0.01), clamp(hurt * smoothstep(0.08, 0.5, r2), 0.0, 0.6));
         c = pow(c, vec3(1.0 / 2.2));
-        c += (h(gl_FragCoord.xy) - 0.5) * 0.016;
+        c += (h(gl_FragCoord.xy) - 0.5) * grain;
         gl_FragColor = vec4(c, 1.0);
-      }`, { t: { value: null }, b: { value: null }, ray: { value: null }, rayC: { value: new THREE.Vector3() }, px: { value: new THREE.Vector2() }, time: { value: 0 }, hurt: { value: 0 }, dead: { value: 0 }, sharp: { value: 0.45 }, eye: { value: 1 } })
+      }`, { t: { value: null }, b: { value: null }, ray: { value: null }, rayC: { value: new THREE.Vector3() }, px: { value: new THREE.Vector2() }, time: { value: 0 }, hurt: { value: 0 }, dead: { value: 0 }, sharp: { value: 0.45 }, eye: { value: 1 }, glow: { value: 0 }, grain: { value: 0 } })
   }
   setSize(w, h) {
     this.main.setSize(w, h); this.prev.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1)); U.nxPrevOn.value = 0
@@ -110,7 +111,8 @@ export class Post {
       R.t.value = this.down[0].texture; R.len.value = 0.8; R.first.value = 1; this._pass(this.rm, this.rays[0])
       R.t.value = this.rays[0].texture; R.len.value = 0.1; R.first.value = 0; this._pass(this.rm, this.rays[1])
     }
-    f.ray.value = this.rays[1].texture; f.rayC.value.copy(sunC).multiplyScalar(Math.max(0, sun.z))
+    f.ray.value = this.rays[1].texture; f.rayC.value.copy(sunC).multiplyScalar(opt.rays ? Math.max(0, sun.z) : 0)
+    f.sharp.value = opt.sharp; f.glow.value = opt.bloom ? 0.055 : 0; f.grain.value = opt.grain ? 0.016 : 0.004
     f.t.value = this.main.texture; f.b.value = src.texture; f.time.value = time % 10; f.hurt.value = hurt; f.dead.value = dead
     this._pass(this.fm, null)
   }

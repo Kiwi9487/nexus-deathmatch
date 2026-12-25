@@ -2,6 +2,7 @@
 import * as THREE from 'three'
 import { LOOK } from './arsenal.js'
 import { POSES, Rig, mixPose, supportPose } from './rig.js'
+import { opt } from './options.js'
 import { refine } from './skin.js'
 import { patch, probeUniform } from './shading.js'
 import { rifleMaterial } from './character.js'
@@ -150,11 +151,11 @@ export class ViewModel {
     const H = innerHeight, k = 2 * Math.tan(cam.fov * Math.PI / 360), D = 2.2, unit = k * D / H, size = this.m.box.getSize(V()), mid = this.m.box.getCenter(V()), long = Math.max(size.z, 0.42)
     const scale = Math.min(rect.width * unit * 0.92 / long, rect.height * unit * 0.8 / size.y) * (0.9 + 0.1 * out3(spin.pop)), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(spin.pitch + 0.10, Math.PI / 2 + 0.32 + spin.yaw, 0, 'XYZ'))
     const at = V((rect.left + rect.width / 2 - innerWidth / 2) * unit, (H / 2 - rect.top - rect.height / 2) * unit, -D).sub(mid.multiplyScalar(scale).applyQuaternion(q))
-    this.root.position.copy(cam.position); this.root.quaternion.copy(cam.quaternion)
+    this.root.position.copy(cam.position); this.root.quaternion.copy(cam.quaternion); this.root.scale.x = 1
     this.gun.matrix.compose(at, q, V(scale, scale, scale)); this.gun.matrixWorldNeedsUpdate = true
   }
   update(s, look, camera, dt, time) {
-    this.arms.visible = true
+    this.arms.visible = true; this.root.scale.x = opt.side === 'left' ? -1 : 1
     // 换枪：先把旧枪压下去，再把新枪举上来
     if (s.gun !== this.id) { if (s.equipT > 0 && this.id && this.sw < 0.1) this.sw += dt; else { this.equip(s.gun); this.sw = 0 } } else this.sw = 0
     const L = this.L, w = this.w
@@ -163,12 +164,13 @@ export class ViewModel {
     const a = this.adsK = ease(s.ads), free = 1 - a * 0.88
     const sp = Math.hypot(s.vel[0], s.vel[2]) / w.speed, side = (Math.cos(s.yaw) * s.vel[0] - Math.sin(s.yaw) * s.vel[2]) / w.speed
     this.bobA = damp(this.bobA, s.ground ? clamp(sp, 0, 1) : 0, 12, dt); const b0 = Math.floor(this.bob / Math.PI); this.bob += dt * sp * w.speed * Math.PI / (sp > 0.62 ? 2.05 : 1.35)          // 和脚步声同一个步幅
-    if (Math.floor(this.bob / Math.PI) !== b0 && s.ground) { this.land.v -= 0.10 * clamp(sp, 0, 1) * free; this.kickR.v += (b0 & 1 ? 0.12 : -0.12) * free }
+    if (Math.floor(this.bob / Math.PI) !== b0 && s.ground) { this.land.v -= 0.10 * clamp(sp, 0, 1) * free * opt.bob; this.kickR.v += (b0 & 1 ? 0.12 : -0.12) * free }
     this.run = damp(this.run, sp > 0.8 && !s.ads && s.reloadT <= 0 && s.equipT <= 0 && this.trig < 0.05 ? 1 : 0, 7, dt); this.trig = Math.max(0, this.trig - dt * 1.4); this.air.to = s.ground ? 0 : clamp(-s.vel[1] * 0.010, -0.05, 0.05)
     this.swayX.to = clamp(-look.dx * 0.0011, -0.055, 0.055); this.swayY.to = clamp(look.dy * 0.0011, -0.05, 0.05); this.strafe.to = side
     for (const k of ['kickZ', 'kickP', 'kickR', 'kickY', 'swayX', 'swayY', 'land', 'strafe', 'air']) this[k].step(dt)
     const p = this.hipP.clone().lerp(this.adsP, a), e = [lerp(HIP.r.x, 0, a), lerp(HIP.r.y, 0, a), lerp(HIP.r.z, 0, a)]
-    const b = this.bobA * free
+    p.x += opt.gunX * 0.01 * (1 - a); p.y += opt.gunY * 0.01 * (1 - a); p.z += opt.gunZ * 0.01 * (1 - a)      // 玩家自定的持枪位置，开镜时回到正中
+    const b = this.bobA * free * opt.bob
     p.x += Math.cos(this.bob) * 0.0085 * b + this.strafe.x * -0.006 * free; p.y += -Math.abs(Math.sin(this.bob)) * 0.010 * b + Math.sin(time * 1.6) * 0.0014 * free + this.land.x * lerp(1, 0.5, a) - s.crouch * 0.008 * free
     p.z += this.kickZ.x * 0.95 + this.bobA * 0.012 * free
     e[0] += this.kickP.x * 0.75 + this.swayY.x * 0.9 * lerp(1, 0.35, a) + this.land.x * 1.2 + Math.sin(this.bob * 2) * 0.005 * b
@@ -274,7 +276,7 @@ export class ViewModel {
   muzzle(camera, vcam, out) {
     out.copy(this.muzzleLocal).applyMatrix4(this.gun.matrix)
     const k = Math.tan(camera.fov * Math.PI / 360) / Math.tan(vcam.fov * Math.PI / 360)
-    out.x *= k; out.y *= k
+    out.x *= opt.side === 'left' ? -k : k; out.y *= k
     return out.applyQuaternion(camera.quaternion).add(camera.position)
   }
 }

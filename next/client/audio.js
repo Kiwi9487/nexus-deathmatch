@@ -1,5 +1,6 @@
 /* 程序合成的音效：没有任何外部采样。启动时离线渲染成缓冲，播放只剩定位、遮挡与混响。
  * 分三条总线：sfx（世界）进压缩器；ui（命中、击杀反馈）独立，响起时把世界声压低一点，更有冲击力；amb 是环境声。 */
+import { opt } from './options.js'
 import { settings } from '../../src/config.js'
 
 const rnd = (a, b) => a + Math.random() * (b - a)
@@ -233,7 +234,7 @@ export class Audio {
     if (wet) { const w = c.createGain(); w.gain.value = wet; out.connect(w).connect(this.send) }
     if (hall) { const w = c.createGain(); w.gain.value = hall; out.connect(w).connect(this.hall) }
     if (pos) {
-      const p = c.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 2.2; p.rolloffFactor = 0.95
+      const p = c.createPanner(); p.panningModel = opt.hrtf ? 'HRTF' : 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 2.2; p.rolloffFactor = 0.95
       if (p.positionX) { p.positionX.value = pos[0]; p.positionY.value = pos[1]; p.positionZ.value = pos[2] } else p.setPosition(...pos)
       out.connect(p); out = p
     }
