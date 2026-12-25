@@ -9,7 +9,7 @@ const browser = await puppeteer.launch({
 })
 const page = await browser.newPage()
 await page.setViewport({ width: 1280, height: 720 })
-await page.goto('http://localhost:5173/', { waitUntil: 'domcontentloaded', timeout: 30000 })
+await page.goto('http://localhost:5173/classic/', { waitUntil: 'domcontentloaded', timeout: 30000 })
 await new Promise((r) => setTimeout(r, 3000))
 await page.click('#btn-start')
 await new Promise((r) => setTimeout(r, 5000))
@@ -58,7 +58,7 @@ await page.screenshot({ path: 'test/vis-awing.png' })
 
 // 分析
 const page2 = await browser.newPage()
-await page2.goto('http://localhost:5173/', { waitUntil: 'domcontentloaded', timeout: 30000 })
+await page2.goto('http://localhost:5173/classic/', { waitUntil: 'domcontentloaded', timeout: 30000 })
 await new Promise((r) => setTimeout(r, 1000))
 const results = {}
 for (const name of ['bot', 'decor', 'awing']) {

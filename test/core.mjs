@@ -1,4 +1,5 @@
 /* 核心模拟测试：不需要浏览器。node test/core.mjs */
+import { MAPS } from '../next/core/maps/index.js'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createWorld } from '../next/core/world.js'
@@ -9,7 +10,7 @@ import { AIM, BTN, DT, MOVE } from '../next/core/constants.js'
 import { WEAPONS, damageAt, validLoadout } from '../next/core/weapons.js'
 
 const RIFLE = WEAPONS.nx4
-const layout = JSON.parse(fs.readFileSync(new URL('../next/core/layout.json', import.meta.url)))
+const layout = MAPS.yard
 const world = createWorld(layout), nav = createNav(world)
 let n = 0
 const test = (name, f) => { f(); n++; console.log('✅', name) }
@@ -103,9 +104,13 @@ test('确定性：同样的指令重放，结果逐字节一致；快照可以�
   assert.equal(snapshot(s2), snapshot(s)); assert.equal(snapshot(restore(snapshot(s))), snapshot(s))
 })
 test('AI 对战 4 分钟：双方都有击杀，不出界、不卡死', () => {
-  const { s, log } = duel(240, 21), c = (k) => log.filter((x) => x === k).length
-  console.log('   击杀', s.players.map((p) => `${p.name}:${p.kills}`).join(' '), '开枪', c('shot'), '命中率', s.players.map((p) => (p.hits / p.shots * 100).toFixed(0) + '%').join(' '), '爆头', s.players.map((p) => p.heads).join('/'))
-  assert.ok(s.players.every((p) => p.kills > 2)); assert.equal(s.players[0].deaths, s.players[1].kills)
+  let weak = 0
+  for (const seed of [21, 22, 23]) {
+    const { s, log } = duel(240, seed), c = (k) => log.filter((x) => x === k).length
+    console.log('   击杀', s.players.map((p) => `${p.name}:${p.kills}`).join(' '), '开枪', c('shot'), '命中率', s.players.map((p) => (p.hits / p.shots * 100).toFixed(0) + '%').join(' '), '爆头', s.players.map((p) => p.heads).join('/'))
+    weak += s.players[1].kills; assert.ok(s.players[0].kills > 10); assert.equal(s.players[0].deaths, s.players[1].kills)
+  }
+  assert.ok(weak >= 9, `弱的一方三局只有 ${weak} 次击杀`)
 })
 test('敌人水平逐级变强', () => {
   const fight = (x, y, seed) => {
@@ -115,7 +120,7 @@ test('敌人水平逐级变强', () => {
     return s.players.map((p) => p.kills)
   }
   for (const [x, y, need] of [['easy', 'normal', 2], ['normal', 'hard', 2], ['hard', 'elite', 1.5]]) {
-    const r = [3, 14].map((k) => fight(x, y, k)).reduce((m, v) => [m[0] + v[0], m[1] + v[1]]); console.log(`   ${x} ${r[0]} : ${r[1]} ${y}`); assert.ok(r[1] >= r[0] * need, `${x} 对 ${y} 差距不够`)
+    const r = [3, 14, 40, 41, 42, 43].map((k) => fight(x, y, k)).reduce((m, v) => [m[0] + v[0], m[1] + v[1]]); console.log(`   ${x} ${r[0]} : ${r[1]} ${y}`); assert.ok(r[1] >= r[0] * need, `${x} 对 ${y} 差距不够`)
   }
 })
 test('多人混战：四种水平、多种枪同场，不报错不出界', () => {
@@ -126,5 +131,29 @@ test('多人混战：四种水平、多种枪同场，不报错不出界', () =>
     for (const p of s.players) if (p.alive) assert.ok(Math.abs(p.pos[0]) < world.size[0] / 2 && Math.abs(p.pos[2]) < world.size[1] / 2 && p.pos[1] > -0.01, `出界 ${p.pos}`)
   }
   console.log('   击杀', s.players.map((p) => p.kills).join(' '), '用过', used.size, '把枪'); assert.ok(s.players.reduce((a, p) => a + p.kills, 0) > 15)
+})
+for (const [id, map] of Object.entries(MAPS)) test(`地图 ${id}：出生点能站人、彼此连通、不被直视，满员混战不出界`, () => {
+  const w = createWorld(map), v = createNav(w), eye = (p) => [p.x, p.y + 1.6, p.z]
+  assert.ok(w.spawns.length >= Math.max(...map.enemies) + 1, '出生点不够')
+  let seen = 0
+  for (const a of w.spawns) {
+    assert.ok(a.y > -0.01 && !w.blocked(a.x, a.z, a.y + 0.05, a.y + 1.8, 0.36), `出生点卡住 ${a.x},${a.z}`)
+    for (const b of w.spawns) {
+      if (a === b) continue
+      const path = v.path([a.x, a.y, a.z], [b.x, b.y, b.z]), end = path.at(-1); assert.ok(end && Math.hypot(end[0] - b.x, end[2] - b.z) < 0.8, `走不到 ${a.x},${a.z} 到 ${b.x},${b.z}`)
+      const o = eye(a), e = eye(b), d = Math.hypot(e[0] - o[0], e[1] - o[1], e[2] - o[2]); if (w.raycast(o, [(e[0] - o[0]) / d, (e[1] - o[1]) / d, (e[2] - o[2]) / d], d).t >= d - 0.01) seen++
+    }
+  }
+  const pairs = w.spawns.length * (w.spawns.length - 1)
+  const s = createState(9), sim = createSim(w, s), k = Math.max(...map.enemies) + 1, bots = []; s.phase = 'live'; s.timeLeft = 1e9
+  for (let i = 0; i < k; i++) { addPlayer(s, i + 1, 'P' + i, true); bots.push(createBot(sim, v, i + 1, ['normal', 'hard', 'elite'][i % 3], i)) }
+  const still = s.players.map(() => 0); let worst = 0
+  for (let i = 0; i < 100 * 64 && s.phase === 'live'; i++) {
+    for (const e of sim.step(Object.fromEntries(bots.map((b, j) => [j + 1, b.think()])))) if (e.t === 'shot') bots.forEach((b, j) => { if (j + 1 !== e.id) b.hear(e.from, WEAPONS[e.gun].loud) })
+    s.players.forEach((p, j) => { if (!p.alive) { still[j] = 0; return } assert.ok(Math.abs(p.pos[0]) < w.size[0] / 2 && Math.abs(p.pos[2]) < w.size[1] / 2 && p.pos[1] > -0.01, `出界 ${p.pos}`); still[j] = Math.hypot(p.vel[0], p.vel[2]) < 0.05 ? still[j] + 1 : 0; worst = Math.max(worst, still[j]) })
+  }
+  const kills = s.players.reduce((q, p) => q + p.kills, 0)
+  console.log(`   ${k} 人 ${(s.tick / 64) | 0} 秒 击杀 ${kills}，出生点互相看得见 ${(seen / pairs * 100).toFixed(0)}%，最长站住不动 ${(worst / 64).toFixed(1)} 秒`)
+  assert.ok(seen / pairs < (w.size[0] > 40 ? 0.26 : 0.7), '出生点太暴露'); assert.ok(kills > k); assert.ok(worst < 64 * 12, '有人卡住')
 })
 console.log(`\n${n} 项通过`)

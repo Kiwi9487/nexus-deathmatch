@@ -71,6 +71,13 @@ export class Effects {
   _add(o) { if (this.p.length >= MAX) this.p.shift(); this.p.push(o) }
   light(pos, power = 9) { U.nxFlash.value.set(pos.x, pos.y, pos.z, power); this.flashA = 0.05 }
   enemyFlash(pos, k = 1) { this.fl.position.copy(pos); this.fl.material.rotation = Math.random() * 6.28; this.fl.scale.setScalar(rnd(0.34, 0.5) * k); this.fl.visible = true; this.flashT = 0.045; this.light(pos, 7 * k) }
+  /* 枪口的烟：k 是这把枪的火药量，开镜时淡一些免得挡住目标 */
+  smoke(at, dir, k, amb, ads = 0) {
+    const L = 0.35 + (amb || 0.5) * 1.1, c = [0.62 * L, 0.61 * L, 0.6 * L], n = k > 1.6 ? 4 : 2
+    for (let i = 0; i < n; i++) { const v = dir.clone().multiplyScalar(rnd(0.8, 3.2) * Math.sqrt(k)).add(V(rnd(-0.25, 0.25), rnd(0.05, 0.45), rnd(-0.25, 0.25))); this._add({ p: at.clone(), v, drag: 5, g: -0.25, s: 0.014, grow: rnd(0.10, 0.2) * Math.sqrt(k), c, a: rnd(0.10, 0.17) * (1 - ads * 0.65), life: rnd(0.45, 0.95), t: 0, r: rnd(0, 6.28), rv: rnd(-0.6, 0.6) }) }
+  }
+  /* 打热了的枪管停火后飘出的一缕青烟 */
+  wisp(at, amb, a) { const L = 0.35 + (amb || 0.5) * 1.1; this._add({ p: at.clone(), v: V(rnd(-0.03, 0.03), rnd(0.22, 0.36), rnd(-0.03, 0.03)), drag: 0.8, g: -0.1, s: 0.004, grow: rnd(0.03, 0.055), c: [0.62 * L, 0.64 * L, 0.68 * L], a: 0.16 * a, life: rnd(0.7, 1.2), t: 0, r: rnd(0, 6.28), rv: rnd(-1, 1) }) }
   tracer(a, b, cam) {
     const o = this.tr[this.ti = (this.ti + 1) % TRACERS], d = a.distanceTo(b)
     if (d < 1.5) return
@@ -95,6 +102,12 @@ export class Effects {
     const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), N).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), rnd(0, 6.28))), sz = mat === 'metal' ? rnd(0.05, 0.07) : rnd(0.08, 0.13)
     this.holes.setMatrixAt(this.hi, new THREE.Matrix4().compose(P.addScaledVector(N, -0.004), q, V(sz, sz, sz))); this.hi = (this.hi + 1) % HOLES
     this.holes.count = Math.max(this.holes.count, this.hi || HOLES); this.holes.instanceMatrix.needsUpdate = true
+  }
+  /* 水花：一圈向上溅开的细水珠，加一小团水雾 */
+  splash(at, amb, k = 1) {
+    const L = 0.5 + (amb || 0.5) * 1.4, c = [0.72 * L, 0.78 * L, 0.82 * L]
+    for (let i = 0; i < 12 * k + 3; i++) { const a = rnd(0, 6.28), r = rnd(0.3, 1.5) * (0.6 + k * 0.4); this._add({ p: V(at[0], at[1] + 0.02, at[2]), v: V(Math.cos(a) * r, rnd(1, 3.4) * (0.45 + k * 0.55), Math.sin(a) * r), drag: 0.6, g: 10, s: rnd(0.005, 0.013), grow: 0, c, a: 0.75, life: rnd(0.3, 0.6), t: 0, r: 0, rv: 0 }) }
+    for (let i = 0; i < 3 * k; i++) this._add({ p: V(at[0], at[1] + 0.03, at[2]), v: V(rnd(-0.4, 0.4), rnd(0.8, 2), rnd(-0.4, 0.4)), drag: 4, g: 5, s: 0.04, grow: rnd(0.12, 0.3), c, a: 0.22, life: rnd(0.25, 0.45), t: 0, r: rnd(0, 6.28), rv: 0 })
   }
   body(at, dir, zone, amb) {
     const P = V(...at), D = V(...dir), L = (amb || 0.5) * 1.3, n = zone === 'head' ? 9 : 6

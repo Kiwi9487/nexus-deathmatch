@@ -10,7 +10,7 @@ const page = await browser.newPage()
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()) })
-await page.goto('http://localhost:5173/', { waitUntil: 'domcontentloaded', timeout: 30000 })
+await page.goto('http://localhost:5173/classic/', { waitUntil: 'domcontentloaded', timeout: 30000 })
 await new Promise((r) => setTimeout(r, 2500))
 await page.click('#btn-training')
 await new Promise((r) => setTimeout(r, 1500))

@@ -8,7 +8,7 @@ const browser = await puppeteer.launch({
 })
 const page = await browser.newPage()
 await page.setViewport({ width: 1280, height: 720 })
-await page.goto('http://localhost:5173/', { waitUntil: 'domcontentloaded', timeout: 30000 })
+await page.goto('http://localhost:5173/classic/', { waitUntil: 'domcontentloaded', timeout: 30000 })
 await new Promise((r) => setTimeout(r, 3000))
 
 // 菜单截图
@@ -50,7 +50,7 @@ await page.screenshot({ path: 'test/ver-catwalk.png' })
 // 分析截图（base64 注入）
 import fs from 'node:fs'
 const page2 = await browser.newPage()
-await page2.goto('http://localhost:5173/', { waitUntil: 'domcontentloaded', timeout: 30000 })
+await page2.goto('http://localhost:5173/classic/', { waitUntil: 'domcontentloaded', timeout: 30000 })
 await new Promise((r) => setTimeout(r, 1000))
 const results = {}
 for (const name of ['menu', 'play', 'fountain', 'catwalk']) {
