@@ -43,7 +43,7 @@ export class Character {
       const g = o.geometry, fine = this.q.fine && !this.self && o.isSkinnedMesh && !o.material.transparent
       if (g.attributes.color) { g.setAttribute('ao', g.attributes.color); g.deleteAttribute('color') }
       o.frustumCulled = false
-      o.material = patch(o.material.clone(), 'probe', { taps: Math.min(this.q.taps, 5), probe: this.probe, rim: this.self ? null : this.rimU, spec: o.material.transparent ? 0.3 : 1.6, ao: g.attributes.ao ? 0.8 : 0, body: !this.q.post || this.self || !o.material.normalMap || o.material.transparent ? '' : /head/.test(o.material.name) ? 'skin' : 'cloth' })
+      o.material = patch(o.material.clone(), 'probe', { taps: Math.min(this.q.taps, 5), probe: this.probe, rim: this.self ? null : this.rimU, spec: o.material.transparent ? 0.3 : 1.6, ao: g.attributes.ao ? 0.8 : 0, body: !this.q.post || !o.material.normalMap || o.material.transparent ? '' : /head/.test(o.material.name) ? 'skin' : 'cloth' })
       o.material.metalnessMap = null; o.material.metalness = 0; o.material.vertexColors = false; o.material.color.multiplyScalar(1.12)
       if (fine) { const c = o.clone(); c.geometry = g.userData.fine ||= refine(g); c.skeleton = o.skeleton; c.material = o.material; c.visible = false; o.parent.add(c); this.fine.push([o, c]) }
     }
@@ -185,6 +185,8 @@ export class Character {
   fire() { this.kick = Math.min(2.2, this.L.kick ** 0.7) }
   muzzle(out) { return out.set(...this.L.muzzle).applyMatrix4(this.gun.matrix).applyMatrix4(this.root.matrixWorld) }
   setVisible(v) { this.root.visible = v }
+  /* 自己阵亡时镜头退到身外：把平时只投影的完整身体和枪显示出来 */
+  ghost(on) { this.root.traverse((o) => { if (!o.isMesh) return; if (o.userData.full ??= !!o.userData.shadowOnly) { o.visible = on; o.userData.shadowOnly = !on } else if (o.userData.noShadow) o.visible = !on }) }
   revive() { if (this.next) this._dress(this.next); this.dead = false; this.face = null; this.swapT = this.dip = this.wasAir = 0; this.sway = { x: 0, z: 0, vx: 0, vz: 0 }; this.pv = [0, 0]; this.turnT = 9; this.speed = this.dir = this.kick = this.flinch = this.lean = 0; this.gun.visible = true }
 
   /* ---------- 布娃娃：关节点 + 距离约束 ---------- */

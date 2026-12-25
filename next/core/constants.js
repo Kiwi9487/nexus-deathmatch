@@ -12,7 +12,8 @@ export const BTN = {
 export const MATCH = {
   firstTo: CFG.match.firstTo,
   timeSec: CFG.match.timeMinutes * 60,
-  respawn: 1.5,                           // 死斗要快：原版是 3 秒
+  respawn: 2.8,                           // 看完倒地和击杀者的镜头
+  skip: 1.2,                              // 过了这么久，重新按开火或跳跃就立刻重生
   invuln: 1.0,
   countdown: CFG.match.countdown,
 }

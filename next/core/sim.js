@@ -11,7 +11,7 @@ export function createState(seed = 1) {
 export function addPlayer(state, id, name, isBot = false, load = DEFAULT_LOADOUT) {
   const p = {
     id, name, isBot, pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, ground: true, crouch: 0,
-    hp: BODY.hp, armor: BODY.armor, alive: false, respawnT: 0, invuln: 0,
+    hp: BODY.hp, armor: BODY.armor, alive: false, respawnT: 0, free: false, invuln: 0,
     load: [...load], cur: 0, gun: load[0], mags: load.map((g) => WEAPONS[g].mag),   // 主武器、副武器
     mag: WEAPONS[load[0]].mag, reloadT: 0, cool: 0, equipT: 0, ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, trig: false, want: 0, burst: 0,
     jumpHeld: false, stepD: 0, killer: null,
@@ -99,7 +99,8 @@ export function createSim(world, state) {
     if (state.phase !== 'end') {
       for (const p of state.players) {
         if (!p.alive) {
-          p.respawnT -= DT
+          const press = !!((cmds[p.id]?.buttons || 0) & (BTN.FIRE | BTN.JUMP)); if (!press) p.free = true      // 阵亡时还按着开火不算
+          p.respawnT -= DT; if (press && p.free && p.respawnT < MATCH.respawn - MATCH.skip) p.respawnT = 0
           if (p.respawnT <= 0) { spawn(p); ev.push({ t: 'spawn', id: p.id }) }
           continue
         }
@@ -265,7 +266,7 @@ export function createSim(world, state) {
     const kill = v.hp <= 0
     ev.push({ t: 'hit', id: v.id, by: by.id, zone, dmg, at, dir, kill })
     if (!kill) return
-    v.hp = 0; v.alive = false; v.deaths++; v.streak = 0; v.respawnT = MATCH.respawn; v.killer = by.id
+    v.hp = 0; v.alive = false; v.deaths++; v.streak = 0; v.respawnT = MATCH.respawn; v.free = false; v.killer = by.id
     by.kills++; by.streak++; by.best = Math.max(by.best, by.streak)
     by.hp = BODY.hp; by.armor = BODY.armor; refill(by); by.reloadT = 0             // 死斗规则：击杀回满
     ev.push({ t: 'kill', id: v.id, by: by.id, zone, at, dir, gun: by.gun })

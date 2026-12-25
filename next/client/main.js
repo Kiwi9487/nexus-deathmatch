@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { settings } from '../../src/config.js'
 import { input } from '../../src/input.js'
 import { touch } from '../../src/touch.js'
-import { BTN } from '../core/constants.js'
+import { BTN, MATCH } from '../core/constants.js'
 import { MAPS } from '../core/maps/index.js'
 import { WEAPONS, gunOf } from '../core/weapons.js'
 import { RAD, clamp, damp, lerp, wrap } from '../core/math.js'
@@ -14,6 +14,7 @@ import { eyeHeight, rayPlayer, spreadDeg } from '../core/sim.js'
 import { Audio } from './audio.js'
 import { CAST, loadAssets, loadMap, loadSkin } from './assets.js'
 import { Character } from './character.js'
+import { DeathCam, FREEZE } from './deathcam.js'
 import { Effects } from './fx.js'
 import { keys } from './binds.js'
 import { RIM, binds, opt } from './options.js'
@@ -33,7 +34,7 @@ for (const t of ['pointerup', 'touchend', 'keydown']) addEventListener(t, () => 
 const game = { state: 'load', pause }                       // touch.js 读取 state 与 pause()
 const avatar = { alive: false }
 const probes = new Probes()
-let stage, vm, fx, ses, kit, mapId, chars = [], body, poser, arsenal, slot = -1, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0, low = 0
+let stage, vm, fx, ses, kit, mapId, chars = [], body, poser, arsenal, slot = -1, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, dcam = new DeathCam(), tally = {}, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0, low = 0
 
 const ui = new UI(document.getElementById('ui'), {
   click: () => { audio.start(); audio.play('click', { bus: 'ui', gain: 0.6 }) },
@@ -109,10 +110,10 @@ function toMenu() {
   if (document.pointerLockElement) document.exitPointerLock()
 }
 function start() {
-  ses.start({ name: s('you'), enemies: NAMES.slice(0, enemies()), level: prefs.level, load: prefs.loadout }); body.revive(); slot = -1; low = 0
+  ses.start({ name: s('you'), enemies: NAMES.slice(0, enemies()), level: prefs.level, load: prefs.loadout }); body.revive(); body.ghost(false); slot = -1; low = 0
   chars.forEach((c, i) => { c.revive(); c.root.visible = i < enemies() })
   look.yaw = ses.me.yaw; look.pitch = 0; latch = 0; camS = { step: 0, dead: 0, fov: 70 }; count = 0; fx.clear()
-  ui.menu(false); ui.el.panel.hidden = true; ui.battle(true); audio.start()
+  tally = {}; ui.menu(false); ui.el.panel.hidden = true; ui.battle(true); audio.start()
   game.state = 'play'; capture()
 }
 async function capture() {
@@ -128,6 +129,7 @@ async function capture() {
 function pause(view) { if (game.state !== 'play') return; game.state = 'pause'; input.mouse.left = input.mouse.right = false; keys.clear(); if (view === 'arsenal') ui.arsenal('pause'); else ui.settings('pause'); if (document.pointerLockElement) document.exitPointerLock() }
 function resume() { ui.el.panel.hidden = true; ui.view = null; ui.shown = null; game.state = 'play'; audio.start(); capture() }
 document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (!touch.enabled) input.setLocked(on); if (!on && game.state === 'play' && !touch.enabled) pause() })
+addEventListener('pointerdown', () => { if (touch.enabled && game.state === 'play' && camS.dead) latch |= BTN.FIRE })      // 触屏：阵亡后点一下立刻重生
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause() })
 const isArms = (c) => c && binds.arms.includes(c)
 addEventListener('keydown', (e) => { if (e.repeat) return; if ((e.code === 'Escape' || (isArms(e.code) && ui.view === 'arsenal')) && game.state === 'pause') resume(); else if (isArms(e.code) && game.state === 'play') pause('arsenal'); if (game.state === 'play' && (e.ctrlKey || e.altKey || /^(Space|Tab|Arrow|F\d|Alt|Quote|Slash)/.test(e.code))) e.preventDefault() })
@@ -193,13 +195,17 @@ function react(e) {
     if (e.n && e.n[1] > 0.9 && wetAt(e.to)) { fx.splash(e.to, amb(e.to), 1.3); audio.play('splash', at(e.to, { gain: 0.5, delay: 0.02 })) } else if (e.n) { fx.impact(e.to, e.n, e.mat, e.dir, amb(e.to)); audio.play(IMPACT[e.mat] || 'stone', at(e.to, { gain: 0.45, delay: 0.02 })); if (Math.random() < (e.mat === 'metal' ? 0.3 : 0.06)) audio.play('ricochet', at(e.to, { gain: 0.3, delay: 0.03 })) }
     e.more?.forEach((r, i) => { if (r.n) fx.impact(r.to, r.n, r.mat, r.dir, amb(r.to), true); if (i % 4 === 0) fx.tracer(from, V(r.to), stage.camera) })
   } else if (e.t === 'hit') {
+    if (!e.block && (mine || e.by === me.id)) { const q = tally[mine ? e.by : e.id] ||= { out: 0, outN: 0, in: 0, inN: 0 }; if (mine) { q.in += e.dmg; q.inN++ } else { q.out += e.dmg; q.outN++ } }
     if (e.by === me.id && !e.block) { ui.hitMark(e.zone, e.kill, e.dmg); if (!e.kill) audio.play(e.zone === 'head' ? 'head' : 'hit', { bus: 'ui', gain: 0.8 }); audio.play('flesh', at(e.at, { gain: 0.9 })); fx.body(e.at, e.dir, e.zone, amb(e.at)); c.hit(e.dir, e.zone) }
     if (mine && !e.block) { stage.hurt = Math.min(1, stage.hurt + 0.55); audio.play('hurt', { gain: 0.8 }); ui.from3d(ses.state.players.find((p) => p.id === e.by).pos.slice()); vm.kickR.v += (Math.random() - 0.5) * 2; vm.kickP.v -= 0.5; if (navigator.vibrate) navigator.vibrate(25) }
   } else if (e.t === 'kill') {
     ui.kill(name(e.by), name(e.id), e.zone === 'head', e.by === me.id, e.gun)
     if (e.by === me.id) { ui.killed(name(e.id), e.zone === 'head', me.streak); audio.kill(me.streak, e.zone === 'head'); if (navigator.vibrate) navigator.vibrate(me.streak > 2 ? [30, 30, 45] : 35) }
-    if (c) { c.update(who, 0, time); c.die(ses.world, who, e.dir, e.zone); audio.play('land', at(who.pos, { gain: 0.9, delay: 0.45 })) } else { camS.dead = 0.0001; camS.killer = e.by; audio.play('down', { bus: 'ui', gain: 0.7 }); audio.play('land', { gain: 0.8, delay: 0.25 }) }
-  } else if (e.t === 'spawn') { if (c) c.revive(); else { look.yaw = me.yaw; look.pitch = 0; camS.dead = 0; camS.step = 0; stage.hurt = 0; audio.play('gear', { gain: 0.8 }); audio.play('draw', { gain: 0.6, delay: 0.1 }) } } else if (e.t === 'step') {
+    if (c) { c.update(who, 0, time); c.die(ses.world, who, e.dir, e.zone); audio.play('land', at(who.pos, { gain: 0.9, delay: 0.45 })) } else {
+      camS.dead = 0.0001; camS.killer = e.by; camS.shut = false; camS.how = { gun: e.gun, head: e.zone === 'head' }; camS.tally = { ...tally[e.by] }; stage.hurt = 1; audio.fall(e.zone === 'head')
+      const w = { ...who, yaw: look.yaw, pitch: look.pitch }; body.update(w, 0, time); body.die(ses.world, w, e.dir, e.zone); dcam.start(stage.camera, body.P.pel.p, ses.state.players.find((p) => p.id === e.by), e.dir, e.zone === 'head', ses.world)
+      audio.play('land', { gain: 0.8, delay: 0.25 }) }
+  } else if (e.t === 'spawn') { if (c) { c.revive(); delete tally[e.id] } else { tally = {}; body.revive(); body.ghost(false); ui.fallen(null); ui.blink(); audio.clear(); look.yaw = me.yaw; look.pitch = 0; camS.dead = 0; camS.step = 0; stage.hurt = 0; audio.play('gear', { gain: 0.8 }); audio.play('draw', { gain: 0.6, delay: 0.1 }) } } else if (e.t === 'step') {
     const m = ground(e.pos), wet = wetAt(e.pos), n = wet ? 'stepWet' : m === 'metal' ? 'stepMetal' : m === 'wood' ? 'stepWood' : 'step'
     if (wet && e.loud) fx.splash(e.pos, amb(e.pos), 0.35)
     audio.play(n, mine ? { gain: e.loud ? 0.32 : 0.1 } : at(e.pos, { gain: e.loud ? 1.2 : 0.28 })); if (e.loud && Math.random() < 0.6) audio.play('gear', mine ? { gain: 0.14 } : at(e.pos, { gain: 0.4 }))
@@ -233,22 +239,22 @@ function battle(dt, over) {
   // 镜头：台阶平滑、后坐力直接作用于视线，准星指哪打哪
   camS.step = damp(camS.step + (me.ground && Math.abs(m.pos[1] - (camS.y ?? m.pos[1])) > 0.03 && Math.abs(m.pos[1] - (camS.y ?? 0)) < 0.5 ? (camS.y - m.pos[1]) : 0), 0, 14, dt); camS.y = m.pos[1]
   cam.position.set(m.pos[0], m.pos[1] + eyeHeight(m) + clamp(camS.step, -0.4, 0.4) + vm.land.x * 0.25, m.pos[2])
-  let roll = 0
-  if (camS.dead) {
-    camS.dead = Math.min(1, camS.dead + dt * 2.2); const k = 1 - (1 - camS.dead) ** 3, q = ses.state.players.find((p) => p.id === camS.killer)
-    cam.position.y = lerp(cam.position.y, m.pos[1] + 0.34, k); roll = k * 0.32
-    if (q) { const want = Math.atan2(-(q.pos[0] - cam.position.x), -(q.pos[2] - cam.position.z)); look.yaw += wrap(want - look.yaw) * (1 - Math.exp(-3.5 * dt)); look.pitch = damp(look.pitch, 0.12, 4, dt) }
+  let zoom = 1
+  if (camS.dead && body.dead) {
+    camS.dead += dt; const q = ses.state.players.find((p) => p.id === camS.killer); body.update(m, dt, time); zoom = dcam.update(dt, cam, body, q && mid(q, q.prev ? t : 1))
+    if (dcam.out && !camS.out) { camS.out = true; body.ghost(true) }
+    if (dcam.t > FREEZE && !dcam.lost && !camS.shut) { camS.shut = true; audio.play('freeze', { bus: 'ui', gain: 0.5 }) }
   }
-  cam.rotation.set(look.pitch + m.recP * RAD * (me.alive ? 1 : 0), look.yaw + m.recY * RAD * (me.alive ? 1 : 0), roll, 'YXZ')
+  if (!camS.dead) cam.rotation.set(look.pitch + m.recP * RAD * (me.alive ? 1 : 0), look.yaw + m.recY * RAD * (me.alive ? 1 : 0), 0, 'YXZ')
   const b = baseFov(), a = m.ads * m.ads * (3 - 2 * m.ads)
-  camS.fov = 2 * Math.atan(Math.tan(b * RAD / 2) / lerp(1, gunOf(me).adsZoom, a)) / RAD; cam.fov = camS.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld()
+  camS.fov = 2 * Math.atan(Math.tan(b * RAD / 2) / lerp(1, gunOf(me).adsZoom, me.alive ? a : 0) * zoom) / RAD; cam.fov = camS.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld()
   stage.vcam.fov = lerp(54, 50, a); stage.vcam.updateProjectionMatrix()
   if (keys.hit('inspect') && me.alive) vm.startInspect()
   if (!over.show) vm.update({ ...m, yaw: look.yaw }, mv, cam, dt, time)
   for (const k of vm.cues.splice(0)) { const [n, g, r = 1] = CUE[k]; audio.play(n, { gain: g, rate: r }) }
   // 自己的身体：低头能看见腿，影子投在地上。身体略微后移，不挡视线
   const feet = clamp(-cam.rotation.x, 0, 1.4), back = 0.17 + feet * 0.12, casters = []
-  body.root.visible = me.alive
+  body.root.visible = me.alive || body.dead; if (body.dead) casters.push(body.root)
   if (me.alive) { body.update({ ...m, yaw: look.yaw, pitch: look.pitch, pos: [m.pos[0] + Math.sin(look.yaw) * back, m.pos[1] + camS.step, m.pos[2] + Math.cos(look.yaw) * back] }, dt, time); casters.push(body.root) }
   // 敌人
   ses.state.players.forEach((p, i) => {
@@ -258,12 +264,12 @@ function battle(dt, over) {
   contacts(casters.map((r) => (r === body.root ? body : chars.find((c) => c.root === r))), cam.position)
   fx.update(dt, cam); audio.listener(cam); audio.space(openness(cam.position), dt); if (dt) audio.life(dt, cam.position)
   low = me.alive && me.hp <= 35 ? low - dt : 0; if (low < 0) { low = 0.95; audio.play('beat', { gain: 0.55 }) }
-  stage.hurt = Math.max(0, stage.hurt - dt * 1.9); stage.dead = damp(stage.dead, me.alive ? 0 : 0.75, 7, dt)
+  stage.hurt = Math.max(0, stage.hurt - dt * 1.9); stage.dead = damp(stage.dead, me.alive ? 0 : 0.2, 9, dt)
   // 界面
   const gap = Math.tan(spreadDeg(me) * RAD) / Math.tan(cam.fov * RAD / 2) * innerHeight / 2
   ui.frame(me, ses.state, { ads: m.ads, gap, yaw: cam.rotation.y, pos: cam.position }, dt)
   const cd = Math.ceil(ses.state.phaseT)
-  if (ses.state.phase === 'countdown') { if (cd !== count) { count = cd; audio.play('beep', { bus: 'ui', gain: 0.45 }) } ui.ready(cd) } else if (!me.alive && game.state !== 'end') { const k = ses.state.players.find((p) => p.id === me.killer); k ? ui.fallen(k) : ui.big('') } else ui.big('')
+  if (ses.state.phase === 'countdown') { if (cd !== count) { count = cd; audio.play('beep', { bus: 'ui', gain: 0.45 }) } ui.ready(cd) } else if (!me.alive && game.state !== 'end') { ui.fallen(dcam.t > 0.35 ? ses.state.players.find((p) => p.id === me.killer) : null, camS.tally, { ...camS.how, lost: dcam.lost }, me.respawnT < MATCH.respawn - MATCH.skip); ui.big('') } else ui.big('')
   ui.board(keys.on('board'), ses.state, me)
   const scoped = gunOf(me).scope && m.ads > 0.72, ahead = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
   stage.look(probes, dt)

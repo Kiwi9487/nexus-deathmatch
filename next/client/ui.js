@@ -35,11 +35,11 @@ export class UI {
         <div id="vital"><b></b><span></span><div class="bar"><div class="hp"><u></u><i></i></div><div class="ar"><i></i></div></div></div>
         <div id="ammo"><small></small><b></b><span></span><div class="slots"></div></div>
         <div id="note" hidden><span></span><div class="r"><i></i></div></div>
-        <div id="feed"></div><div id="kill">${BADGE}<p></p></div><div id="big" hidden></div><div id="fps" hidden></div><div id="board" hidden></div>
+        <div id="feed"></div><div id="kill">${BADGE}<p></p></div><div id="big" hidden></div><div id="fall" hidden></div><div id="blink"></div><div id="fps" hidden></div><div id="board" hidden></div>
       </div>
       <div id="menu" class="layer" hidden></div><div id="panel" class="layer" hidden></div>
       <div id="load" class="layer"><div class="art"></div><h1>NEXUS</h1><div class="foot"><h2></h2><div class="bar"><i></i></div><div class="msg"></div></div></div>`
-    this.el = Object.fromEntries(['hud', 'cross', 'marker', 'dirs', 'dmg', 'top', 'clock', 'vital', 'ammo', 'note', 'feed', 'kill', 'big', 'fps', 'board', 'menu', 'panel', 'load', 'scope'].map((k) => [k, $('#' + k, root)]))
+    this.el = Object.fromEntries(['hud', 'cross', 'marker', 'dirs', 'dmg', 'top', 'clock', 'vital', 'ammo', 'note', 'feed', 'kill', 'big', 'fall', 'blink', 'fps', 'board', 'menu', 'panel', 'load', 'scope'].map((k) => [k, $('#' + k, root)]))
     this.cache = {}; this.rev = 0; this.arcs = []; this.mk = 0; this.kt = 0; this.spin = { yaw: 0, pitch: 0, v: 0, drag: false }
     root.addEventListener('click', (e) => {
       const b = e.target.closest('[data-do]'); if (performance.now() - (this.swallow || -999) < 400) { this.swallow = 0; return }
@@ -123,7 +123,7 @@ export class UI {
   _table(state, me) { return `<table><tr><th></th><th>${s('player')}</th><th>${s('arms')}</th><th>${s('k')}</th><th>${s('d')}</th><th>${s('hs')}</th></tr>${ranked(state).map((p, i) => `<tr class="${p === me ? 'me' : ''}"><td>${i + 1}</td><td>${esc(p === me ? s('you') : p.name)}</td><td>${icon(gunOf(p).id)}</td><td>${p.kills}</td><td>${p.deaths}</td><td>${pct(p.heads, p.hits)}</td></tr>`).join('')}</table>` }
 
   /* ---------- 战斗中 ---------- */
-  battle(on) { this.el.hud.hidden = !on; if (on) { this.el.feed.innerHTML = ''; this.el.kill.style.opacity = 0; this.el.big.hidden = true; this.arcs.forEach((a) => a.e.remove()); this.arcs = []; this.cache = {}; this.feedN = [] } }
+  battle(on) { this.el.hud.hidden = !on; if (on) { this.el.fall.hidden = true; this.el.hud.classList.remove('dead'); this.el.feed.innerHTML = ''; this.el.kill.style.opacity = 0; this.el.big.hidden = true; this.arcs.forEach((a) => a.e.remove()); this.arcs = []; this.cache = {}; this.feedN = [] } }
   _set(k, v, f) { if (this.cache[k] !== v) { this.cache[k] = v; f(v) } }
   frame(me, state, view, dt) {
     const w = gunOf(me)
@@ -165,8 +165,20 @@ export class UI {
   big(t, sub = '', extra = '') { this._set('big', t + sub + extra, () => { this.el.big.hidden = !t; this.el.big.className = extra ? 'x' : ''; this.el.big.innerHTML = t ? `<b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${extra}` : '' }) }
   /* 开局倒数：键鼠玩家顺便看一眼按键 */
   ready(n) { this.big(String(n), s('wait'), touchy() ? '' : `<dl>${this._keys(this._bound())}</dl>`) }
-  /* 被谁、用什么枪击倒，对方还剩多少血 */
-  fallen(k) { this.big(s('killed', { n: k.name }), '', `<p>${icon(gunOf(k).id)}<span>${WEAPONS[gunOf(k).id].name}</span><span>${s('left', { n: Math.ceil(k.hp + k.armor) })}</span></p>`) }
+  /* 阵亡面板：被谁、用什么枪击倒，对方剩多少血，这条命里互相打了多少伤害 */
+  fallen(k, q, how, can) {
+    this._set('fall', k ? [k.id, how.lost, Math.ceil(k.hp), Math.ceil(k.armor), can, settings.lang].join() : '', () => {
+      const e = this.el.fall, first = e.hidden; e.hidden = !k; this.el.hud.classList.toggle('dead', !!k); if (!k) return
+      const line = (n, d) => (n ? `<b>${Math.round(d)}</b><span>${s('hitsN', { n })}</span>` : '<b>0</b>')
+      e.innerHTML = `<div class="who"><p>${s('killedBy')}</p><h2>${esc(k.name)}</h2><div class="bar"><i style="transform:scaleX(${!how.lost ? Math.max(0, k.hp) / BODY.hp : 0})"></i></div><p>${!how.lost ? s('left', { n: Math.ceil(k.hp + k.armor) }) : s('gone')}</p></div>
+        <div class="with">${icon(how.gun)}<p>${WEAPONS[how.gun].name}${how.head ? HEAD + s('head') : ''}</p></div>
+        <dl><div><dt>${s('dealt')}</dt><dd>${line(q?.outN, q?.out || 0)}</dd></div><div><dt>${s('took')}</dt><dd>${line(q?.inN, q?.in || 0)}</dd></div></dl>
+        <footer class="${can ? 'on' : ''}">${touchy() ? '' : `<kbd>${keyName(binds.fire.find(Boolean) || 'Space', settings.lang)}</kbd>${s('again')}`}</footer>`
+      if (first) { e.style.animation = 'none'; e.getBoundingClientRect(); e.style.animation = '' }
+    })
+  }
+  /* 重生：从黑里睁开眼 */
+  blink() { const e = this.el.blink; e.style.animation = 'none'; e.getBoundingClientRect(); e.style.animation = 'blink .38s ease-out' }
   fps(v) { this.el.fps.hidden = !settings.showFps; this.el.fps.textContent = v + ' FPS' }
   board(on, state, me) { this.el.board.hidden = !on; if (on) this._set('bd', state.players.map((p) => [p.kills, p.deaths, p.hits, p.cur, p.gun]).join() + settings.lang, () => { this.el.board.innerHTML = `<header><h2>${s('maps')[prefs.map][0]}</h2><p>${s('first', { n: MATCH.firstTo })}</p></header>${this._table(state, me)}` }) }
 }

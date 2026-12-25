@@ -36,7 +36,7 @@ export class Audio {
     const lim = c.createDynamicsCompressor(); lim.threshold.value = -4; lim.knee.value = 4; lim.ratio.value = 16; lim.attack.value = 0.001; lim.release.value = 0.09
     this.master.connect(lim).connect(c.destination)
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -17; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.14
-    this.duck = c.createGain(); comp.connect(this.duck).connect(this.master)
+    this.duck = c.createGain(); this.ear = c.createBiquadFilter(); this.ear.type = 'lowpass'; this.ear.frequency.value = 20000; this.ear.Q.value = 0.3; comp.connect(this.duck).connect(this.ear).connect(this.master)
     this.sfx = c.createGain(); this.ui = c.createGain(); this.amb = c.createGain()
     this.sfx.connect(comp); this.ui.connect(this.master); this.air = c.createBiquadFilter(); this.air.type = 'lowpass'; this.air.frequency.value = 18000; this.amb.connect(this.air).connect(this.duck)
     this.rev = c.createConvolver(); try { this.rev.buffer = this._ir(1.5, 5.2, 1) } catch (e) { console.warn('混响不可用', e) }
@@ -216,6 +216,14 @@ export class Audio {
     const d = this.at ? Math.hypot(o.pos[0] - this.at[0], o.pos[2] - this.at[2]) : 0, f = Math.min(1, Math.max(0, (d - 6) / 26)), lag = Math.min(0.12, d / 343), q = GUN[id].sup ? 0.55 : 1
     if (f < 1) this.play('tail_' + id, { ...o, gain: 2.2 * (1 - f) * open, delay: lag }); if (f < 1) this.play('shot_' + id, { ...o, gain: 1.5 * q * (1 - f), wet: 0.6, delay: lag }); if (f > 0) this.play('far_' + id, { ...o, gain: 2 * q * f, wet: 0.9, delay: lag })
   }
+  /* 自己被击倒：耳朵一闷，外面的声音退到很远，再慢慢回来 */
+  fall(head) {
+    if (!this.ok) return
+    const t = this.ctx.currentTime, f = this.ear.frequency
+    f.cancelScheduledValues(t); f.setValueAtTime(20000, t); f.exponentialRampToValueAtTime(head ? 260 : 420, t + 0.07); f.setValueAtTime(head ? 260 : 420, t + 0.55); f.exponentialRampToValueAtTime(2600, t + 1.5)
+    this.play('down', { bus: 'ui', gain: 0.75 })
+  }
+  clear() { if (!this.ok) return; const t = this.ctx.currentTime, f = this.ear.frequency; f.cancelScheduledValues(t); f.setValueAtTime(Math.max(400, f.value), t); f.exponentialRampToValueAtTime(20000, t + 0.25) }
   /* 第 n 连杀（从 1 数）；短暂压低其他声音 */
   kill(n, head) {
     if (!this.ok) return
