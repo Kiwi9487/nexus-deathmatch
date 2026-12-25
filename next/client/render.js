@@ -71,7 +71,7 @@ export class Post {
       void main(){ vec2 d = (sun.xy - v) * len; float a = 0.0, w = 0.0;
         for (int i = 0; i < 9; i++) { float f = float(i) / 8.0, k = 1.0 - f * 0.55; vec2 q = v + d * f; vec4 c = texture2D(t, clamp(q, 0.001, 0.999)); vec2 e = (q - sun.xy) * vec2(sun.z, 1.0);
           a += k * (first > 0.5 ? (1.0 - c.a) * exp(-dot(e, e) * 5.0) : c.r); w += k; }
-        gl_FragColor = vec4(a / w, 0.0, 0.0, 1.0); }`, { t: { value: null }, sun: { value: new THREE.Vector3() }, len: { value: 1 }, first: { value: 1 } })
+        vec2 h = (v - sun.xy) * vec2(sun.z, 1.0); gl_FragColor = vec4(a / w * (first > 0.5 ? 1.0 : exp(-dot(h, h) * 2.6)), 0.0, 0.0, 1.0); }`, { t: { value: null }, sun: { value: new THREE.Vector3() }, len: { value: 1 }, first: { value: 1 } })
     this.fm = mk(`varying vec2 v; uniform sampler2D t; uniform sampler2D b; uniform sampler2D ray; uniform vec3 rayC; uniform vec2 px; uniform float time, hurt, dead, sharp, eye, glow, grain;
       ${TONE}
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + time) * 43758.5453); }

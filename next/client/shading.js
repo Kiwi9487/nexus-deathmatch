@@ -186,16 +186,16 @@ vec4 nxMirror(vec3 p, vec3 r, float j){
   // 在屏幕上等距前进，深度按 1/w 插值；每一步都用整段深度去比，细柱子也不会漏
   vec4 A = nxPrevVP * vec4(p, 1.0), B = nxPrevVP * vec4(p + r * 60.0, 1.0); if (B.w < 0.1 || A.w < 0.05) return vec4(0.0);
   vec3 a = vec3(A.xy / A.w * 0.5 + 0.5, 1.0 / A.w), b = vec3(B.xy / B.w * 0.5 + 0.5, 1.0 / B.w); vec2 u = b.xy - a.xy; u = mix(u, vec2(1e-5), lessThan(abs(u), vec2(1e-5)));
-  vec2 l = (step(0.0, u) - a.xy) / u; float m = clamp(min(l.x, l.y), 0.0, 1.0), s0 = 0.0, z0 = A.w, s = 0.0; bool hit = false;
+  vec2 l = (step(0.0, u) - a.xy) / u; float m = clamp(min(l.x, l.y), 0.0, 1.0), s0 = 0.0, z0 = A.w, s = 0.0, sure = 1.0; bool hit = false;
   for (int i = 0; i < ${steps}; i++) {
     float f = (float(i) + 0.3 + 0.7 * j) / ${steps.toFixed(1)}; s = m * f * (0.45 + 0.55 * f); vec3 q = mix(a, b, s); float z = 1.0 / q.z, d = textureLod(nxPrev, q.xy, 0.0).a;
-    if (z > d * 1.003 + 0.02 && z0 < d + 0.7) { hit = true; break; } s0 = s; z0 = z;
+    if (z > d * 1.003 + 0.02 && z0 < d + 0.7) { hit = true; sure = 1.0 - smoothstep(0.15, 0.7, z0 - d); break; } s0 = s; z0 = z;
   }
   vec2 uv;
   if (hit) for (int i = 0; i < 5; i++) { float n = (s0 + s) * 0.5; vec3 q = mix(a, b, n); uv = q.xy; if (1.0 / q.z > textureLod(nxPrev, uv, 0.0).a * 1.003 + 0.02) s = n; else s0 = n; }
   else { vec4 c = nxPrevVP * vec4(r, 0.0); if (c.w <= 0.0) return vec4(0.0); uv = c.xy / c.w * 0.5 + 0.5; if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0))) || textureLod(nxPrev, uv, 0.0).a < 400.0) return vec4(0.0); }
   vec2 e = smoothstep(vec2(0.0), vec2(0.09), uv) * smoothstep(vec2(0.0), vec2(0.09), 1.0 - uv);
-  return vec4(min(textureLod(nxPrev, uv, 0.0).rgb, vec3(10.0)), e.x * e.y);
+  return vec4(min(textureLod(nxPrev, uv, 0.0).rgb, vec3(10.0)), e.x * e.y * sure);
 }`
 
 /* 墙面和地面的真实痕迹：大面积明暗不匀、墙脚积灰、地面潮湿和水洼 */
@@ -306,7 +306,7 @@ const MAPS = `
   #ifdef NX_WET
   nxR = mix(nxR, vec3(dot(nxR, vec3(0.3, 0.55, 0.15))) * vec3(0.92, 0.98, 1.06), nxPool * 0.75);      // 全景只在一处拍，水洼里别映出不在场的颜色
   #ifdef NX_SSR
-  if (nxPool > 0.02) { vec3 r = reflect(normalize(nxP - cameraPosition), nxWN); r.y = max(r.y, 0.02); vec4 m = nxMirror(nxP + vec3(0.0, 0.01, 0.0), normalize(r), nxIGN(gl_FragCoord.xy)); nxR = mix(nxR, m.rgb, m.a * nxPool); nxOcc = mix(nxOcc, 1.0, m.a * nxPool); }
+  if (nxPool > 0.02) { vec3 r = reflect(normalize(nxP - cameraPosition), nxWN); r.y = max(r.y, 0.02); vec4 m = nxMirror(nxP + vec3(0.0, 0.01, 0.0), normalize(r), 0.5); nxR = mix(nxR, m.rgb, m.a * nxPool); nxOcc = mix(nxOcc, 1.0, m.a * nxPool); }
   #endif
   #endif
   #ifdef NX_GLASS

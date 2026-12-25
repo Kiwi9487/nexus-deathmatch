@@ -64,7 +64,7 @@ export async function loadMap(id, layout, q, probes, onProgress) {
   for (const d of Object.values(defs)) { if (d.diff) names.set(d.diff, true); if (d.nor) names.set(d.nor, false); if (d.arm) names.set(d.arm, false) }
   const tex = {}
   const [map, lm, bytes, sky, env] = await Promise.all([
-    track(glb(dir + 'map.glb')), track(texture(dir + (hi ? 'lm.webp' : 'lm.lo.webp'), { repeat: false, mip: false })), track(get(dir + 'probes.bin', 'arrayBuffer')),
+    track(glb(dir + (hi ? 'map.glb' : 'map.lo.glb'))), track(texture(dir + (hi ? 'lm.webp' : 'lm.lo.webp'), { repeat: false, mip: false })), track(get(dir + 'probes.bin', 'arrayBuffer')),
     track(texture(`${dir}sky.${q.tex}.webp`, { mip: false })), track(get(dir + 'env.webp', 'blob').then(envTexture)),
     ...[...names].map(([n, srgb]) => track(texture(`map/${q.tex}/${n}.webp`, { srgb, aniso: q.aniso }).then((t) => { tex[n] = t }))),
   ])
