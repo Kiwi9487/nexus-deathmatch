@@ -17,7 +17,7 @@ import { Character } from './character.js'
 import { Effects } from './fx.js'
 import { enemies, loadPrefs, pickTier, prefs, savePrefs } from './prefs.js'
 import { LocalSession } from './session.js'
-import { Probes, U, puddle } from './shading.js'
+import { Probes, SUN_DIR, U, puddle } from './shading.js'
 import { Stage } from './stage.js'
 import { s } from './strings.js'
 import { UI } from './ui.js'
@@ -206,7 +206,7 @@ function contacts(list, eye) {
 const mid = (p, t) => ({ ...p, pos: [lerp(p.prev.x, p.pos[0], t), lerp(p.prev.y, p.pos[1], t), lerp(p.prev.z, p.pos[2], t)], crouch: lerp(p.prev.crouch, p.crouch, t), ads: lerp(p.prev.ads, p.ads, t), yaw: p.prev.yaw + wrap(p.yaw - p.prev.yaw) * t, pitch: lerp(p.prev.pitch, p.pitch, t), recP: lerp(p.prev.recP, p.recP, t), recY: lerp(p.prev.recY, p.recY, t) })
 /* 自己换弹、举枪时的机械声，由手部动作在碰到零件的那一刻触发 */
 const CUE = { magout: ['magout', 0.55], magin: ['magin', 0.7], tap: ['gear', 0.5], bolt: ['bolt', 0.5], slide1: ['bolt', 0.45, 1.3], pump: ['pump', 0.5, 1.15], shell: ['shell', 0.6] }
-function battle(dt) {
+function battle(dt, over) {
   const playing = game.state === 'play', mv = playing ? aim() : { dx: 0, dy: 0 }, cam = stage.camera, me = ses.me
   let t = 1
   if (game.state !== 'pause') { t = ses.advance(dt, command); if (ses.me.ads > 0.6 && !camS.scoped && gunOf(ses.me).scope) audio.play('scope', { gain: 0.5 }); camS.scoped = ses.me.ads > 0.6; for (const e of ses.drain()) react(e) }
@@ -227,7 +227,7 @@ function battle(dt) {
   camS.fov = 2 * Math.atan(Math.tan(b * RAD / 2) / lerp(1, gunOf(me).adsZoom, a)) / RAD; cam.fov = camS.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld()
   stage.vcam.fov = lerp(54, 50, a); stage.vcam.updateProjectionMatrix()
   if (input.down.KeyY && me.alive) vm.startInspect()
-  vm.update({ ...m, yaw: look.yaw }, mv, cam, dt, time)
+  if (!over.show) vm.update({ ...m, yaw: look.yaw }, mv, cam, dt, time)
   for (const k of vm.cues.splice(0)) { const [n, g, r = 1] = CUE[k]; audio.play(n, { gain: g, rate: r }) }
   // 自己的身体：低头能看见腿，影子投在地上。身体略微后移，不挡视线
   const feet = clamp(-cam.rotation.x, 0, 1.4), back = 0.17 + feet * 0.12, casters = []
@@ -246,11 +246,11 @@ function battle(dt) {
   const gap = Math.tan(spreadDeg(me) * RAD) / Math.tan(cam.fov * RAD / 2) * innerHeight / 2
   ui.frame(me, ses.state, { ads: m.ads, gap, yaw: cam.rotation.y, pos: cam.position }, dt)
   const cd = Math.ceil(ses.state.phaseT)
-  if (ses.state.phase === 'countdown') { if (cd !== count) { count = cd; audio.play('beep', { bus: 'ui', gain: 0.45 }) } ui.big(String(cd), s('wait')) } else if (!me.alive && game.state !== 'end') { const k = ses.state.players.find((p) => p.id === me.killer); ui.big(k ? s('killed', { n: k.name }) : '') } else ui.big('')
+  if (ses.state.phase === 'countdown') { if (cd !== count) { count = cd; audio.play('beep', { bus: 'ui', gain: 0.45 }) } ui.ready(cd) } else if (!me.alive && game.state !== 'end') { const k = ses.state.players.find((p) => p.id === me.killer); k ? ui.fallen(k) : ui.big('') } else ui.big('')
   ui.board(!!input.keys.Tab, ses.state, me)
   const scoped = gunOf(me).scope && m.ads > 0.72, ahead = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
   stage.look(probes, dt)
-  stage.render(time, { showView: me.alive && !scoped, casters, near: new THREE.Vector3(m.pos[0], m.pos[1] + 0.6, m.pos[2]), far: new THREE.Vector3(m.pos[0], 1, m.pos[2]).addScaledVector(ahead, 9) })
+  stage.render(time, { showView: me.alive && !scoped && !over.veil, casters, near: new THREE.Vector3(m.pos[0], m.pos[1] + 0.6, m.pos[2]), far: new THREE.Vector3(m.pos[0], 1, m.pos[2]).addScaledVector(ahead, 9), ...over })
 }
 const IDLE = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, crouch: 0, ads: 0, ground: true, reloadT: 0 }
 function menuScene(dt) {
@@ -267,9 +267,19 @@ function frame(now) {
   if (window.__nx?.frozen || game.state === 'load') { last = now; return }
   step(Math.min(0.1, (now - last) / 1000 || 0.016), now - last); last = now
 }
+/* 面板打开时世界虚化；选枪页在面板留出的空位里展示真实的枪 */
+let veil = 0
+function overlay(dt) {
+  const v = ui.view, on = v === 'arsenal' || v === 'settings' || v === 'credits' || v === 'end'
+  document.body.classList.toggle('open', on)
+  veil = on ? Math.min(1, veil + dt * 6) : Math.max(0, veil - dt * 7); if (v !== 'arsenal') return { veil }
+  const r = ui.stand(); const w = innerWidth, h = innerHeight; return { veil, spot: [(r.left + r.width / 2) / w, 1 - (r.top + r.height * 0.5) / h, h / w, Math.min(1, veil)], show: (cam) => vm.show(ui.shown, r, ui.spin, cam, SUN_DIR, studio(), dt) }
+}
+/* 展示台的环境光取地图里人物站位的那一份 */
+const studio = () => { const o = Array.from({ length: 6 }, () => new THREE.Vector3()); probes.sample(IDLE.pos[0], IDLE.pos[2], o); for (const v of o) v.multiplyScalar(1.7); return o }
 function step(dt, ms = 16) {
-  time += dt; touch.update()
-  if (game.state === 'menu') stage.render(time, menuScene(dt)); else battle(dt)
+  time += dt; touch.update(); const over = overlay(dt)
+  if (game.state === 'menu') stage.render(time, { ...menuScene(dt), ...over }); else battle(dt, over)
   input.endFrame()
   fpsN++; fpsT += ms; if (fpsT > 500) { ui.fps(Math.round(fpsN * 1000 / fpsT)); fpsN = fpsT = 0 }
   if (ms < 250) stage.adapt(ms)

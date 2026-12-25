@@ -49,7 +49,7 @@ export class Stage {
     this.camera.aspect = this.vcam.aspect = w / h
     this.camera.updateProjectionMatrix(); this.vcam.updateProjectionMatrix()
   }
-  render(time, { showView = true, casters = [], near = null, far = null } = {}) {
+  render(time, { showView = true, casters = [], near = null, far = null, veil = 0, show = null, spot = null } = {}) {
     const r = this.r
     r.info.reset()
     U.nxTime.value = time
@@ -60,7 +60,10 @@ export class Stage {
     r.clear()
     r.render(this.scene, this.camera)
     if (this.q.ssr && U.nxWet.value > 0) { this.post.keep(this.camera); r.setRenderTarget(this.post.main) }
-    if (showView) {
+    if (veil > 0.01) this._veil(veil, spot)
+    if (show) {                                       // 选枪展示：独立机位，放在屋顶上方，保证有阳光
+      show(this.vcam); this.vcam.updateMatrixWorld(); r.clearDepth(); r.render(this.view, this.vcam)
+    } else if (showView) {
       this.vcam.position.copy(this.camera.position); this.vcam.quaternion.copy(this.camera.quaternion); this.vcam.updateMatrixWorld()
       r.clearDepth()
       r.render(this.view, this.vcam)
@@ -69,6 +72,12 @@ export class Stage {
       const f = SUN_DIR.dot(this.camera.getWorldDirection(this._f ||= new THREE.Vector3())), p = (this._p ||= new THREE.Vector3()).copy(SUN_DIR).multiplyScalar(100).add(this.camera.position).project(this.camera)
       this.post.finish(time, this.hurt, this.dead, p.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, Math.min(1, Math.max(0, (f - 0.25) / 0.35))), this.rayC)
     }
+  }
+  _veil(k, spot) {
+    const r = this.r
+    if (this.post) { this.post.veil(k, spot); r.setRenderTarget(this.post.main); return }
+    this.dim ||= Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: 'uniform float k; void main(){ gl_FragColor = vec4(0.055, 0.05, 0.045, k); }', uniforms: { k: { value: 0 } }, transparent: true, depthTest: false, depthWrite: false })), { frustumCulled: false })
+    this.dim.material.uniforms.k.value = k * 0.86; r.render(this.dim, this.vcam)
   }
   /* 眼睛适应明暗：走进暗处慢慢看清，回到亮处很快收回来 */
   look(probes, dt) {

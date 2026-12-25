@@ -136,7 +136,25 @@ export class ViewModel {
   onLand(v) { this.land.v -= clamp(v, 2, 8) * 0.075 }
   startInspect() { if (!this.inspect) this.inspect = 0.001 }
 
+  /* 选枪页的展示台：只画枪，跟着面板里那块空位走，可以拖着转 */
+  show(id, rect, spin, cam, sun, light, dt) {
+    if (this.id !== id) { this.equip(id); spin.pop = 0 }
+    this.arms.visible = this.fl.visible = false; for (const o of [...this.shells, ...this.ghosts]) o.visible = false
+    for (const k in this.parts) { const p = this.parts[k]; p.position.set(0, 0, 0); p.quaternion.identity(); p.visible = true }
+    if (!this.m.box) { this.gun.updateMatrixWorld(true); const inv = this.gun.matrixWorld.clone().invert(), b = new THREE.Box3(), q = new THREE.Box3(); this.m.group.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingBox(); b.union(q.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld.clone().premultiply(inv))) } }); this.m.box = b }
+    if (!spin.drag) { spin.v = damp(spin.v, 0.0035, 2.5, dt); spin.yaw += spin.v * dt * 60; spin.pitch = damp(spin.pitch, 0, 1.2, dt) }
+    spin.pop = Math.min(1, (spin.pop || 0) + dt * 2.6)
+    // 机位放在地图上空，太阳从左上方照过来
+    cam.fov = 26; cam.position.set(0, 60, 0); cam.rotation.set(0, Math.atan2(sun.x, sun.z) + 0.75, 0, 'YXZ'); cam.updateProjectionMatrix()
+    this.probe.value.forEach((v, i) => v.copy(light[i]))
+    const H = innerHeight, k = 2 * Math.tan(cam.fov * Math.PI / 360), D = 2.2, unit = k * D / H, size = this.m.box.getSize(V()), mid = this.m.box.getCenter(V()), long = Math.max(size.z, 0.42)
+    const scale = Math.min(rect.width * unit * 0.92 / long, rect.height * unit * 0.8 / size.y) * (0.9 + 0.1 * out3(spin.pop)), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(spin.pitch + 0.10, Math.PI / 2 + 0.32 + spin.yaw, 0, 'XYZ'))
+    const at = V((rect.left + rect.width / 2 - innerWidth / 2) * unit, (H / 2 - rect.top - rect.height / 2) * unit, -D).sub(mid.multiplyScalar(scale).applyQuaternion(q))
+    this.root.position.copy(cam.position); this.root.quaternion.copy(cam.quaternion)
+    this.gun.matrix.compose(at, q, V(scale, scale, scale)); this.gun.matrixWorldNeedsUpdate = true
+  }
   update(s, look, camera, dt, time) {
+    this.arms.visible = true
     // 换枪：先把旧枪压下去，再把新枪举上来
     if (s.gun !== this.id) { if (s.equipT > 0 && this.id && this.sw < 0.1) this.sw += dt; else { this.equip(s.gun); this.sw = 0 } } else this.sw = 0
     const L = this.L, w = this.w

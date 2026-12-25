@@ -9,6 +9,7 @@ export const TIERS = {
 }
 
 export const EXPOSURE = 0.74
+const VEIL = '0.17'
 /* 曲线：中间调保持自然、亮部柔和收束，暗部留一点冷色，亮部偏暖 */
 const TONE = `
 vec3 nxTone(vec3 c){
@@ -60,6 +61,9 @@ export class Post {
     this.um = mk(`varying vec2 v; uniform sampler2D t; uniform sampler2D b; uniform vec2 px;
       void main(){ vec3 c = vec3(0.0); for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) c += texture2D(t, v + vec2(x, y) * px).rgb * (x == 0 ? 2.0 : 1.0) * (y == 0 ? 2.0 : 1.0) / 16.0;
       gl_FragColor = vec4(c * 0.85 + texture2D(b, v).rgb, 1.0); }`, { t: { value: null }, b: { value: null }, px: { value: new THREE.Vector2() } })
+    this.vm = mk(`varying vec2 v; uniform sampler2D t; uniform vec2 px; uniform float k; uniform vec4 spot;
+      void main(){ vec3 c = vec3(0.0); for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) c += texture2D(t, v + vec2(x, y) * px * 0.9).rgb * (3.0 - abs(float(x))) * (3.0 - abs(float(y))) / 81.0;
+        c = mix(vec3(dot(c, vec3(0.3, 0.59, 0.11))), min(c, vec3(3.0)), 0.75); vec2 e = (v - spot.xy) * vec2(1.0, spot.z); float g = exp(-dot(e, e) * 9.0) * spot.w; gl_FragColor = vec4(c * ${VEIL} * (1.0 + g) + vec3(0.17, 0.162, 0.15) * g, smoothstep(0.0, 1.0, k)); }`, { t: { value: null }, px: { value: new THREE.Vector2() }, k: { value: 0 }, spot: { value: new THREE.Vector4() } }); this.vm.transparent = true
     // 阳光光束：天空的 alpha 是 0，朝太阳方向做两遍径向模糊，被挡住的地方就留下一道道暗影
     this.rays = [0, 1].map(() => new THREE.WebGLRenderTarget(4, 4, { ...o, type: THREE.UnsignedByteType }))
     this.rm = mk(`varying vec2 v; uniform sampler2D t; uniform vec3 sun; uniform float len, first;
@@ -91,9 +95,14 @@ export class Post {
   _pass(m, target) { quad.material = m; this.r.setRenderTarget(target); this.r.render(quad, qcam) }
   /* 世界画完、武器还没画时存一份，下一帧的水面倒影从这里取 */
   keep(cam) { const u = this.cm.uniforms; u.t.value = this.main.texture; u.d.value = this.main.depthTexture; u.nf.value.set(cam.near, cam.far); this._pass(this.cm, this.prev); U.nxPrev.value = this.prev.texture; U.nxPrevVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); U.nxPrevOn.value = 1 }
+  _shrink(first) { let src = this.main; this.down.forEach((d, i) => { const u = this.dm.uniforms; u.t.value = src.texture; u.px.value.set(1 / src.width, 1 / src.height); u.first.value = i ? 0 : first; this._pass(this.dm, d); src = d }); return src }
+  /* 打开面板时把世界虚化、压暗，选枪时枪再画在上面 */
+  veil(k, spot) {
+    this._shrink(0)
+    const u = this.vm.uniforms, s = this.down[3]; u.t.value = s.texture; u.px.value.set(1 / s.width, 1 / s.height); u.k.value = k; u.spot.value.set(...(spot || [0, 0, 1, 0])); this._pass(this.vm, this.main)
+  }
   finish(time, hurt, dead, sun, sunC) {
-    let src = this.main
-    this.down.forEach((d, i) => { const u = this.dm.uniforms; u.t.value = src.texture; u.px.value.set(1 / src.width, 1 / src.height); u.first.value = i ? 0 : 1; this._pass(this.dm, d); src = d })
+    let src = this._shrink(1)
     for (let i = 3; i >= 0; i--) { const u = this.um.uniforms; u.t.value = src.texture; u.b.value = this.down[i].texture; u.px.value.set(1 / src.width, 1 / src.height); this._pass(this.um, this.up[i]); src = this.up[i] }
     const f = this.fm.uniforms, R = this.rm.uniforms
     if (sun.z > 0) {
