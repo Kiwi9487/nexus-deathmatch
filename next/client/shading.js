@@ -209,9 +209,17 @@ const SURFACE = `
   roughnessFactor = clamp(roughnessFactor + (n2.r - 0.5) * 0.16, 0.05, 1.0);
   float foot = (1.0 - smoothstep(0.05, 0.35 + 0.7 * n2.r, nxP.y)) * (1.0 - smoothstep(0.3, 0.7, a.y));
   diffuseColor.rgb *= mix(vec3(1.0), vec3(0.60, 0.56, 0.50), foot);
+  #if defined(NX_LIGHTMAP)
+  float nxOpen = dot(texture2D(nxLmMap, nxLm).rgb, vec3(0.3333));
+  #elif defined(NX_VERTEX_IRR)
+  float nxOpen = dot(nxIrrV, vec3(0.3333));
+  #else
+  float nxOpen = 1.0;
+  #endif
   if (a.y < 0.3) {                                 // 雨水年复一年冲下来的竖痕，粗细深浅不一，往下渐淡
-    float r = texture2D(nxNoise, vec2(q.x * 0.9, q.y * 0.035 + 0.2)).g * 0.6 + texture2D(nxNoise, vec2(q.x * 3.7, q.y * 0.06)).r * 0.4;
-    float k = smoothstep(0.56, 0.74, r) * smoothstep(0.25, 0.75, n1.r + 0.12) * (0.45 + 0.55 * n2.r);
+    vec2 w = vec2(q.x + (n2.g - 0.5) * 0.05, q.y);
+    float r = texture2D(nxNoise, vec2(w.x * 0.9, w.y * 0.035 + 0.2)).g * 0.45 + texture2D(nxNoise, vec2(w.x * 3.7, w.y * 0.06)).r * 0.3 + texture2D(nxNoise, q * vec2(1.7, 0.9)).g * 0.25;
+    float k = smoothstep(0.48, 0.80, r) * smoothstep(0.17, 0.32, nxOpen) * smoothstep(0.25, 0.75, n1.r + 0.12) * (0.45 + 0.55 * n2.r);
     diffuseColor.rgb *= mix(vec3(1.0), vec3(0.66, 0.63, 0.58), k); roughnessFactor = min(1.0, roughnessFactor + 0.08 * k);
   }
   float near = 1.0 - smoothstep(1.2, 5.0, distance(nxP, cameraPosition));
@@ -222,6 +230,22 @@ const SURFACE = `
     vec3 w = a.y > 0.6 ? vec3(d.x, 0.0, d.y) : (a.x > a.z ? vec3(0.0, d.y, d.x) : vec3(d.x, d.y, 0.0));
     normal = normalize(normal - (viewMatrix * vec4(w, 0.0)).xyz * 0.9 * near);
   }
+  #ifdef NX_SLAB
+  if (a.y > 0.6) {                                 // 大块混凝土：浇筑缝、每块深浅不一、裂纹、油渍
+    float seam = 0.0;
+    #if NX_SLAB > 0
+    vec2 z = q / float(NX_SLAB), c = floor(z + 0.5), e = abs(z - c) * float(NX_SLAB), fw = fwidth(q) * 0.7; float tone = fract(sin(dot(floor(z), vec2(12.9898, 78.233))) * 43758.5453);
+    vec2 w = 0.011 + 0.02 * smoothstep(0.55, 0.8, vec2(n2.g, n2.r)); vec2 l = (1.0 - smoothstep(w, w + fw + 0.006, e)) * w / (w + fw); seam = max(l.x, l.y); diffuseColor.rgb *= 0.90 + 0.17 * tone;
+    #endif
+    float ck = abs(texture2D(nxNoise, q * 0.11 + 0.6).r - 0.5 + (n2.g - 0.5) * 0.09) / (length(fwidth(q)) * 0.10 + 0.0035); seam = max(seam, (1.0 - smoothstep(0.35, 1.0, ck)) * smoothstep(0.50, 0.62, n1.g) * 0.8 / (1.0 + length(fwidth(q)) * 60.0));
+    diffuseColor.rgb *= 1.0 - 0.72 * seam; roughnessFactor = min(1.0, roughnessFactor + 0.15 * seam);
+    #ifdef NX_BAY
+    { vec2 z = (q - vec2(2.6, 1.2)) / vec2(13.4, 6.6), e = abs(z - floor(z + 0.5)) * vec2(13.4, 6.6), fw = fwidth(q) * 0.7 + 0.004; vec2 l = 1.0 - smoothstep(vec2(0.05), 0.05 + fw, e); float k = max(l.x, l.y);      // 堆场的箱位线，车轮磨掉了一部分
+      k *= smoothstep(0.36, 0.60, n2.g * 0.55 + n1.r * 0.45) * (0.55 + 0.45 * smoothstep(0.35, 0.6, texture2D(nxNoise, q * 1.7).g)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.42, 0.20) * (0.7 + 0.6 * n2.r), k * 0.85 * (1.0 - seam)); }
+    #endif
+    float oil = smoothstep(0.66, 0.80, texture2D(nxNoise, q * 0.085 + 0.21).g * 0.75 + n2.r * 0.25); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.46, 0.43, 0.41), oil * 0.85); roughnessFactor *= 1.0 - 0.32 * oil;
+  }
+  #endif
   #ifdef NX_WET
   float open = smoothstep(0.17, 0.33, dot(texture2D(nxLmMap, nxLm).rgb, vec3(0.3333)));      // 屋檐和室内淋不到雨
   float up = smoothstep(0.93, 0.99, g.y), h = n1.g * 0.72 + n2.r * 0.28 + (dot(normal, nonPerturbedNormal) - 0.97) * 0.8, T = 1.0 - nxWet;
@@ -360,10 +384,12 @@ export const HAZE = `
 `
 
 /* 给标准材质装上样板的光照。mode: 'lightmap' | 'vertex' | 'probe' */
-export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, spec = 2.4, solo = false, surface = false, wet = false, glass = false, sway = false, ssr = 0, ao = 0, body = '' } = {}) {
+export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, spec = 2.4, solo = false, surface = false, wet = false, glass = false, sway = false, ssr = 0, ao = 0, body = '', slab = -1, bay = false } = {}) {
   mat.defines = { ...mat.defines, NX_TAPS: taps, NX_SPEC: spec.toFixed(2), [{ lightmap: 'NX_LIGHTMAP', vertex: 'NX_VERTEX_IRR', probe: 'NX_PROBE' }[mode]]: '' }
   if (rim) mat.defines.NX_RIM = ''
   if (wet) mat.defines.NX_WET = ''
+  if (slab >= 0) mat.defines.NX_SLAB = slab
+  if (bay) mat.defines.NX_BAY = ''
   if (wet && ssr) mat.defines.NX_SSR = ''
   if (ao) { mat.defines.NX_AO = ''; mat.defines.NX_AOK = ao.toFixed(2) }
   if (body) { mat.defines.NX_BODY = ''; if (body === 'skin') mat.defines.NX_SKIN = ''; if (body === 'arms') mat.defines.NX_ARMS = ''; if (body === 'bare') mat.defines.NX_BARE = ''; if (body === 'gun') mat.defines.NX_GUN = '' }
@@ -390,7 +416,7 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
       .replace('#include <lights_fragment_end>', END + (rim ? `
         { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * f; }` : ''))
   }
-  mat.customProgramCacheKey = () => mode + taps + spec + (rim ? 'r' : '') + (solo ? 's' + solo : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '') + (ao ? 'o' : '') + body
+  mat.customProgramCacheKey = () => mode + taps + spec + (rim ? 'r' : '') + (solo ? 's' + solo : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '') + (ao ? 'o' : '') + body + 'b' + slab + bay
   return mat
 }
 

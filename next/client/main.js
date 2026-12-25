@@ -12,6 +12,7 @@ import { WEAPONS, gunOf } from '../core/weapons.js'
 import { RAD, clamp, damp, lerp, wrap } from '../core/math.js'
 import { eyeHeight, rayPlayer, spreadDeg } from '../core/sim.js'
 import { Audio, beats } from './audio.js'
+import { Alive } from './alive.js'
 import { CAST, loadAssets, loadMap, loadSkin } from './assets.js'
 import { Character } from './character.js'
 import { DeathCam, FREEZE } from './deathcam.js'
@@ -34,7 +35,7 @@ for (const t of ['pointerup', 'touchend', 'keydown']) addEventListener(t, () => 
 const game = { state: 'load', pause }                       // touch.js 读取 state 与 pause()
 const avatar = { alive: false }
 const probes = new Probes()
-let stage, vm, fx, ses, kit, mapId, chars = [], body, poser, arsenal, slot = -1, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, dcam = new DeathCam(), tally = {}, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0, low = 0
+let stage, vm, fx, alive, ses, kit, mapId, chars = [], body, poser, arsenal, slot = -1, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, dcam = new DeathCam(), tally = {}, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0, low = 0
 
 const ui = new UI(document.getElementById('ui'), {
   click: () => { audio.start(); audio.play('click', { bus: 'ui', gain: 0.6 }) },
@@ -51,7 +52,7 @@ async function boot() {
     let pa = 0, pm = 0; const show = () => ui.loading((pa * 0.3 + pm * 0.7) * 0.92)
     setTimeout(() => audio.prefetch(), 0)
     const [a, m] = await Promise.all([loadAssets(stage.q, (p) => { pa = p; show() }, '', prefs.loadout), loadMap(prefs.map, MAPS[prefs.map], stage.q, probes, (p) => { pm = p; show() })])
-    kit = { ...a, probes }; arsenal = a.arsenal; vm = new ViewModel(kit, stage.q, stage.view); fx = new Effects(stage.scene, vm.flashTex); ses = new LocalSession()
+    kit = { ...a, probes }; arsenal = a.arsenal; vm = new ViewModel(kit, stage.q, stage.view); fx = new Effects(stage.scene, vm.flashTex); alive = new Alive(stage.scene, stage.q, stage.suns[0]); ses = new LocalSession()
     body = new Character(kit, stage.q, true); body.root.visible = false; stage.scene.add(body.root)
     input.attach(canvas); touch.init({ game, player: avatar })
     await enter(m, prefs.map)
@@ -277,7 +278,7 @@ function battle(dt, over) {
   if (ses.state.phase === 'countdown') { if (cd !== count) { count = cd; audio.play('beep', { bus: 'ui', gain: 0.8 }) } ui.ready(cd) } else if (!me.alive && game.state !== 'end') { ui.fallen(dcam.t > 0.35 ? ses.state.players.find((p) => p.id === me.killer) : null, camS.tally, { ...camS.how, lost: dcam.lost }, me.respawnT < MATCH.respawn - MATCH.skip); ui.big('') } else ui.big('')
   ui.board(keys.on('board'), ses.state, me)
   const scoped = gunOf(me).scope && m.ads > 0.72, ahead = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
-  stage.look(probes, dt)
+  alive.update(dt); stage.look(probes, dt)
   stage.render(time, { showView: me.alive && !scoped && !over.veil, casters, near: new THREE.Vector3(m.pos[0], m.pos[1] + 0.6, m.pos[2]), far: new THREE.Vector3(m.pos[0], m.pos[1] + 1, m.pos[2]).addScaledVector(ahead, 9), ...over })
 }
 const IDLE = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, crouch: 0, ads: 0, ground: true, reloadT: 0 }
@@ -287,7 +288,7 @@ function menuScene(dt, hand = false) {
   cam.position.set(IDLE.pos[0] + sx * 3.5, 1.38 + Math.sin(t * 0.7) * 0.05, IDLE.pos[2] + sz * 3.5)
   cam.fov = tall ? 58 : 40; const off = tall ? 0 : 1.05; cam.lookAt(IDLE.pos[0] - sz * off, tall ? 0.7 : 1.2, IDLE.pos[2] + sx * off); cam.updateProjectionMatrix(); cam.updateMatrixWorld()
   IDLE.yaw = yw + 0.33; IDLE.pitch = -0.12; IDLE.gun = prefs.loadout[0]; poser.root.visible = true; poser.rimU.value.w = opt.rim === 'off' ? 0 : hand ? 0.5 : 0.12; poser.detail(3); poser.update(IDLE, dt, time)
-  contacts([poser], cam.position); fx.update(dt, cam); stage.look(probes, dt)
+  contacts([poser], cam.position); fx.update(dt, cam); alive.update(dt); stage.look(probes, dt)
   // 调持枪位置时，在菜单里也把枪拿出来
   if (hand) { stage.vcam.fov = 54; stage.vcam.updateProjectionMatrix(); vm.update({ gun: prefs.loadout[0], mag: 1, pos: IDLE.pos, vel: [0, 0, 0], yaw: 0, crouch: 0, ads: 0, ground: true, reloadT: 0, equipT: 0 }, { dx: 0, dy: 0 }, cam, dt, time); vm.cues.length = 0 }
   return { showView: hand, casters: [poser.root], near: new THREE.Vector3(IDLE.pos[0], 0.9, IDLE.pos[2]) }

@@ -3,13 +3,14 @@ import { ENV_MAX, loadAssets, loadMap, loadSkin } from '../client/assets.js'
 import { Probes } from '../client/shading.js'
 import { MAPS } from '../core/maps/index.js'
 import { Stage } from '../client/stage.js'
+import { Alive } from '../client/alive.js'
 const P = new URLSearchParams(location.search)
 const st = new Stage(document.getElementById('c'), P.get('t') || 'high')
 window.st = st; window.THREE = THREE
 const t0 = performance.now()
 const probes = new Probes(), id = P.get('map') || 'yard', MAP = MAPS[id]
 Promise.all([loadAssets(st.q, () => {}, '/next/'), loadMap(id, MAP, st.q, probes, () => {})]).then(([a, m]) => {
-  window.a = { ...a, probes }; st.setMap(m); st.resize(innerWidth, innerHeight)
+  window.a = { ...a, probes }; st.setMap(m); window.alive = new Alive(st.scene, st.q, st.suns[0]); alive.update(3); st.resize(innerWidth, innerHeight)
   window.shot = (p, t, o = {}) => { st.camera.fov = o.fov || 70; st.camera.position.set(...p); st.camera.lookAt(...t); st.camera.updateProjectionMatrix(); st.render(1, { showView: false, ...o }) }
   window.ready = performance.now() - t0
 }).catch((e) => { console.error(e); window.ready = -1 })

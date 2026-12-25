@@ -42,6 +42,33 @@ def layer(a):
             n+=s*k[...,None,None]; c+=k
         f=(~ok)&(c>0); q[f]=n[f]/c[f][:,None,None]; ok=ok|f
     return (np.sqrt(np.clip(q/SC,0,1))*255+.5).astype('uint8').tobytes()
+# 换材质不动光照：按 raw.blend 里的物体名认出面，改成新材质（贴图在 mapx.mjs 里配）；wall_kp 是报亭的海报，另排 UV
+DRESS={'oldtown':{'stone_carved':('balus','ball','pot','fount_ped','fount_bowl','fount_rim','kerb_bb','kerb_bt','kerb_cp','kerb_cope','rose','rose_c','pier_b','cornice_sl','cornice_ch','cornice_tw'),'kiosk_paint':('wall_ki',),'posters':('wall_kp',)}}
+def dress(*objs):
+    want=DRESS.get(NAME)
+    if not want: return
+    import re; near={}
+    with bpy.data.libraries.load(f'{OUT}/{NAME}_raw.blend') as (src,dst): names=list(src.objects); dst.objects=[n for n in names if any(re.sub(r'\.\d+$','',n) in g for g in want.values())]
+    for o in dst.objects:
+        if o.type!='MESH': continue
+        n=re.sub(r'\.\d+$','',o.name); m=next(k for k,g in want.items() if n in g); bpy.context.scene.collection.objects.link(o); bpy.context.view_layer.update()
+        # 源物体的修改器可能没应用，用包围盒认面最稳
+        near.setdefault(m,[]).append((o,o.matrix_world.inverted(),[min(c[i] for c in o.bound_box)-.012 for i in range(3)],[max(c[i] for c in o.bound_box)+.012 for i in range(3)])); bpy.context.scene.collection.objects.unlink(o)
+    for ob in objs:
+        me=ob.data; n=len(me.vertices); co=np.empty(n*3,np.float32); me.vertices.foreach_get('co',co); co=co.reshape(n,3); fl=len(me.polygons); mi=np.empty(fl,np.int32); me.polygons.foreach_get('material_index',mi)
+        ls=np.empty(fl,np.int32); lt=np.empty(fl,np.int32); me.polygons.foreach_get('loop_start',ls); me.polygons.foreach_get('loop_total',lt); lv=np.empty(len(me.loops),np.int32); me.loops.foreach_get('vertex_index',lv)
+        for m,L_ in near.items():
+            hit=np.zeros(fl,bool)
+            for (o,inv,lo,hi) in L_:
+                src={re.sub(r'\.\d+$','',x.name) for x in o.data.materials if x}; ok=np.array([(x.name if x else '') in src for x in me.materials]); q=co@np.array(inv.to_3x3()).T+np.array(inv.translation); inn=((q>=lo)&(q<=hi)).all(1); f=np.logical_and.reduceat(inn[lv],ls)&ok[mi]; hit|=f
+                if m=='posters' and f.any():
+                    vi=np.unique(lv[np.repeat(f,lt)]); cx,cy=27,6.2; d=co[vi,:2]-(cx,cy); A=math.pi/8; me.vertices.foreach_get('co',(z3:=np.empty(n*3,np.float32))); z3=z3.reshape(n,3); z3[vi,0]=cx+d[:,0]*math.cos(A)-d[:,1]*math.sin(A); z3[vi,1]=cy+d[:,0]*math.sin(A)+d[:,1]*math.cos(A); me.vertices.foreach_set('co',z3.ravel())      # 转到八角的平面上
+                    uv=me.uv_layers[0].data; k=[x[0] for x in L_].index(o); lx,hx,lz,hz=lo[0]+.012,hi[0]-.012,lo[2]+.012,hi[2]-.012
+                    for p in np.nonzero(f)[0]:
+                        for i in range(ls[p],ls[p]+lt[p]): x,_y,z=q[lv[i]]; uv[i].uv=((k%4+.02+.96*((x-lx)/(hx-lx)))/4,(1-k//4+.02+.96*((z-lz)/(hz-lz)))/2)
+            if hit.any():
+                g=bpy.data.materials.get(m) or bpy.data.materials.new(m); g.use_nodes=True; me.materials.append(g); mi[hit]=len(me.materials)-1; print('dress',ob.name,m,int(hit.sum()))
+        me.polygons.foreach_set('material_index',mi); me.update()
 def mesh():
     bpy.ops.wm.open_mainfile(filepath=f'{OUT}/{NAME}_uv.blend'); V=bpy.data.objects['VC']; L=bpy.data.objects['LM']; X=bpy.data.objects.get('SK'); d=np.load(f'{OUT}/{NAME}_vc.npz'); a=d['b_ind']+d['b_sky']; print('vc',a.max(),np.percentile(a,[50,99,99.9])); me=V.data
     for k in [x.name for x in me.color_attributes]: me.color_attributes.remove(me.color_attributes[k])
@@ -51,6 +78,7 @@ def mesh():
             for p in L.data.polygons:
                 if p.material_index==i:
                     for k in p.vertices: L.data.vertices[k].co.y+=.32
+    dress(L,V)
     L.data.uv_layers.active_index=0; bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in (L,V,X) if o]
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/{NAME}_raw.glb',use_selection=True,export_format='GLB',export_yup=True,export_vertex_color='ACTIVE',export_all_vertex_colors=False,export_tangents=False,export_animations=False,export_image_format='AUTO',export_apply=False)
 for n,f in dict(layout=layout,sky=sky,probes=probes,light=light,mesh=mesh).items():

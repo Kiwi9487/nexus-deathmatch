@@ -88,13 +88,15 @@ const TWEAK = {
 }
 const YARD = {
   plaster_worn: { diff: 'concrete_floor_02_diff', nor: 'concrete_floor_02_nor', arm: 'concrete_floor_02_arm', c: [0.95, 0.8, 0.62] },
-  container_paint2: { diff: 'concrete_floor_02_diff', nor: undefined, arm: undefined, r: 0.55, c: [1.25, 0.30, 0.13] },
+  container_paint2: { diff: 'concrete_floor_02_diff', nor: undefined, arm: undefined, r: 0.55, c: [0.98, 0.31, 0.17] },
   plaster_teal: { c: [0.72, 0.92, 0.9] },
+  Barrel_01: { c: [0.80, 0.86, 0.95] }, barrel_03: { c: [0.82, 0.88, 0.92] },
 }
 const GLASS = /windows_glass|facade_glass|camera_01_glass/
 function buildMap(root, defs, tex, lm, q, [sx, sz], skyU) {
   const cache = {}
   const group = new THREE.Group()
+  const harbor = !!defs.ground_quay
   group.position.set(-sx / 2, 0, sz / 2)                  // Blender 原点在地图角落，游戏原点在中心
   root.updateMatrixWorld(true)
   const meshes = []
@@ -103,6 +105,7 @@ function buildMap(root, defs, tex, lm, q, [sx, sz], skyU) {
     const g = o.geometry, name = o.material.name, isLm = !!g.attributes.uv1, key = name + (isLm ? '|l' : '|v')
     if (isLm) { g.setAttribute('uv1x', g.attributes.uv1); g.deleteAttribute('uv1') }
     if (g.attributes.color) { g.setAttribute('irr', g.attributes.color); g.deleteAttribute('color') }
+    if (/_doors$/.test(name) && g.attributes.irr) even(g)
     const d = defs[name]
     if (/water/.test(name)) cache[key] ||= water(skyU, name === 'fountain_water', q.ssr)
     if (!cache[key]) {
@@ -120,7 +123,7 @@ function buildMap(root, defs, tex, lm, q, [sx, sz], skyU) {
       else if (/_glass$/.test(name)) { m.transparent = true; m.opacity = 0.35; m.roughness = 0.15 }
       if (name === 'bulb') { m.emissive.setRGB(1, 0.62, 0.28); m.emissiveIntensity = 7 }
       if (/lamp_02_bulb/.test(name)) { m.emissive.setRGB(1, 0.75, 0.45); m.emissiveIntensity = 2 }
-      patch(m, isLm ? 'lightmap' : 'vertex', { taps: q.taps, lm: isLm ? lm : null, surface: q.post && isLm && !m.transparent && !GLASS.test(name), glass: q.post && /facade.*glass|windows_glass/.test(name), wet: q.post && isLm && /^(ground|floor|street|cobble|pave|sidewalk)/.test(name) && !/lamp/.test(name), ssr: q.ssr })
+      patch(m, isLm ? 'lightmap' : 'vertex', { taps: q.taps, lm: isLm ? lm : null, surface: q.post && isLm && !m.transparent && !GLASS.test(name), glass: q.post && /facade.*glass|windows_glass/.test(name), wet: q.post && isLm && /^(ground|floor|street|cobble|pave|sidewalk)/.test(name) && !/lamp/.test(name), slab: q.post && isLm && /^(ground_(asphalt|quay)|floor_hangar)$/.test(name) ? (name === 'ground_quay' ? 5 : name === 'floor_hangar' ? 4 : 0) : -1, bay: harbor && name === 'ground_asphalt', ssr: q.ssr })
     }
     o.material = cache[key]
     for (const part of tiles(g, o.matrixWorld)) {
@@ -131,6 +134,18 @@ function buildMap(root, defs, tex, lm, q, [sx, sz], skyU) {
   }
   group.updateMatrixWorld(true)
   return group
+}
+
+/* 门板这类只有几个顶点的大平面：逐顶点光照会拉出斜的明暗折痕，同一块板朝同一面的顶点取平均 */
+function even(g) {
+  const P = g.attributes.position, L = g.attributes.normal, I = g.attributes.irr, n = P.count, up = Int32Array.from({ length: n }, (_, i) => i), at = new Map(), k = I.itemSize
+  const find = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i }, join = (a, b) => { up[find(a)] = find(b) }
+  const face = (i) => { const x = L.getX(i), y = L.getY(i), z = L.getZ(i), a = Math.abs(x), b = Math.abs(y), c = Math.abs(z); return a > b && a > c ? (x > 0 ? 0 : 1) : b > c ? (y > 0 ? 2 : 3) : z > 0 ? 4 : 5 }
+  for (let i = 0; i < n; i++) { const q = `${Math.round(P.getX(i) * 500)},${Math.round(P.getY(i) * 500)},${Math.round(P.getZ(i) * 500)}`; if (at.has(q)) join(i, at.get(q)); else at.set(q, i) }
+  for (let i = 0; i < g.index.count; i += 3) { join(g.index.getX(i), g.index.getX(i + 1)); join(g.index.getX(i), g.index.getX(i + 2)) }
+  const sum = new Map(); for (let i = 0; i < n; i++) { const q = find(i) * 6 + face(i), s = sum.get(q) || new Float64Array(k + 1); for (let c = 0; c < k; c++) s[c] += I.getComponent(i, c); s[k]++; sum.set(q, s) }
+  const o = new Float32Array(n * k); for (let i = 0; i < n; i++) { const s = sum.get(find(i) * 6 + face(i)); for (let c = 0; c < k; c++) o[i * k + c] = I.getComponent(i, c) * 0.15 + s[c] / s[k] * 0.85 }
+  g.setAttribute('irr', new THREE.BufferAttribute(o, k))
 }
 
 /* 按 16 米方格把大网格的索引拆开（顶点共用），镜头外的部分不用画 */
