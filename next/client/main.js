@@ -150,6 +150,7 @@ async function resume() {
 }
 document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (!touch.enabled) input.setLocked(on); if (!on && game.state === 'play' && !touch.enabled) pause() })
 addEventListener('pointerdown', (e) => { if (touch.enabled && game.state === 'play' && camS.dead && !e.target.closest?.('#picks')) latch |= BTN.FIRE })      // 触屏：阵亡后点一下立刻重生
+addEventListener('beforeunload', (e) => { if (game.state === 'play' && !touch.enabled) e.preventDefault() })      // 蹲着前进时误按 Ctrl+W，先问一声再关
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause() })
 const isArms = (c) => c && binds.arms.includes(c)
 addEventListener('keydown', (e) => { if (e.repeat) return
@@ -163,15 +164,29 @@ addEventListener('keydown', (e) => { if (e.repeat) return
 let seq = 0
 /* 点按切换：开镜、下蹲、静步可以各自选“按住”或“点按切换” */
 const tog = { aim: false, crouch: false, walk: false }
+let go = false, goAt = -9, rush = false, wasSlide = false     // 奔跑：是否开着、上次按下的时刻、是否冲刺
 const held = (a, mode) => { if (mode !== 'tap' || touch.enabled) { tog[a] = false; return keys.on(a) } if (keys.hit(a)) tog[a] = !tog[a]; return tog[a] }
 let down = {}
 /* 每帧读一次按键（一帧可能推进多个逻辑步，切换类按键不能重复计数） */
-function sense() { const me = ses.me; if (!me.alive || me.reloadT > 0 || me.equipT > 0) tog.aim = false; if (!me.alive) tog.crouch = tog.walk = false; down = { aim: held('aim', opt.adsMode), crouch: held('crouch', opt.crouchMode), walk: held('walk', opt.walkMode) }; if (keys.hit('jump')) { tog.crouch = false; latch |= BTN.JUMP } }
+function sense() { const me = ses.me; if (!me.alive || me.reloadT > 0 || me.equipT > 0) tog.aim = false; if (!me.alive) tog.crouch = tog.walk = false; down = { aim: held('aim', opt.adsMode), crouch: held('crouch', opt.crouchMode), walk: held('walk', opt.walkMode) }; sprint(me); if (keys.hit('jump')) { tog.crouch = false; latch |= BTN.JUMP } }
+/* 奔跑（使命召唤的按法）：按一下跑起来，连按两下冲刺；开火、开镜或松开前进就停。滑铲时按一下立刻起身 */
+function sprint(me) {
+  const auto = touch.enabled || opt.runMode === 'auto', fwd = keys.on('fwd') && !keys.on('back'), hit = !touch.enabled && keys.hit('sprint')
+  if (hit) { if (me.slide) latch |= BTN.RISE; tog.crouch = tog.walk = false; rush = (rush && go) || time - goAt < 0.32 || (opt.runMode === 'auto' && me.run > 0); goAt = time; go = true }
+  if (!me.alive || !fwd) { if (time - goAt > 0.25 || !me.alive) go = rush = false }
+  else if (opt.runMode === 'tap' && !touch.enabled && (down.aim || keys.on('fire') || down.crouch && !me.slide && !me.run)) go = rush = false
+  if (opt.runMode === 'hold' && !touch.enabled && !keys.on('sprint')) go = false
+  if (rush && me.dash <= 0) rush = false
+  // 滑完自动站起来：触屏的下蹲键和“点按切换”都要弹回去
+  if (wasSlide && !me.slide && fwd) { tog.crouch = false; if (touch.enabled && touch.crouchOn) { touch.crouchOn = false; input.setKey('ControlLeft', false); document.querySelector('[data-btn=crouch]')?.classList.remove('on') } }
+  wasSlide = me.slide > 0
+  down.sprint = fwd && (auto ? (touch.enabled ? (input.push ?? 1) > 0.9 && !down.crouch : !down.walk) : go); down.dash = down.sprint && rush
+}
 function buttons() {
   const w = gunOf(ses.me), hold = keys.on('fire') && !(touch.enabled && w.mode !== 'auto' && seq & 1)      // 触屏按住即连续点射
   if (picking) return hold && !ate ? BTN.FIRE : keys.on('jump') ? BTN.JUMP : 0
   return (keys.on('fwd') ? BTN.FWD : 0) | (keys.on('back') ? BTN.BACK : 0) | (keys.on('left') ? BTN.LEFT : 0) | (keys.on('right') ? BTN.RIGHT : 0) | (keys.on('jump') ? BTN.JUMP : 0) |
-    (down.crouch ? BTN.CROUCH : 0) | (down.walk ? BTN.WALK : 0) | (hold ? BTN.FIRE : 0) | (down.aim ? BTN.ADS : 0) | (keys.on('reload') ? BTN.RELOAD : 0) | (keys.on('inspect') ? BTN.INSPECT : 0)
+    (down.crouch ? BTN.CROUCH : 0) | (down.walk ? BTN.WALK : 0) | (down.sprint ? BTN.SPRINT : 0) | (down.dash ? BTN.DASH : 0) | (hold ? BTN.FIRE : 0) | (down.aim ? BTN.ADS : 0) | (keys.on('reload') ? BTN.RELOAD : 0) | (keys.on('inspect') ? BTN.INSPECT : 0)
 }
 function command() { const b = buttons() | latch; latch = 0; const c = { seq: ++seq, buttons: b, yaw: look.yaw, pitch: look.pitch, back: 0, pick: picking && ui.busy(), load: prefs.loadout, slot: slot < 0 ? undefined : slot }; slot = -1; return c }
 /* 阵亡后屏幕下方可以直接选枪：鼠标还锁着，画一个自己的光标跟着移动 */
@@ -249,7 +264,9 @@ function react(e) {
     const w = gunOf(who); if (w.shell) { if (mine) audio.part('pump', w.id, { gain: 0.35, rate: 1.15 }) } else if (!mine) audio.part('magin', w.id, own({ gain: 0.7 }))
   } else if (e.t === 'draw') audio.play('draw', own({ gain: 0.55 }))
   else if (e.t === 'dry' && mine) audio.play('dry', { gain: 0.6 })
-  else if (e.t === 'jump') audio.play('gear', own({ gain: 0.3 }))
+  else if (e.t === 'jump') { if (mine) vm.onJump(); audio.play('gear', own({ gain: 0.3 })) }
+  else if (e.t === 'slide') { if (mine) vm.onSlide(); audio.play('cloth', own({ gain: 0.6 })) }
+  else if (e.t === 'climb') audio.play('cloth', own({ gain: 0.7 }))
   else if (e.t === 'go') { audio.play('go', { bus: 'ui', gain: 0.6 }); count = -1 } else if (e.t === 'end') finish()
 }
 function finish() { game.state = 'end'; audio.play(ses.state.winner === ses.me.id ? 'win' : 'lose', { bus: 'ui', gain: 0.7, delay: 0.5, fixed: true }); avatar.alive = false; if (document.pointerLockElement) document.exitPointerLock(); setTimeout(() => { if (game.state === 'end') { ui.battle(false); ui.result(ses.me, ses.state) } }, 900) }
@@ -260,7 +277,7 @@ function contacts(list, eye) {
   const N = U.nxChars.value; N.forEach((v) => { v.w = 0 })
   list.map((c) => ({ c, d: c.root.position.distanceToSquared(eye) })).sort((a, b) => a.d - b.d).slice(0, N.length).forEach(({ c }, i) => { const p = c.dead ? c.P.pel.p : c.root.position; N[i].set(p.x, p.y - (c.dead ? 0.12 : 0), p.z, 1) })
 }
-const mid = (p, t) => ({ ...p, pos: [lerp(p.prev.x, p.pos[0], t), lerp(p.prev.y, p.pos[1], t), lerp(p.prev.z, p.pos[2], t)], crouch: lerp(p.prev.crouch, p.crouch, t), ads: lerp(p.prev.ads, p.ads, t), yaw: p.prev.yaw + wrap(p.yaw - p.prev.yaw) * t, pitch: lerp(p.prev.pitch, p.pitch, t), recP: lerp(p.prev.recP, p.recP, t), recY: lerp(p.prev.recY, p.recY, t) })
+const mid = (p, t) => ({ ...p, pos: [lerp(p.prev.x, p.pos[0], t), lerp(p.prev.y, p.pos[1], t), lerp(p.prev.z, p.pos[2], t)], crouch: lerp(p.prev.crouch, p.crouch, t), ads: lerp(p.prev.ads, p.ads, t), low: lerp(p.prev.low, p.low, t), climb: p.climb && { ...p.climb, t: p.climb.t - (1 - t) / 64 }, yaw: p.prev.yaw + wrap(p.yaw - p.prev.yaw) * t, pitch: lerp(p.prev.pitch, p.pitch, t), recP: lerp(p.prev.recP, p.recP, t), recY: lerp(p.prev.recY, p.recY, t) })
 /* 自己换弹、举枪时的机械声，由手部动作在碰到零件的那一刻触发 */
 const CUE = { magout: ['magout', 0.55], magin: ['magin', 0.7], tap: ['gear', 0.5], bolt: ['bolt', 0.5], slide1: ['drop', 0.5], pump: ['pump', 0.5, 1.15], shell: ['shell', 0.6] }
 function battle(dt, over) {
@@ -280,8 +297,12 @@ function battle(dt, over) {
     if (dcam.t > FREEZE && !dcam.lost && !camS.shut) { camS.shut = true; audio.play('freeze', { bus: 'ui', gain: 0.85 }) }
   }
   if (!camS.dead) cam.rotation.set(look.pitch + m.recP * RAD * (me.alive ? 1 : 0), look.yaw + m.recY * RAD * (me.alive ? 1 : 0), 0, 'YXZ')
+  // 奔跑、滑铲、攀爬时镜头跟着身体走：视野略微张开，滑铲侧倾，攀爬时先抬头再压过边沿；晃动幅度跟随“镜头晃动”设置
+  { const al = me.alive, q = clamp(1 - m.ads * 1.4, 0, 1), cl = al && m.climb ? clamp(m.climb.t / m.climb.T, 0, 1) : 0, B = vm.bobA * opt.bob * q
+    camS.wide = damp(camS.wide || 0, !al ? 0 : me.slide ? 1.5 : me.run, 7, dt); camS.tilt = damp(camS.tilt || 0, al && me.slide ? 1 : 0, me.slide ? 10 : 7, dt); camS.jog = damp(camS.jog || 0, al ? me.run : 0, 8, dt)
+    if (!camS.dead) { const j = camS.jog * B; cam.rotation.z += camS.tilt * 0.052 * q + Math.sin(vm.bob) * 0.0065 * j + Math.sin(cl * Math.PI) * 0.055 * opt.bob; cam.rotation.x += (Math.sin(cl * Math.PI * 2) * 0.05 - Math.sin(cl * Math.PI) * 0.20 * clamp(1 + look.pitch * 1.2, 0, 1)) * Math.min(1, opt.bob) + Math.sin(vm.bob * 2) * 0.0022 * j; cam.position.y -= Math.abs(Math.sin(vm.bob)) * 0.018 * j } }
   const b = baseFov(), a = m.ads * m.ads * (3 - 2 * m.ads)
-  camS.fov = 2 * Math.atan(Math.tan(b * RAD / 2) / lerp(1, gunOf(me).adsZoom, me.alive ? a : 0) * zoom) / RAD; cam.fov = camS.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld()
+  camS.fov = 2 * Math.atan(Math.tan(b * RAD / 2) / lerp(1, gunOf(me).adsZoom, me.alive ? a : 0) * zoom * (1 + 0.032 * camS.wide * (1 - a))) / RAD; cam.fov = camS.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld()
   stage.vcam.fov = lerp(54, 50, a); stage.vcam.updateProjectionMatrix()
   if (keys.hit('inspect') && me.alive) vm.startInspect()
   if (!over.show) vm.update({ ...m, yaw: look.yaw }, mv, cam, dt, time)

@@ -4,7 +4,7 @@ import { settings } from '../../src/config.js'
 
 export const opt = {
   // 操作
-  dpi: 800, sensAds: 1, sensScope: 1, adsMode: 'hold', crouchMode: 'hold', walkMode: 'hold', assist: true, btnSize: 1, btnAlpha: 1,
+  dpi: 800, sensAds: 1, sensScope: 1, adsMode: 'hold', crouchMode: 'hold', walkMode: 'hold', runMode: 'tap', assist: true, btnSize: 1, btnAlpha: 1,
   // 准星
   xLen: 7, xWide: 2, xGap: 3, xAlpha: 1, xDot: 0, xEdge: 1, xEdgeA: 0.55, xDyn: true, xAds: false,
   // 画面
@@ -25,7 +25,7 @@ export const RANGE = {
   res: [50, 150, 5], bright: [0.7, 1.5, 0.02], sharp: [0, 1, 0.05], gunX: [-3, 3, 0.25], gunY: [-3, 3, 0.25], gunZ: [-3, 3, 0.25], bob: [0, 1.5, 0.05], hud: [0.75, 1.3, 0.05],
 }
 export const ENUM = {
-  adsMode: ['hold', 'tap'], crouchMode: ['hold', 'tap'], walkMode: ['hold', 'tap'], cap: [0, 60, 90, 120, 144, 240], shadow: ['auto', 'high', 'medium', 'low'], mirror: ['auto', 'on', 'off'], aa: ['auto', '4', '2', '0'], side: ['right', 'left'], rim: ['red', 'purple', 'yellow', 'off'],
+  adsMode: ['hold', 'tap'], crouchMode: ['hold', 'tap'], walkMode: ['hold', 'tap'], runMode: ['tap', 'hold', 'auto'], cap: [0, 60, 90, 120, 144, 240], shadow: ['auto', 'high', 'medium', 'low'], mirror: ['auto', 'on', 'off'], aa: ['auto', '4', '2', '0'], side: ['right', 'left'], rim: ['red', 'purple', 'yellow', 'off'],
 }
 /* 改了要重新载入页面才生效的选项 */
 export const RELOAD = ['shadow', 'mirror', 'aa']
@@ -42,11 +42,16 @@ export function set(k, v) {
 export function loadOptions(d) { if (d && typeof d === 'object') for (const k in opt) if (typeof d[k] === typeof opt[k]) set(k, d[k]) }
 
 /* ---------- 按键 ---------- */
-export const ACTIONS = ['fwd', 'back', 'left', 'right', 'jump', 'crouch', 'walk', 'fire', 'aim', 'reload', 'slot1', 'slot2', 'swap', 'arms', 'inspect', 'board']
-const KEYS = { fwd: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], jump: ['Space', ''], crouch: ['ControlLeft', 'KeyC'], walk: ['ShiftLeft', ''], fire: ['Mouse0', ''], aim: ['Mouse2', ''], reload: ['KeyR', ''], slot1: ['Digit1', ''], slot2: ['Digit2', ''], swap: ['KeyQ', 'Wheel'], arms: ['KeyB', ''], inspect: ['KeyY', ''], board: ['Tab', ''] }
+export const ACTIONS = ['fwd', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'walk', 'fire', 'aim', 'reload', 'slot1', 'slot2', 'swap', 'arms', 'inspect', 'board']
+const KEYS = { fwd: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], jump: ['Space', ''], sprint: ['ShiftLeft', ''], crouch: ['KeyC', 'ControlLeft'], walk: ['AltLeft', ''], fire: ['Mouse0', ''], aim: ['Mouse2', ''], reload: ['KeyR', ''], slot1: ['Digit1', ''], slot2: ['Digit2', ''], swap: ['KeyQ', 'Wheel'], arms: ['KeyB', ''], inspect: ['KeyY', ''], board: ['Tab', ''] }
 export const binds = structuredClone(KEYS)
 export function resetBinds() { Object.assign(binds, structuredClone(KEYS)) }
-export function loadBinds(d) { if (d && typeof d === 'object') for (const a of ACTIONS) if (Array.isArray(d[a]) && d[a].length === 2 && d[a].every((x) => typeof x === 'string' && /^[A-Za-z0-9]{0,24}$/.test(x))) binds[a] = [...d[a]] }
+export function loadBinds(d) {
+  if (!d || typeof d !== 'object') return
+  // 旧存档里 Shift 是静步：没改过的换成新的默认键，自己改过的保留
+  if (!d.sprint) { d = { ...d }; const same = (a, v) => Array.isArray(d[a]) && d[a].join() === v; if (same('walk', 'ShiftLeft,')) d.walk = KEYS.walk; if (same('crouch', 'ControlLeft,KeyC')) d.crouch = KEYS.crouch; const used = ACTIONS.flatMap((a) => d[a] || []); d.sprint = KEYS.sprint.map((c) => (used.includes(c) ? '' : c)) }
+  for (const a of ACTIONS) if (Array.isArray(d[a]) && d[a].length === 2 && d[a].every((x) => typeof x === 'string' && /^[A-Za-z0-9]{0,24}$/.test(x))) binds[a] = [...d[a]]
+}
 /* 绑定一个键：别的动作占用着就让给新的，返回被抢走的动作名 */
 export function bind(action, i, code) {
   let lost = null
@@ -74,8 +79,8 @@ export function drawCross(el, gap) {
  * 每行：[键, 种类]；种类 r 滑条、b 开关、e 枚举，其余由界面单独处理。when: touch / mouse / post 表示只在触屏、键鼠、中高画质下出现 */
 export const PAGES = [
   { id: 'control', groups: [['aim', [['sens', 'r', 'mouse'], ['dpi', 'r', 'mouse'], ['turn', 'x', 'mouse'], ['touchSens', 'r', 'touch'], ['sensAds', 'r'], ['sensScope', 'r'], ['invertY', 'b']]],
-    ['holds', [['adsMode', 'e', 'mouse'], ['crouchMode', 'e', 'mouse'], ['walkMode', 'e', 'mouse'], ['assist', 'b', 'touch'], ['btnSize', 'r', 'touch'], ['btnAlpha', 'r', 'touch']]]] },
-  { id: 'keys', when: 'mouse', groups: [['move', ['fwd', 'back', 'left', 'right', 'jump', 'crouch', 'walk']], ['fight', ['fire', 'aim', 'reload', 'slot1', 'slot2', 'swap', 'arms', 'inspect', 'board']]] },
+    ['holds', [['adsMode', 'e', 'mouse'], ['runMode', 'e', 'mouse'], ['crouchMode', 'e', 'mouse'], ['walkMode', 'e', 'mouse'], ['assist', 'b', 'touch'], ['btnSize', 'r', 'touch'], ['btnAlpha', 'r', 'touch']]]] },
+  { id: 'keys', when: 'mouse', groups: [['move', ['fwd', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'walk']], ['fight', ['fire', 'aim', 'reload', 'slot1', 'slot2', 'swap', 'arms', 'inspect', 'board']]] },
   { id: 'cross', groups: [['lines', [['xLen', 'r'], ['xWide', 'r'], ['xGap', 'r'], ['xAlpha', 'r'], ['xDyn', 'b'], ['xAds', 'b']]], ['dot', [['xDot', 'r'], ['xEdge', 'r'], ['xEdgeA', 'r']]]] },
   { id: 'video', groups: [['picture', [['quality', 'x'], ['res', 'r'], ['adapt', 'b'], ['cap', 'e'], ['full', 'b', 'mouse'], ['showFps', 'b']]], ['view', [['fov', 'r'], ['bright', 'r'], ['sharp', 'r', 'post']]],
     ['detail', [['shadow', 'e'], ['mirror', 'e', 'post'], ['aa', 'e', 'post'], ['bloom', 'b', 'post'], ['rays', 'b', 'post'], ['grain', 'b', 'post']]]] },

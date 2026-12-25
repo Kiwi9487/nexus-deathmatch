@@ -102,7 +102,7 @@ export class UI {
   // 不用 i18n 的 setLanguage：它会改写原版的存档
   lang(v) { settings.lang = v; savePrefs(); window.dispatchEvent(new Event('nexus-language-change')); this.cache = {}; this.menu(this.view === 'menu' || this.from === 'menu' ? undefined : false); if (this.view !== 'menu') this.settings(this.from) }
   /* 按键一览：显示玩家自己绑定的键 */
-  _bound() { const n = (a) => binds[a].filter(Boolean).slice(0, 1).map((c) => keyName(c, settings.lang)).join(''), g = (...l) => l.map(n).filter(Boolean); return [[g('fwd', 'left', 'back', 'right'), s('mv')], [g('fire', 'aim'), s('fa')], [g('walk'), s('wk')], [g('crouch'), s('cr')], [g('jump'), s('jp')], [g('slot1', 'slot2', 'swap'), s('sw')], [g('arms'), s('ar')], [g('reload'), s('rl')]] }
+  _bound() { const n = (a) => binds[a].filter(Boolean).slice(0, 1).map((c) => keyName(c, settings.lang)).join(''), g = (...l) => l.map(n).filter(Boolean); return [[g('fwd', 'left', 'back', 'right'), s('mv')], [g('fire', 'aim'), s('fa')], [g('sprint'), s('sp')], [g('crouch'), s('cr')], [g('jump'), s('jp')], [g('slot1', 'slot2', 'swap'), s('sw')], [g('arms'), s('ar')], [g('reload'), s('rl')]] }
   _keys(list) { return list.map(([a, b]) => `<div><dt>${a.map((k) => `<kbd>${k}</kbd>`).join('')}</dt><dd>${b}</dd></div>`).join('') }
   close() { if (this.from === 'end' && this.view === 'arsenal') { this.shown = null; return this.on.again() } this.el.panel.hidden = true; this.shown = null; if (this.from === 'menu' || this.view === 'credits') { this.view = 'menu'; this.menu() } }
   credits() {

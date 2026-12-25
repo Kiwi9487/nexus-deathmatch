@@ -5,7 +5,7 @@ import { binds } from './options.js'
 const held = new Set(), fresh = new Set()
 const match = (set, a) => binds[a].some((c) => c && (set.has(c) || (c === 'Wheel' && (set.has('WheelUp') || set.has('WheelDown')))))
 /* 触屏按钮对应的固定键位 */
-const TOUCH = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'ControlLeft', walk: 'ShiftLeft', reload: 'KeyR', board: 'Tab', swap: 'KeyQ', slot1: 'Digit1', slot2: 'Digit2', inspect: 'KeyY' }
+const TOUCH = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'ControlLeft', walk: 'ShiftLeft', sprint: '', reload: 'KeyR', board: 'Tab', swap: 'KeyQ', slot1: 'Digit1', slot2: 'Digit2', inspect: 'KeyY' }
 
 export const keys = {
   on(a) { if (input.touch) return a === 'fire' ? input.mouse.left : a === 'aim' ? input.mouse.right : !!input.keys[TOUCH[a]]; return match(held, a) || match(fresh, a) },

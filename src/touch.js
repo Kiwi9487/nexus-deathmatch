@@ -112,6 +112,7 @@ export const touch = {
 
     const setMove = (x, y) => {
       const dead = 0.16
+      input.push = -y      // 摇杆往前推了多少：新版推到底就奔跑
       input.keys.KeyW = y < -dead
       input.keys.KeyS = y > dead
       input.keys.KeyA = x < -dead

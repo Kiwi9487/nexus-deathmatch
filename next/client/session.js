@@ -22,7 +22,7 @@ export class LocalSession {
     this.acc = Math.min(this.acc + dt, DT * 8)
     while (this.acc >= DT) {
       this.acc -= DT
-      for (const p of this.state.players) p.prev = { x: p.pos[0], y: p.pos[1], z: p.pos[2], recP: p.recP, recY: p.recY, crouch: p.crouch, ads: p.ads, yaw: p.yaw, pitch: p.pitch }
+      for (const p of this.state.players) p.prev = { x: p.pos[0], y: p.pos[1], z: p.pos[2], recP: p.recP, recY: p.recY, crouch: p.crouch, ads: p.ads, low: p.low, yaw: p.yaw, pitch: p.pitch }
       const cmds = { 1: makeCmd() }
       this.bots.forEach((b, i) => { cmds[i + 2] = b.think() })
       const ev = this.sim.step(cmds)

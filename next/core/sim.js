@@ -173,7 +173,7 @@ export function createSim(world, state) {
     if (p.ground && !p.slide && fast && (press || (duck && p.leap))) {
       const v = Math.max(speed, full * SLIDE.speed), k = Math.min(v, SLIDE.jump + 0.6) / speed
       vel[0] *= k; vel[2] *= k; p.slide = SLIDE.time; p.run = 0; ev.push({ t: 'slide', id: p.id, pos: [...pos] })
-    } else if (p.slide && press) { p.slide = 0; p.slideCd = SLIDE.rest; p.duckHeld = false }                                    // 再按一次就提前站起来
+    } else if (p.slide && (press || b & BTN.RISE)) { p.slide = 0; p.slideCd = SLIDE.rest; p.duckHeld = false }                                    // 再按一次下蹲，或者按奔跑，就提前站起来
     if (p.ground) p.leap = false
     if (p.slide) { p.slide = Math.max(0, p.slide - DT); if (speed < SLIDE.end || !p.ground) p.slide = 0; if (!p.slide) p.slideCd = SLIDE.rest }
 

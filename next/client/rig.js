@@ -106,12 +106,16 @@ export const POSES = {
   rack: { p: [-0.03, 0.05, 0.12], f: [0.46, -0.42, -0.78], n: [0.30, -0.80, 0.52], fingers: [[0.55, 1.05, 0.55], [0.65, 1.15, 0.6], [0.85, 1.2, 0.7], [0.95, 1.2, 0.7]], thumb: [0.35, 0.45, 0.2, 0.35] },
   mag: { p: [-0.045, -0.235, 0.03], f: [0.35, 0.35, -0.85], n: [0.9, 0.2, 0.4], fingers: [[0.6, 0.9, 0.5], [0.65, 0.95, 0.5], [0.7, 0.95, 0.5], [0.75, 0.95, 0.5]], thumb: [0.2, 0.3, 0.3, 0.2] },
 }
+/* 空手的姿势：冲刺时摆动的拳头、攀爬时撑在边沿上的手掌（手指张开） */
+POSES.fist = { p: [0, 0, 0], f: [0.25, 0.35, -0.9], n: [0.95, -0.1, 0.2], fingers: [[0.9, 1.2, 0.7], [1.0, 1.25, 0.75], [1.05, 1.3, 0.8], [1.1, 1.3, 0.85]], thumb: [0.55, 0.35, 0.4, 0.5] }
+POSES.palm = { p: [0, 0, 0], f: [0.18, 0.12, -0.97], n: [0, -1, -0.12], fingers: [[0.12, 0.28, 0.2], [0.14, 0.30, 0.2], [0.18, 0.32, 0.22], [0.22, 0.34, 0.25]], spread: [0.16, 0.04, -0.07, -0.18], thumb: [0.1, -0.35, 0.2, 0.1] }
 /* 某把枪的支撑手 */
 export const supportPose = (L) => ({ ...POSES[L.sup.kind || 'support'], ...(L.sup.p ? { p: L.sup.p } : {}) })
 export function mixPose(a, b, t) {
   const l = (x, y) => x.map((v, i) => Array.isArray(v) ? l(v, y[i]) : v + (y[i] - v) * t)
-  return { p: l(a.p, b.p), f: l(a.f, b.f), n: l(a.n, b.n), fingers: l(a.fingers, b.fingers), thumb: l(a.thumb, b.thumb) }
+  return { p: l(a.p, b.p), f: l(a.f, b.f), n: l(a.n, b.n), fingers: l(a.fingers, b.fingers), thumb: l(a.thumb, b.thumb), spread: l(a.spread || NO, b.spread || NO) }
 }
+const NO = [0, 0, 0, 0]
 /* 从一个手型走到另一个，中途向外绕开（out 是枪本地坐标的最大偏移），手指顺势张开，不从枪身里穿过去 */
 export function arcPose(a, b, t, out) {
   const m = mixPose(a, b, t), k = Math.sin(t * Math.PI); if (t <= 0 || t >= 1) return m
