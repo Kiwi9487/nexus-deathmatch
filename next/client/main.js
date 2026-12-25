@@ -176,7 +176,7 @@ function react(e) {
     if (e.n && e.n[1] > 0.9 && wetAt(e.to)) { fx.splash(e.to, amb(e.to), 1.3); audio.play('splash', at(e.to, { gain: 0.5, delay: 0.02 })) } else if (e.n) { fx.impact(e.to, e.n, e.mat, e.dir, amb(e.to)); audio.play(IMPACT[e.mat] || 'stone', at(e.to, { gain: 0.45, delay: 0.02 })); if (Math.random() < (e.mat === 'metal' ? 0.3 : 0.06)) audio.play('ricochet', at(e.to, { gain: 0.3, delay: 0.03 })) }
     e.more?.forEach((r, i) => { if (r.n) fx.impact(r.to, r.n, r.mat, r.dir, amb(r.to), true); if (i % 4 === 0) fx.tracer(from, V(r.to), stage.camera) })
   } else if (e.t === 'hit') {
-    if (e.by === me.id && !e.block) { ui.hitMark(e.zone, e.kill); if (!e.kill) audio.play(e.zone === 'head' ? 'head' : 'hit', { bus: 'ui', gain: 0.8 }); audio.play('flesh', at(e.at, { gain: 0.9 })); fx.body(e.at, e.dir, e.zone, amb(e.at)); c.hit(e.dir) }
+    if (e.by === me.id && !e.block) { ui.hitMark(e.zone, e.kill); if (!e.kill) audio.play(e.zone === 'head' ? 'head' : 'hit', { bus: 'ui', gain: 0.8 }); audio.play('flesh', at(e.at, { gain: 0.9 })); fx.body(e.at, e.dir, e.zone, amb(e.at)); c.hit(e.dir, e.zone) }
     if (mine && !e.block) { stage.hurt = Math.min(1, stage.hurt + 0.55); audio.play('hurt', { gain: 0.8 }); ui.from3d(ses.state.players.find((p) => p.id === e.by).pos.slice()); vm.kickR.v += (Math.random() - 0.5) * 2; vm.kickP.v -= 0.5; if (navigator.vibrate) navigator.vibrate(25) }
   } else if (e.t === 'kill') {
     ui.kill(name(e.by), name(e.id), e.zone === 'head', e.by === me.id, e.gun)
@@ -187,9 +187,9 @@ function react(e) {
     if (wet && e.loud) fx.splash(e.pos, amb(e.pos), 0.35)
     audio.play(n, mine ? { gain: e.loud ? 0.32 : 0.1 } : at(e.pos, { gain: e.loud ? 1.2 : 0.28 })); if (e.loud && Math.random() < 0.6) audio.play('gear', mine ? { gain: 0.14 } : at(e.pos, { gain: 0.4 }))
   } else if (e.t === 'land') { if (mine) vm.onLand(e.v); if (wetAt(e.pos)) { fx.splash(e.pos, amb(e.pos), 1); audio.play('splash', mine ? { gain: 0.5 } : at(e.pos)) } audio.play('land', mine ? { gain: 0.4 } : at(e.pos, { gain: 1.1 })) } else if (e.t === 'reload') {
-    if (mine) vm.onReload(); audio.play('cloth', own({ gain: 0.5 })); const w = gunOf(who); if (!w.shell) audio.play('magout', own({ gain: 0.55, delay: w.reload * 0.17 }))
+    if (mine) vm.onReload(e.empty); audio.play('cloth', own({ gain: 0.5 })); const w = gunOf(who); if (!w.shell && !mine) audio.play('magout', own({ gain: 0.55, delay: w.reload * 0.17 }))
   } else if (e.t === 'shell') { if (mine) vm.onShell(); audio.play('shell', own({ gain: 0.6 })) } else if (e.t === 'magin') {
-    const w = gunOf(who); if (w.shell) { if (mine) audio.play('pump', { gain: 0.35, rate: 1.15 }) } else audio.play('magin', own({ gain: 0.7 })); if (mine && !w.shell) { vm.onMagin(true); audio.play(w.slot || w.scope ? 'slide' : 'bolt', { gain: 0.45, delay: 0.16, rate: w.slot ? 1.3 : 1 }) }
+    const w = gunOf(who); if (w.shell) { if (mine) audio.play('pump', { gain: 0.35, rate: 1.15 }) } else if (!mine) audio.play('magin', own({ gain: 0.7 }))
   } else if (e.t === 'draw') audio.play('draw', own({ gain: 0.55 }))
   else if (e.t === 'dry' && mine) audio.play('dry', { gain: 0.6 })
   else if (e.t === 'jump') audio.play('gear', own({ gain: 0.3 }))
@@ -204,6 +204,8 @@ function contacts(list, eye) {
   list.map((c) => ({ c, d: c.root.position.distanceToSquared(eye) })).sort((a, b) => a.d - b.d).slice(0, N.length).forEach(({ c }, i) => { const p = c.dead ? c.P.pel.p : c.root.position; N[i].set(p.x, p.y - (c.dead ? 0.12 : 0), p.z, 1) })
 }
 const mid = (p, t) => ({ ...p, pos: [lerp(p.prev.x, p.pos[0], t), lerp(p.prev.y, p.pos[1], t), lerp(p.prev.z, p.pos[2], t)], crouch: lerp(p.prev.crouch, p.crouch, t), ads: lerp(p.prev.ads, p.ads, t), yaw: p.prev.yaw + wrap(p.yaw - p.prev.yaw) * t, pitch: lerp(p.prev.pitch, p.pitch, t), recP: lerp(p.prev.recP, p.recP, t), recY: lerp(p.prev.recY, p.recY, t) })
+/* 自己换弹、举枪时的机械声，由手部动作在碰到零件的那一刻触发 */
+const CUE = { magout: ['magout', 0.55], magin: ['magin', 0.7], tap: ['gear', 0.5], bolt: ['bolt', 0.5], slide1: ['bolt', 0.45, 1.3], pump: ['pump', 0.5, 1.15], shell: ['shell', 0.6] }
 function battle(dt) {
   const playing = game.state === 'play', mv = playing ? aim() : { dx: 0, dy: 0 }, cam = stage.camera, me = ses.me
   let t = 1
@@ -226,6 +228,7 @@ function battle(dt) {
   stage.vcam.fov = lerp(54, 50, a); stage.vcam.updateProjectionMatrix()
   if (input.down.KeyY && me.alive) vm.startInspect()
   vm.update({ ...m, yaw: look.yaw }, mv, cam, dt, time)
+  for (const k of vm.cues.splice(0)) { const [n, g, r = 1] = CUE[k]; audio.play(n, { gain: g, rate: r }) }
   // 自己的身体：低头能看见腿，影子投在地上。身体略微后移，不挡视线
   const feet = clamp(-cam.rotation.x, 0, 1.4), back = 0.17 + feet * 0.12, casters = []
   body.root.visible = me.alive

@@ -275,15 +275,28 @@ const BODY = `
   float n = 1.0 - smoothstep(1.0, 4.5, length(vViewPosition)); vec2 d = vec2(0.0);
   #ifdef NX_SKIN
   vec2 u = vNormalMapUv * 9.0; if (n > 0.01) { float h = texture2D(nxNoise, u).g; d = (vec2(texture2D(nxNoise, u + vec2(0.006, 0.0)).g, texture2D(nxNoise, u + vec2(0.0, 0.006)).g) - h) * 0.55; roughnessFactor = clamp(roughnessFactor - 0.10 + (h - 0.5) * 0.22, 0.3, 1.0); diffuseColor.rgb *= 1.0 + (h - 0.5) * 0.12 * n; }
+  #elif defined( NX_GUN )
+  // 枪：表面的细砂感、手摸出来的油光、几道细划痕
+  vec2 u = vNormalMapUv; float m = step(0.35, metalnessFactor), h = texture2D(nxNoise, u * 26.0).g, f = texture2D(nxNoise, u * 90.0).g, sm = texture2D(nxNoise, u * 5.3).r * 0.5 + texture2D(nxNoise, u * 14.0 + 0.3).r * 0.5;
+  float s = max(smoothstep(0.93, 0.98, texture2D(nxNoise, u * vec2(9.0, 61.0)).g) * smoothstep(0.6, 0.75, sm), smoothstep(0.94, 0.985, texture2D(nxNoise, u * vec2(53.0, 11.0) + 0.4).g) * smoothstep(0.38, 0.25, sm)) * n;
+  d = (vec2(texture2D(nxNoise, u * 90.0 + vec2(0.008, 0.0)).g, texture2D(nxNoise, u * 90.0 + vec2(0.0, 0.008)).g) - f) * mix(0.85, 0.22, m);
+  diffuseColor.rgb *= 1.0 + ((h - 0.5) * 0.22 + (f - 0.5) * 0.16) * n; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.05 * m, s * 0.35);
+  roughnessFactor = clamp(roughnessFactor + ((sm - 0.62) * 0.13 + (h - 0.5) * 0.10) * (1.0 - m * 0.5) - s * 0.08, 0.27, 1.0);
   #else
-  float cloth = smoothstep(0.55, 0.78, roughnessFactor); vec2 q = vNormalMapUv * 1500.0, w = fwidth(q); float k = n * cloth * (1.0 - smoothstep(0.6, 2.2, max(w.x, w.y)));
+  #ifdef NX_ARMS
+  float sk = smoothstep(0.42, 0.55, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, 0.01)) * smoothstep(0.10, 0.2, diffuseColor.r);
+  #else
+  float sk = 0.0;
+  #endif
+  float cloth = smoothstep(0.55, 0.78, roughnessFactor) * (1.0 - sk); vec2 q = vNormalMapUv * 1500.0, w = fwidth(q); float k = n * cloth * (1.0 - smoothstep(0.6, 2.2, max(w.x, w.y)));
   vec2 t = vec2(sin(q.x + q.y), sin(q.x - q.y)); d = t * 0.16 * k; diffuseColor.rgb *= 1.0 + (t.x * t.y * 0.16 + (texture2D(nxNoise, vNormalMapUv * 5.0).g - 0.5) * 0.24) * n * cloth;
   #endif
   normal = normalize(normal + (tbn[0] * d.x + tbn[1] * d.y) * n);
 }`
 const BODY_END = `
 { float v = 1.0 - clamp(dot(geometryNormal, geometryViewDir), 0.0, 1.0), l = dot(geometryNormal, directLight.direction);
-  #ifdef NX_SKIN
+  #if defined( NX_GUN )
+  #elif defined( NX_SKIN )
   reflectedLight.directDiffuse += directLight.color * BRDF_Lambert(material.diffuseColor) * (clamp((l + 0.4) / 1.4, 0.0, 1.0) - clamp(l, 0.0, 1.0)) * vec3(1.0, 0.36, 0.22) * 1.1;
   reflectedLight.indirectDiffuse += nxE * material.diffuseColor * vec3(0.16, 0.05, 0.03) * 1.2;
   #else
@@ -314,7 +327,7 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
   if (wet) mat.defines.NX_WET = ''
   if (wet && ssr) mat.defines.NX_SSR = ''
   if (ao) { mat.defines.NX_AO = ''; mat.defines.NX_AOK = ao.toFixed(2) }
-  if (body) { mat.defines.NX_BODY = ''; if (body === 'skin') mat.defines.NX_SKIN = '' }
+  if (body) { mat.defines.NX_BODY = ''; if (body === 'skin') mat.defines.NX_SKIN = ''; if (body === 'arms') mat.defines.NX_ARMS = ''; if (body === 'gun') mat.defines.NX_GUN = '' }
   if (sway) mat.defines.NX_SWAY = ''
   if (taps >= 10) mat.defines.NX_PCSS = ''
   if (surface || body) U.nxNoise.value ||= noiseTexture()
@@ -333,7 +346,7 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
         vec3 nxGN = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
         ${DIR}`)
       .replace('#include <lights_fragment_maps>', MAPS)
-      .replace('#include <opaque_fragment>', (solo ? '' : HAZE) + 'outgoingLight = min(outgoingLight, vec3(40.0));\n#include <opaque_fragment>')
+      .replace('#include <opaque_fragment>', (solo ? '' : HAZE) + 'outgoingLight = min(outgoingLight, vec3(' + (solo ? '6.0' : '40.0') + '));\n#include <opaque_fragment>')
       .replace('#include <lights_fragment_end>', END + (rim ? `
         { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * f; }` : ''))
   }
