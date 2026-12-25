@@ -120,6 +120,7 @@ float nxTap(highp sampler2DShadow m, vec3 s, vec2 r, float a){
   #endif
 }
 #ifdef NX_PCSS
+#define NX_BLK (NX_TAPS + 3)      // 找遮挡物时方向固定，不抖：抖了细杆子的影子会冒麻点
 uniform highp sampler2D nxBlk;
 #endif
 float nxSunVis(vec3 n, float ndl){
@@ -131,7 +132,7 @@ float nxSunVis(vec3 n, float ndl){
   #ifdef NX_PCSS
     // 影子离投影物越远越柔：先找遮挡物的平均深度，再决定模糊半径（nxSunK.xy 对应 3.9 厘米，深度范围 200 米）
     float b = 0.0, k = 0.0;
-    for (int i = 0; i < 7; i++) { float f = sqrt((float(i) + 0.5) / 7.0), t = float(i) * 2.39996 + a; float d = texture2D(nxBlk, s.xy + vec2(cos(t), sin(t)) * f * nxSunK.xy * 9.0).r; if (d < s.z - 0.0009) { b += d; k += 1.0; } }
+    for (int i = 0; i < NX_BLK; i++) { float f = sqrt((float(i) + 0.5) / float(NX_BLK)), t = float(i) * 2.39996; float d = texture2D(nxBlk, s.xy + vec2(cos(t), sin(t)) * f * nxSunK.xy * 9.0).r; if (d < s.z - 0.0009) { b += d; k += 1.0; } }
     if (k > 0.5) { float w = clamp((s.z - b / k) * 200.0 * 0.016, 0.018, 0.34); v = nxTap(nxSunMap, vec3(s.xy, s.z - nxSunK.z - w * 0.0022 * (2.0 - clamp(ndl, 0.0, 1.0))), nxSunK.xy * (w / 0.039), a); }
   #else
     v = nxTap(nxSunMap, vec3(s.xy, s.z - nxSunK.z), nxSunK.xy, a);
@@ -211,6 +212,7 @@ const SURFACE = `
   vec3 g = inverseTransformDirection(nonPerturbedNormal, viewMatrix), a = abs(g);
   vec2 q = a.y > 0.6 ? nxP.xz : (a.x > a.z ? nxP.zy : nxP.xy);
   vec2 n1 = texture2D(nxNoise, q * 0.045).rg, n2 = texture2D(nxNoise, q * 0.31 + 0.37).rg;
+  { vec3 c = diffuseColor.rgb; float m = max(c.r, max(c.g, c.b)), t = 1.0 - min(c.r, min(c.g, c.b)) / max(m, 1e-3); diffuseColor.rgb = mix(c, vec3(dot(c, vec3(0.30, 0.59, 0.11))), smoothstep(0.55, 1.0, t) * (0.26 + 0.16 * n1.g) * smoothstep(0.62, 0.86, roughnessFactor)); }      // 真实的灰泥和砖瓦久经日晒，没有这么艳
   diffuseColor.rgb *= 1.0 + (n1.r * 0.6 + n2.g * 0.4 - 0.5) * 0.36;
   roughnessFactor = clamp(roughnessFactor + (n2.r - 0.5) * 0.16, 0.05, 1.0);
   float foot = (1.0 - smoothstep(0.05, 0.35 + 0.7 * n2.r, nxP.y)) * (1.0 - smoothstep(0.3, 0.7, a.y));
@@ -312,7 +314,7 @@ const MAPS = `
   #ifdef NX_WET
   nxR = mix(nxR, vec3(dot(nxR, vec3(0.3, 0.55, 0.15))) * vec3(0.92, 0.98, 1.06), nxPool * 0.75);      // 全景只在一处拍，水洼里别映出不在场的颜色
   #ifdef NX_SSR
-  if (nxPool > 0.02) { vec3 r = reflect(normalize(nxP - cameraPosition), nxWN); r.y = max(r.y, 0.02); float g = nxIGN(gl_FragCoord.xy) - 0.5, h = nxIGN(gl_FragCoord.yx + 17.0) - 0.5; vec3 o = vec3(h, 0.0, g) * 0.0015, y = vec3(0.0, 0.0016 + g * 0.0022, 0.0), q = nxP + vec3(0.0, 0.01, 0.0); vec4 m = nxMirror(q, normalize(r + o + y), 0.25 + g * 0.5), n = nxMirror(q, normalize(r - o - y), 0.75 + g * 0.5); m = vec4((m.rgb * m.a + n.rgb * n.a) / max(m.a + n.a, 1e-3), (m.a + n.a) * 0.5); nxR = mix(nxR, m.rgb, m.a * nxPool); nxOcc = mix(nxOcc, 1.0, m.a * nxPool); }
+  if (nxPool > 0.02) { vec3 r = reflect(normalize(nxP - cameraPosition), nxWN); r.y = max(r.y, 0.02); vec3 y = vec3(0.0, 0.0022, 0.0), q = nxP + vec3(0.0, 0.01, 0.0); vec4 m = nxMirror(q, normalize(r + y), 0.35), n = nxMirror(q, normalize(r - y), 0.75); m = vec4((m.rgb * m.a + n.rgb * n.a) / max(m.a + n.a, 1e-3), (m.a + n.a) * 0.5); nxR = mix(nxR, m.rgb, m.a * nxPool); nxOcc = mix(nxOcc, 1.0, m.a * nxPool); }
   #endif
   #endif
   #ifdef NX_GLASS

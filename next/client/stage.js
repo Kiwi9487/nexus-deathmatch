@@ -9,7 +9,7 @@ export class Stage {
   constructor(canvas, tier) {
     this.tier = tier; const q = this.q = { ...TIERS[tier] }
     // 玩家在设置里单独指定的画面选项
-    if (opt.shadow !== 'auto') [q.shadow, q.taps] = { high: [4096, 10], medium: [2048, 5], low: [2048, 1] }[opt.shadow]
+    if (opt.shadow !== 'auto') [q.shadow, q.taps] = { high: [4096, 14], medium: [2048, 5], low: [2048, 1] }[opt.shadow]
     if (q.post && opt.mirror !== 'auto') q.ssr = opt.mirror === 'on' ? q.ssr || 12 : 0
     if (q.post && opt.aa !== 'auto') q.msaa = +opt.aa
     if (matchMedia('(pointer: coarse)').matches) this.q.dpr = Math.max(this.q.dpr, 1.7)      // 手机的 CSS 像素很大，1 倍会糊
