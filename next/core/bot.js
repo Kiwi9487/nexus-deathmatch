@@ -12,15 +12,16 @@ const dist2 = (a, p) => (a.pos[0] - p.pos[0]) ** 2 + (a.pos[2] - p.pos[2]) ** 2
 
 export const LEVEL = {
   easy: { react: [0.62, 0.95], view: 0.8, turn: 4.5, err0: 7, err1: 3.4, settle: 1.6, comp: 0.25, head: 0, burst: [2, 4], rest: [0.45, 0.9], strafe: 0.15, stop: 0.35, cover: 0, hold: 0, hear: 0.4, chase: 1.5, walk: 0.45, crouch: 0, lead: 0, run: 0.35, slide: 0.03,
-    guns: ['nx4', 's9', 'b5', 'g12', 'a12', 'h6', 'p9'] },
+    guns: ['nx4', 'f7', 's9', 'm11', 'u45', 'p90', 'b5', 'g12', 'a12', 'h6', 'h2', 'p9', 'f18'] },
   normal: { react: [0.32, 0.5], view: 1.05, turn: 8, err0: 4, err1: 1.7, settle: 0.9, comp: 0.62, head: 0.12, burst: [3, 6], rest: [0.2, 0.45], strafe: 0.6, stop: 0.75, cover: 0.35, hold: 0.12, hear: 0.8, chase: 4, walk: 0.12, crouch: 0.2, lead: 0.5, run: 0.75, slide: 0.15,
-    guns: ['nx4', 'nx4', 'kv7', 'kv7', 's9', 'b5', 'd8', 'g12', 'l7', 'h6'] },
+    guns: ['nx4', 'nx4', 'nx4', 'kv7', 'kv7', 'kv7', 'f7', 'g5', 's9', 'u45', 'p90', 'm11', 'b5', 'd8', 'g12', 'l7', 'm91', 'h6', 'h2'] },
   hard: { react: [0.2, 0.3], view: 1.3, turn: 13, err0: 2.2, err1: 0.75, settle: 0.5, comp: 0.88, head: 0.42, burst: [3, 7], rest: [0.12, 0.28], strafe: 0.85, stop: 0.95, cover: 0.75, hold: 0.3, hear: 1.1, chase: 7, walk: 0.1, crouch: 0.35, lead: 0.85, run: 0.95, slide: 0.4,
-    guns: ['kv7', 'kv7', 'nx4', 'nx4', 'd8', 'x50', 'l7', 's9'] },
+    guns: ['kv7', 'kv7', 'kv7', 'nx4', 'nx4', 'nx4', 'g5', 'f7', 'd8', 'x50', 'l7', 'm91', 's20', 's9', 'u45', 'p90'] },
   elite: { react: [0.13, 0.19], view: 1.55, turn: 19, err0: 1.1, err1: 0.3, settle: 0.28, comp: 0.97, head: 0.8, burst: [2, 5], rest: [0.08, 0.18], strafe: 0.95, stop: 1, cover: 1, hold: 0.4, hear: 1.35, chase: 10, walk: 0.15, crouch: 0.2, lead: 1, run: 1, slide: 0.6,
-    guns: ['kv7', 'kv7', 'kv7', 'nx4', 'x50', 'd8'] },
+    guns: ['kv7', 'kv7', 'kv7', 'kv7', 'nx4', 'nx4', 'g5', 'x50', 's20', 'd8'] },
 }
 /* 每类枪的舒适距离：远了就靠近，近了就拉开 */
+const SIDE = ['p9', 'p9', 'p9', 'r44', 'r44', 'm8', 'e50']
 const REACH = { shotgun: [0, 6], smg: [2, 14], rifle: [4, 40], heavy: [5, 32], sniper: [10, 90], sidearm: [2, 16] }
 
 /* 给每张地图挑一批落脚点，量好各自的视野、居高临下的程度和暴露程度，所有敌人共用 */
@@ -86,7 +87,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99) {
   function reset(p) {
     yaw = p.yaw; pitch = 0; path = []; last = null; lostT = 9; seenT = 0; repath = 0; vy = vp = 0; goal = null; hide = null; camp = 0; burst = 0; hp = p.hp
     const g = L.guns[Math.floor(rand(r) * L.guns.length)]
-    load = WEAPONS[g].slot ? [p.load[0], g] : [g, rand(r) < 0.4 ? 'r44' : 'p9']
+    load = WEAPONS[g].slot ? [p.load[0], g] : [g, SIDE[Math.floor(rand(r) * SIDE.length)]]
     load.slot = WEAPONS[g].slot
   }
 
@@ -96,7 +97,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99) {
     if (!p?.alive) { wasAlive = false; return { seq, buttons: seq & 1 ? BTN.JUMP : 0, yaw, pitch } }
     if (!wasAlive) { wasAlive = true; reset(p) }
     yaw = p.yaw; pitch = p.pitch                               // 压住的后坐力会并进视角，以模拟里的为准
-    const w = gunOf(p), [rMin, rMax] = REACH[w.cls]
+    const w = gunOf(p), [rMin, rMax] = w.reach || REACH[w.cls]
     let b = 0, slot = load.slot
     if (seq % 4 === 0) {
       let best = null, bd = 1e9

@@ -66,7 +66,7 @@ export class Character {
       this.gun.add(g)
     }
     if (this.gunId) this.guns[this.gunId].visible = false
-    this.gunId = id; this.guns[id].visible = true; this.L = LOOK[id]; this.w = WEAPONS[id]; this.support = supportPose(this.L)
+    this.gunId = id; this.guns[id].visible = true; this.L = LOOK[id]; this.w = WEAPONS[id]; this.support = supportPose(this.L); this.grip = this.L.grip ? { ...POSES.grip, ...this.L.grip } : POSES.grip
     this.magHand = this.L.mag ? { ...POSES.mag, p: this.L.mag.cyl ? [-0.115, -0.045, 0.02] : this.L.mag.p } : { ...POSES.shell, p: [this.L.shellAt[0], this.L.shellAt[1] - 0.14, this.L.shellAt[2] + 0.08] }
   }
   _legsOnly() {
@@ -200,7 +200,7 @@ export class Character {
       blend(M, to, Math.max(low1, dash, cl))
     }
     this.gun.matrixAutoUpdate = false; this.gun.matrix.copy(M); this.gun.matrixWorldNeedsUpdate = true
-    R.hand('R', POSES.grip, M, V(-0.75, -0.75, -0.1))
+    R.hand('R', this.grip, M, V(-0.75, -0.75, -0.1))
     const q = s.reloadT > 0 ? Math.sin(clamp(w.shell ? 1 - s.reloadT / w.shell.each : (w.reload - s.reloadT) / w.reloadCommit, 0, 1) * Math.PI) : 0
     R.hand('L', q > 0 ? mixPose(this.support, this.magHand, Math.min(1, q * 1.6)) : this.support, M, V(0.55, -0.85, 0.1))
     if ((dash > 0.02 && s.reloadT <= 0) || cl > 0.02) this._free(s, R, M, dash, cl, ck, beat)
