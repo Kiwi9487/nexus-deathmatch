@@ -6,6 +6,7 @@ import { SSR, SUN_DIR, U, patch } from './shading.js'
 import { Arsenal, LOOK } from './arsenal.js'
 import { hasPlants, plants } from './plants.js'
 import { litter } from './litter.js'
+import { loadGrey } from './greybox.js'
 
 // 资源目录相对页面的位置，写在 <html data-base> 上（public/next/ → …/next/）
 let base = document.documentElement.dataset.base || ''
@@ -61,6 +62,7 @@ export const loadSkin = (id, q) => glb(`cast/${id}.${q.tex}.glb`).then((g) => { 
 let bush
 /* 一张地图的全部画面资源；贴图池各图共用，按文件名去重 */
 export async function loadMap(id, layout, q, probes, onProgress) {
+  if (layout.grey) return loadGrey(id, layout, q, probes, onProgress, { get, texture, envTexture, buildSky, tiles })
   const { size, view, spawnY } = layout
   const dir = `map/${id}/`, hi = q.tex === 'hi', track = progress(onProgress)
   const defs = await get(dir + 'materials.json', 'json')

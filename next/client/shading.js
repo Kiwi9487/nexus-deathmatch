@@ -470,7 +470,7 @@ export class Shadows {
       if (!o.isMesh) return
       swapped.push([o, o.material])
       const m = o.material
-      o.material = m.alphaTest ? new THREE.MeshBasicMaterial({ map: m.map, alphaTest: m.alphaTest, side: THREE.DoubleSide, colorWrite: false }) : this.over
+      o.material = m.alphaTest ? new THREE.MeshBasicMaterial({ map: m.map, alphaTest: m.alphaTest, side: THREE.DoubleSide, colorWrite: false }) : m.userData.plain ? this.push ||= new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }) : this.over      // 大平面稍微往后推，斜照时不出现条纹
       if (m.transparent || o.userData.noCast) o.visible = false
     })
     this._draw(this.stat, scene, this.cam); if (this.blk) this._draw(this.blk, scene, this.cam)

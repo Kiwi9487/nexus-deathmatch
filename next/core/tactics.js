@@ -174,6 +174,8 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   }
   /* 路上捡枪：没有主武器、附近又有掉落的 */
   const loot = (p) => { if (p.load[0] || rd.bomb.id === p.id) return null; let b = null; for (const g of rd.drops) if (D2(g.pos, p.pos) < 9 && Math.abs(g.pos[1] - p.pos[1]) < 1 && (!b || D2(g.pos, p.pos) < D2(b.pos, p.pos))) b = g; return b?.pos }
+  /* 这一队最近看见的敌人，给小地图用 */
+  const seen = (age) => known(age).map((i) => ({ pos: i.pos, age: now - i.t }))
   /* 看见敌人：报给全队 */
   function spot(p, q) {
     const old = intel[q.id], bomb = rd.bomb.st === 'held' && rd.bomb.id === q.id; intel[q.id] = { pos: [...q.pos], t: now, bomb }
@@ -199,5 +201,5 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
     if (last || (rd.loss[team] === 0 && m >= 1900) || next < 3300 || rand(r) > S.plan) { if (gun) return p.armor < 20 && m >= PRICE.light ? 'light' : null; for (const g of ['b5', 's9', 'g12']) if (m >= PRICE[g] + PRICE.light) return g; return p.armor < 20 && m >= PRICE.light && last ? 'light' : p.load[1] === 'p9' && last && m >= 800 ? 'r44' : null }
     return null
   }
-  return { tick, job, loot, spot, event, shop, talk, get plan() { return { site, style, stage, jobs, intel } }, skill: S }
+  return { tick, job, loot, seen, spot, event, shop, talk, get plan() { return { site, style, stage, jobs, intel } }, skill: S }
 }
