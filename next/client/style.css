@@ -149,3 +149,6 @@ body.touch #feed { right: max(5.4rem, calc(env(safe-area-inset-right) + 4.4rem))
   #end { display: block; } #end > * { margin-bottom: 1.4rem; } th:nth-child(3), td:nth-child(3) { width: 6rem; } td .gi { width: 5rem; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+
+#toast { position: fixed; z-index: 9; left: 50%; bottom: max(1.2rem, env(safe-area-inset-bottom)); transform: translateX(-50%); max-width: min(92vw, 44rem); padding: .6rem 1.1rem; background: rgba(20, 18, 15, .92); border-left: 3px solid var(--hot); font-size: 1.05rem; font-weight: 500; pointer-events: none; }
+#load .go { align-self: flex-start; margin-top: 1rem; }

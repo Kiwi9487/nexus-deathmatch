@@ -8,6 +8,7 @@ import { createBot } from '../next/core/bot.js'
 import { addPlayer, createSim, createState, restore, snapshot, spreadDeg } from '../next/core/sim.js'
 import { AIM, BTN, DT, MOVE } from '../next/core/constants.js'
 import { WEAPONS, damageAt, validLoadout } from '../next/core/weapons.js'
+import { LocalSession } from '../next/client/session.js'
 
 const RIFLE = WEAPONS.nx4
 const layout = MAPS.yard
@@ -155,5 +156,16 @@ for (const [id, map] of Object.entries(MAPS)) test(`地图 ${id}：出生点能�
   const kills = s.players.reduce((q, p) => q + p.kills, 0)
   console.log(`   ${k} 人 ${(s.tick / 64) | 0} 秒 击杀 ${kills}，出生点互相看得见 ${(seen / pairs * 100).toFixed(0)}%，最长站住不动 ${(worst / 64).toFixed(1)} 秒`)
   assert.ok(seen / pairs < (w.size[0] > 40 ? 0.26 : 0.7), '出生点太暴露'); assert.ok(kills > k); assert.ok(worst < 64 * 12, '有人卡住')
+})
+test('崩溃后接回对局：比分、时间、位置都在，对局能继续打完', () => {
+  const setup = { name: 'A', enemies: ['B', 'C', 'D'], level: 'hard', load: ['kv7', 'r44'] }, idle = () => ({ seq: 1, buttons: 0, yaw: 0, pitch: 0 })
+  const old = new LocalSession(); old.setMap(layout); old.start(setup)
+  for (let i = 0; i < 64 * 40; i++) old.advance(DT, idle)
+  old.me.kills = 12; const json = snapshot(old.state)
+  const now = new LocalSession(); now.setMap(layout); now.start({ ...setup, load: ['nx4', 'p9'] }, restore(json))
+  assert.equal(now.me, now.state.players[0]); assert.equal(now.me.kills, 12); assert.equal(now.state.timeLeft, old.state.timeLeft); assert.deepEqual(now.me.load, ['kv7', 'r44'])
+  now.state.players.forEach((p, i) => { assert.equal(p.kills, old.state.players[i].kills); assert.deepEqual(p.pos, old.state.players[i].pos) })
+  let end = false; for (let i = 0; i < 64 * 500 && !end; i++) { now.advance(DT, idle); end = now.drain().some((e) => e.t === 'end') }
+  assert.ok(end, '接回后对局没有结束'); assert.ok(now.state.players.slice(1).some((p) => p.kills > 0))
 })
 console.log(`\n${n} 项通过`)

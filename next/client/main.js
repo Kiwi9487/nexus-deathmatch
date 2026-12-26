@@ -17,6 +17,7 @@ import { CAST, loadAssets, loadMap, loadSkin } from './assets.js'
 import { Character } from './character.js'
 import { DeathCam, FREEZE } from './deathcam.js'
 import { Effects } from './fx.js'
+import { keep } from './keep.js'
 import { keys } from './binds.js'
 import { RIM, binds, opt } from './options.js'
 import { enemies, loadPrefs, pickTier, prefs, savePrefs } from './prefs.js'
@@ -45,8 +46,24 @@ const ui = new UI(document.getElementById('ui'), {
 
 function fail(e) { console.error(e); ui.fail(s(stage ? 'failed' : 'nogl')); game.state = 'failed' }
 
+/* 显卡中断（驱动重置、显存不足）：先停住对局并记下来，等显卡恢复后重新载入，接回同一局 */
+const inMatch = () => (game.state === 'play' || game.state === 'pause') && ses?.state?.phase !== 'end'
+const record = () => ({ map: mapId, tier: stage.tier, level: prefs.level, tally, state: ses.state })
+let broken = false
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault(); if (broken) return; broken = true
+  const data = inMatch() ? record() : { tier: document.body.dataset.tier }
+  grab++; game.state = 'load'; if (document.pointerLockElement) document.exitPointerLock(); audio.ctx?.suspend().catch(() => {}); ui.battle(false); ui.cover(); ui.loading(0, s('gpuLost'))
+  let done = false; const go = () => { if (done) return; done = true; if (!keep.reload(data)) ui.fail(s('gpuDead'), true) }
+  canvas.addEventListener('webglcontextrestored', () => setTimeout(go, 300)); setTimeout(go, 6000)
+})
+/* 接回上一局：状态原样放回去，停在暂停页，等玩家点继续 */
+function rejoin(r) {
+  prefs.level = r.level; start(r.state); tally = r.tally || {}; pause()
+}
+
 async function boot() {
-  ui.boot = { ...opt }
+  ui.boot = { ...opt }; const last = keep.open(); if (last && MAPS[last.map]) prefs.map = last.map
   try { stage = new Stage(canvas, document.body.dataset.tier = pickTier()) } catch (e) { return fail(e) }
   try {
     let pa = 0, pm = 0; const show = () => ui.loading((pa * 0.3 + pm * 0.7) * 0.92)
@@ -56,7 +73,8 @@ async function boot() {
     body = new Character(kit, stage.q, true); body.root.visible = false; stage.scene.add(body.root)
     input.attach(canvas); touch.init({ game, player: avatar })
     await enter(m, prefs.map)
-    ui.loading(1); ui.loaded(); toMenu()
+    ui.loading(1); ui.loaded(); if (last?.state && last.map === mapId) rejoin(last); else toMenu()
+    if (last?.lower) ui.toast(s('backLow', { q: s('quality' + stage.tier[0].toUpperCase() + stage.tier.slice(1)) })); else if (last?.state) ui.toast(s('back'))
     requestAnimationFrame(frame); skins()
   } catch (e) { fail(e) }
 }
@@ -81,6 +99,8 @@ async function enter(m, id) {
   while (chars.length < Math.max(...map.enemies)) { const c = new Character(kit, stage.q); stage.scene.add(c.root); chars.push(c) }
   apply(); dress(); poser = chars[0]; IDLE.pos = [map.pose[0] - map.size[0] / 2, 0, map.size[1] / 2 - map.pose[1]]
   for (const c of [...chars, body]) c.root.visible = true
+  // 贴图在载入时就分批传进显存：打起来不会边走边传，内存里的副本也能马上释放
+  for (let i = 0; i < m.textures.length; i++) { stage.r.initTexture(m.textures[i]); if (i % 12 === 11) await new Promise((r) => setTimeout(r)) }
   await stage.warm(); ui.loading(0.97)
   vm.fl.visible = true; fx.fl.visible = true; fx.impact([0, -5, 0], [0, 1, 0], 'metal', [0, -1, 0]); fx.tracer(new THREE.Vector3(0, -5, 0), new THREE.Vector3(9, -5, 0), stage.camera); fx.update(0.001, stage.camera)
   menuScene(0.016); vm.update({ gun: prefs.loadout[0], mag: 1, pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, crouch: 0, ads: 0, ground: true, reloadT: 0, equipT: 0 }, { dx: 0, dy: 0 }, stage.camera, 0.016, 0)
@@ -107,17 +127,19 @@ addEventListener('orientationchange', () => setTimeout(resize, 250))
 
 /* ---------- 流程 ---------- */
 function toMenu() {
+  keep.clear()
   game.state = 'menu'; avatar.alive = false; ui.battle(false); ui.el.panel.hidden = true; ui.menu(true); fx.clear()
   chars.forEach((c, i) => { c.revive(); c.root.visible = i === 0 }); body.root.visible = false; stage.hurt = stage.dead = 0; U.nxChars.value.forEach((v) => { v.w = 0 })
   if (document.pointerLockElement) document.exitPointerLock()
 }
-function start() {
+/* back：崩溃前记下的对局状态，有就从那里接着打 */
+function start(back) {
   slot = -1; picking = false
-  ses.start({ name: s('you'), enemies: NAMES.slice(0, enemies()), level: prefs.level, load: prefs.loadout }); body.revive(); body.ghost(false); slot = -1; low = 0
-  chars.forEach((c, i) => { c.revive(); c.root.visible = i < enemies() })
-  look.yaw = ses.me.yaw; look.pitch = 0; latch = 0; camS = { step: 0, dead: 0, fov: 70 }; count = 0; fx.clear()
+  ses.start({ name: s('you'), enemies: back ? back.players.slice(1).map((p) => p.name) : NAMES.slice(0, enemies()), level: prefs.level, load: prefs.loadout }, back); body.revive(); body.ghost(false); slot = -1; low = 0
+  chars.forEach((c, i) => { c.revive(); c.root.visible = i < ses.state.players.length - 1 })
+  look.yaw = ses.me.yaw; look.pitch = back ? ses.me.pitch : 0; latch = 0; camS = { step: 0, dead: 0, fov: 70 }; count = 0; fx.clear()
   tally = {}; ui.menu(false); ui.el.panel.hidden = true; ui.battle(true); audio.start()
-  game.state = 'play'; capture(true).then((ok) => { if (!ok && game.state === 'play') pause() })
+  game.state = 'play'; if (!back) capture(true).then((ok) => { if (!ok && game.state === 'play') pause() })
 }
 let grab = 0, paused = 0
 async function capture(fresh = false) {
@@ -150,7 +172,7 @@ async function resume() {
 }
 document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (!touch.enabled) input.setLocked(on); if (!on && game.state === 'play' && !touch.enabled) pause() })
 addEventListener('pointerdown', (e) => { if (touch.enabled && game.state === 'play' && camS.dead && !e.target.closest?.('#picks')) latch |= BTN.FIRE })      // 触屏：阵亡后点一下立刻重生
-addEventListener('beforeunload', (e) => { if (game.state === 'play' && !touch.enabled) e.preventDefault() })      // 蹲着前进时误按 Ctrl+W，先问一声再关
+addEventListener('beforeunload', (e) => { if (game.state === 'play' && !touch.enabled) { e.preventDefault(); e.returnValue = true } })      // 蹲着前进时误按 Ctrl+W，先问一声再关
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause() })
 const isArms = (c) => c && binds.arms.includes(c)
 addEventListener('keydown', (e) => { if (e.repeat) return
@@ -269,7 +291,7 @@ function react(e) {
   else if (e.t === 'climb') audio.play('climb', mine ? { gain: 0.6 } : at(who.pos, { gain: 1.3 }))
   else if (e.t === 'go') { audio.play('go', { bus: 'ui', gain: 0.6 }); count = -1 } else if (e.t === 'end') finish()
 }
-function finish() { game.state = 'end'; audio.play(ses.state.winner === ses.me.id ? 'win' : 'lose', { bus: 'ui', gain: 0.7, delay: 0.5, fixed: true }); avatar.alive = false; if (document.pointerLockElement) document.exitPointerLock(); setTimeout(() => { if (game.state === 'end') { ui.battle(false); ui.result(ses.me, ses.state) } }, 900) }
+function finish() { game.state = 'end'; keep.clear(); audio.play(ses.state.winner === ses.me.id ? 'win' : 'lose', { bus: 'ui', gain: 0.7, delay: 0.5, fixed: true }); avatar.alive = false; if (document.pointerLockElement) document.exitPointerLock(); setTimeout(() => { if (game.state === 'end') { ui.battle(false); ui.result(ses.me, ses.state) } }, 900) }
 
 /* ---------- 画面 ---------- */
 /* 离镜头最近的几个角色在脚下留接触阴影 */
@@ -366,7 +388,7 @@ const studio = () => { const o = Array.from({ length: 6 }, () => new THREE.Vecto
 function step(dt, ms = 16) {
   time += dt; touch.update(); const over = overlay(dt)
   if (game.state === 'menu') stage.render(time, { ...menuScene(dt, over.hand), ...over }); else battle(dt, over)
-  input.endFrame(); keys.end(); ui.demo(time)
+  input.endFrame(); keys.end(); ui.demo(time); if (inMatch()) keep.tick(dt, record)
   fpsN++; fpsT += ms; if (fpsT > 500) { ui.fps(Math.round(fpsN * 1000 / fpsT)); fpsN = fpsT = 0 }
   if (ms < 250) stage.adapt(ms)
 }
