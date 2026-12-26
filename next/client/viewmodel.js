@@ -224,7 +224,7 @@ export class ViewModel {
       if (L.brk) {
         /* 双管：拨开闩，枪管折下去，空壳弹出来，摸两发新的推进膛里，再把枪管抬上去合拢 */
         const tilt = seg(t, 0, 0.26) * (1 - seg(t, 1.72, 2.2)), open = back(lin(t, 0.26, 0.44)) * (1 - lin(t, 1.48, 1.62) ** 2), a = -L.brk.open * open, pv = V(...L.brk.pivot), q = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), a), turn = (v) => v.sub(pv).applyQuaternion(q).add(pv)
-        p.x += tilt * -0.03; p.y += tilt * 0.075; p.z += tilt * 0.02; e[0] += tilt * 0.30 + open * 0.10; e[1] += tilt * 0.12; e[2] += tilt * -0.10
+        p.x += tilt * -0.02; p.y += tilt * 0.035; p.z += tilt * -0.09; e[0] += tilt * 0.30 + open * 0.10; e[1] += tilt * 0.12; e[2] += tilt * -0.10
         this.brkQ = q; this.brkP = pv.clone().sub(pv.clone().applyQuaternion(q)); this.brk = open
         const fore = { ...this.support, p: turn(V(...this.support.p)).toArray(), f: V(...this.support.f).applyQuaternion(q).toArray(), n: V(...this.support.n).applyQuaternion(q).toArray() }
         // 两发弹和手一起动：先沿枪管方向对准膛口，再推进去
