@@ -125,6 +125,10 @@ DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
 OTHER DEALINGS IN THE FONT SOFTWARE.
 
+   Title font "NX Title": a renamed and modified subset of Smiley Sans / 得意黑,
+   Copyright (c) 2022--2024, atelierAnchor <https://atelier-anchor.com>, with Reserved Font Name <Smiley> and <得意黑>,
+   under the same SIL Open Font License 1.1 printed above.
+
 4. three.js, MIT License
 
 The MIT License
