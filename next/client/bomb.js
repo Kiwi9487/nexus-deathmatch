@@ -111,22 +111,45 @@ export class Bomb {
     this.led = add(0.014, 0.014, 0.014, 0.055, 0.174, -0.035, 0x300000); this.led.material.emissive.setRGB(1, 0.05, 0.02); g.visible = false; g.scale.setScalar(1.15); this.world.add(g)
     this.halo = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xff2a10, map: glow(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); this.halo.position.set(0.055, 0.2, -0.035); g.add(this.halo)
   }
+  /* 爆炸：几十团朝向镜头的火球，先亮后冷却成烟，边缘用噪声撕开，贴地处变淡 */
   _blast() {
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 } }, vertexShader: 'varying vec3 n, v, p; void main(){ p = position; n = normalize(normalMatrix * normal); vec4 q = modelViewMatrix * vec4(position, 1.0); v = normalize(-q.xyz); gl_Position = projectionMatrix * q; }',
-      fragmentShader: `uniform float t; varying vec3 n, v, p; float h(vec3 x){ return fract(sin(dot(x, vec3(12.9, 78.2, 37.7))) * 43758.5); } float ns(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); float r = 0.0; for (int k = 0; k < 8; k++) { vec3 o = vec3(k & 1, (k >> 1) & 1, (k >> 2) & 1); vec3 w = mix(1.0 - f, f, o); r += h(i + o) * w.x * w.y * w.z; } return r; }
-        void main(){ float f = ns(p * 3.0 + t * 2.0) * 0.55 + ns(p * 7.0 - t * 3.0) * 0.3 + ns(p * 15.0) * 0.15, e = max(dot(n, v), 0.0), heat = clamp(1.25 - t * 1.5 + (f - 0.5) * 1.1, 0.0, 1.3); vec3 c = mix(vec3(0.10, 0.09, 0.085), vec3(7.0, 2.1, 0.35), smoothstep(0.1, 0.7, heat)); c = mix(c, vec3(22.0, 14.0, 6.0), smoothstep(0.75, 1.2, heat)); gl_FragColor = vec4(c, smoothstep(0.0, 0.55, e + (f - 0.5) * 0.7) * (1.0 - smoothstep(0.55, 1.0, t))); 
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        }` })); this.ball.visible = false; this.ball.renderOrder = 5; this.world.add(this.ball)
+    const N = 34, P = [], D = [], S = [], I = []; let q = 7; const r = () => (q = (q * 16807) % 2147483647) / 2147483647
+    for (let i = 0; i < N; i++) {
+      const a = r() * 6.283, low = i < 12, e = low ? r() * 0.16 : 0.15 + r() ** 0.8 * 1.35, l = low ? 4.6 + r() * 3 : 1.2 + r() * 3.6, d = [Math.cos(a) * Math.cos(e) * l, Math.sin(e) * l * 1.35 + 0.4, Math.sin(a) * Math.cos(e) * l], z = [low ? 1.5 + r() * 0.8 : 2 + r() * 1.5, r() * 40, r() * (low ? 0.08 : 0.22), 0.75 + r() * 0.5]
+      for (const c of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(c[0], c[1], 0); D.push(...d); S.push(...z) } I.push(...[0, 1, 2, 0, 2, 3].map((k) => k + i * 4))
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('dir', new THREE.Float32BufferAttribute(D, 3)); g.setAttribute('sd', new THREE.Float32BufferAttribute(S, 4)); g.setIndex(I)
+    this.ball = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { t: { value: 0 }, amb: { value: 0.5 } },
+      vertexShader: `attribute vec3 dir; attribute vec4 sd; uniform float t; varying vec2 u; varying vec3 k; varying float h;
+        void main(){ float a = max(t - sd.z, 0.0) * sd.w, o = 1.0 - exp(-a * 7.0), s = sd.x * (0.25 + 0.95 * o + a * 0.22) * step(0.0001, a), r = sd.y + a * 0.35 * (fract(sd.y) - 0.5);
+          vec3 c = dir * o + vec3(0.0, a * a * 0.25 + a * 0.55, 0.0); vec2 p = mat2(cos(r), sin(r), -sin(r), cos(r)) * position.xy; vec4 m = modelViewMatrix * vec4(c, 1.0); m.xy += p * s; m.z += s * 0.25;
+          u = position.xy; k = vec3(a, sd.y, s); h = c.y + 0.5 + p.y * s; gl_Position = projectionMatrix * m; }`,
+      fragmentShader: `uniform float amb; varying vec2 u; varying vec3 k; varying float h;
+        float n1(vec3 x){ return fract(sin(dot(x, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+        float ns(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); vec2 e = vec2(0.0, 1.0); return mix(mix(mix(n1(i), n1(i + e.yxx), f.x), mix(n1(i + e.xyx), n1(i + e.yyx), f.x), f.y), mix(mix(n1(i + e.xxy), n1(i + e.yxy), f.x), mix(n1(i + e.xyy), n1(i + 1.0), f.x), f.y), f.z); }
+        void main(){ float r = length(u), a = k.x; vec3 q = vec3(u * 1.7, k.y + a * 0.7); float f = ns(q) * 0.5 + ns(q * 2.3) * 0.28 + ns(q * 5.1) * 0.15 + ns(q * 11.0) * 0.07;
+          float d = smoothstep(0.0, 0.34, (1.0 - r) - (1.0 - f) * 0.62) * smoothstep(1.0, 0.8, r), al = d * (1.0 - smoothstep(1.1, 3.4, a)) * smoothstep(0.0, 0.9, h); if (al < 0.004) discard;
+          float heat = clamp(1.35 - a * 2.1 + (f - 0.5) * 1.9 - r * 0.35, 0.0, 1.4); vec3 smoke = vec3(0.17, 0.155, 0.145) * amb * (0.55 + 0.9 * f) * (0.8 + 0.35 * u.y);
+          vec3 fire = vec3(1.5, 0.30, 0.03) * smoothstep(0.12, 0.6, heat) + vec3(3.0, 0.95, 0.12) * smoothstep(0.55, 1.05, heat) + vec3(6.0, 4.6, 2.9) * smoothstep(1.0, 1.4, heat);
+          gl_FragColor = vec4((smoke * (1.0 - smoothstep(0.15, 0.6, heat)) + fire) * al, al);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    })); this.ball.visible = false; this.ball.renderOrder = 5; this.ball.frustumCulled = false; this.world.add(this.ball)
   }
   boom(pos) {
     const A = this.audio, me = this.eye(), d = Math.hypot(pos[0] - me.pos[0], pos[2] - me.pos[2]), lag = Math.min(0.25, d / 343), k = clamp(1.25 - d / 70, 0.35, 1)
     // 几段真实枪炮录音放慢叠在一起，听起来是一声闷雷
     for (const [n, rate, g, t] of [['shot_x50', 0.42, 1.6, 0], ['shot_g12', 0.36, 1.5, 0.015], ['tail_x50', 0.45, 1.6, 0.05], ['far_x50', 0.4, 1.4, 0.12], ['body', 0.5, 1.1, 0.3]]) A.play(n, { bus: 'ui', gain: g * k, rate, delay: lag + t, fixed: true, hall: 0.3 })
-    this.boomT = 0.0001; this.ball.position.copy(V(pos)).add(new THREE.Vector3(0, 0.8, 0)); this.ball.visible = true; this.box.visible = false; this.shake = k; this.fx.light(this.ball.position, 60)
-    const L = 0.35 + (this.amb(pos) || 0.4), up = new THREE.Vector3()
-    for (let i = 0; i < 46; i++) { const a = Math.random() * 6.28, r = Math.random(), e = Math.random(); up.set(Math.cos(a) * (3 + 11 * r), 1.5 + 9 * e, Math.sin(a) * (3 + 11 * r)); this.fx._add({ p: V(pos).add(new THREE.Vector3(0, 0.4, 0)), v: up.clone(), drag: 2.6, g: -0.5, s: 0.5, grow: 1.6 + e * 1.8, c: [0.32 * L, 0.3 * L, 0.28 * L], a: 0.55, life: 1.6 + e * 2.2, t: 0, r: a, rv: (r - 0.5) * 1.2 }) }
+    this.boomT = 0.0001; this.ball.position.copy(V(pos)).add(new THREE.Vector3(0, 0.5, 0)); this.ball.material.uniforms.t.value = 0; this.ball.visible = true; this.box.visible = false; this.shake = k; this.fx.light(this.ball.position, 60)
+    const L = 0.35 + (this.amb(pos) || 0.4); this.ball.material.uniforms.amb.value = 2 * L; this.at = pos; this.dust = L
     for (let i = 0; i < 40; i++) { const a = Math.random() * 6.28, r = Math.random(); this.fx._add({ p: V(pos).add(new THREE.Vector3(0, 0.3, 0)), v: new THREE.Vector3(Math.cos(a) * 16 * r, 4 + 14 * Math.random(), Math.sin(a) * 16 * r), drag: 0.8, g: 12, s: 0.014, c: [12, 6, 2], a: 1, life: 0.6 + Math.random() * 0.9, t: 0, spark: 1 }) }
+  }
+  /* 火球散开后贴地卷出去的雪尘 */
+  _dust() {
+    const L = this.dust * 0.8, up = new THREE.Vector3(); this.dust = 0
+    for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, r = 0.4 + 0.6 * Math.random(), e = Math.random(); up.set(Math.cos(a) * (3 + 11 * r), 0.4 + 2.2 * e, Math.sin(a) * (3 + 11 * r)); this.fx._add({ p: V(this.at).add(new THREE.Vector3(0, 0.4, 0)), v: up.clone(), drag: 2.6, g: -0.5, s: 0.5, grow: 1.6 + e * 1.8, c: [0.32 * L, 0.3 * L, 0.28 * L], a: 0.4, life: 1.6 + e * 2.2, t: 0, r: a, rv: (r - 0.5) * 1.2 }) }
   }
   /* 地上的枪和炸弹 */
   _items(cam) {
@@ -145,7 +168,7 @@ export class Bomb {
   /* 每帧：画面、报点、界面 */
   frame(dt, cam, fresh) {
     const st = this.ses.state, me = this.ses.me; this._talk(); if (fresh) this._spot(cam); this._items(cam)
-    if (this.boomT) { this.boomT += dt; const t = this.boomT / 1.5; this.ball.scale.setScalar(1 + 6.4 * (1 - Math.exp(-this.boomT * 7)) + this.boomT); this.ball.material.uniforms.t.value = t; if (this.boomT < 0.18) this.fx.light(this.ball.position, 60 * (1 - this.boomT / 0.2)); if (t > 1) { this.boomT = 0; this.ball.visible = false } }
+    if (this.boomT) { this.boomT += dt; const t = this.boomT; if (t > 0.3 && this.dust) this._dust(); this.ball.material.uniforms.t.value = t; if (t < 0.45) this.fx.light(this.ball.position, 60 * (1 - t / 0.5)); if (t > 5) { this.boomT = 0; this.ball.visible = false } }
     if (this.shake > 0.004) { const k = this.shake * 0.05; cam.rotation.x += (Math.random() - 0.5) * k; cam.rotation.y += (Math.random() - 0.5) * k; cam.rotation.z += (Math.random() - 0.5) * k * 0.7; this.shake *= Math.exp(-dt * 3.4) }
     if (st.phase === 'buy') { const t = Math.ceil(st.phaseT); if (t !== this.cd && t <= 3 && t > 0) this.audio.play('beep', { bus: 'ui', gain: 0.6 }); this.cd = t }
     this.ui.frame(me, this.eye(), st, this.ses.teams[me.team], cam, dt)

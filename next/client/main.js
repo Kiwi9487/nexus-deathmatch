@@ -100,7 +100,7 @@ async function skins() {
 async function enter(m, id) {
   const map = layoutOf(id); mapId = id; stage.setMap(m); audio.scene(map.sound); ses.setMap(map); resize()
   while (chars.length < (map.mode === 'bomb' ? 9 : Math.max(...map.enemies))) { const c = new Character(kit, stage.q); stage.scene.add(c.root); chars.push(c) }
-  apply(); dress(); poser = chars[0]; IDLE.pos = [map.pose[0] - map.size[0] / 2, 0, map.size[1] / 2 - map.pose[1]]
+  apply(); dress(); poser = chars[0]; IDLE.pos = [map.pose[0] - map.size[0] / 2, map.floorAt?.(...map.pose) || 0, map.size[1] / 2 - map.pose[1]]
   for (const c of [...chars, body]) c.root.visible = true
   // 贴图在载入时就分批传进显存：打起来不会边走边传，内存里的副本也能马上释放
   for (let i = 0; i < m.textures.length; i++) { stage.r.initTexture(m.textures[i]); if (i % 12 === 11) await new Promise((r) => setTimeout(r)) }
@@ -301,7 +301,7 @@ function react(e) {
       camS.dead = 0.0001; camS.killer = e.by; camS.shut = camS.out = false; camS.how = { gun: e.gun, head: e.zone === 'head' }; camS.tally = { ...tally[e.by] }; stage.hurt = 1; audio.fall(e.zone === 'head')
       const w = { ...who, yaw: look.yaw, pitch: look.pitch }; body.update(w, 0, time); body.die(ses.world, w, e.dir, e.zone); dcam.start(stage.camera, body.P.pel.p, ses.state.players.find((p) => p.id === e.by), e.dir, e.zone === 'head', ses.world)
       audio.play('body', { gain: 0.8, delay: 0.3 }) }
-  } else if (e.t === 'spawn') { if (e.id !== self.id) { chars[e.id - 2].revive(); delete tally[e.id] } else { tally = {}; body.revive(); body.ghost(false); ui.fallen(null); ui.blink(); audio.clear(); look.yaw = me.yaw; look.pitch = 0; camS.dead = 0; camS.step = 0; stage.hurt = 0; audio.play('gear', { gain: 0.8 }); audio.play('draw', { gain: 0.6, delay: 0.1 }) } } else if (e.t === 'step') {
+  } else if (e.t === 'spawn') { if (e.id !== self.id) { chars[e.id - 2].revive(); delete tally[e.id] } else { tally = {}; body.revive(); body.ghost(false); ui.fallen(null); ui.blink(); audio.clear(); look.yaw = five.on ? (me.team === ses.state.rd.atk ? -Math.PI / 2 : Math.PI / 2) : me.yaw; look.pitch = 0; camS.dead = 0; camS.step = 0; stage.hurt = 0; audio.play('gear', { gain: 0.8 }); audio.play('draw', { gain: 0.6, delay: 0.1 }) } } else if (e.t === 'step') {
     const m = ground(e.pos), wet = wetAt(e.pos), n = wet ? 'stepWet' : m === 'metal' ? 'stepMetal' : m === 'wood' ? 'stepWood' : 'step'
     if (wet && e.loud) fx.splash(e.pos, amb(e.pos), 0.35)
     audio.play(n, mine ? { gain: e.loud ? 0.32 : 0.1 } : at(e.pos, { gain: e.loud ? 1.8 : 0.35 })); if (e.loud && Math.random() < 0.6) audio.play('gear', mine ? { gain: 0.14 } : at(e.pos, { gain: 0.4 }))
@@ -367,7 +367,7 @@ function battle(dt, over) {
   // 敌人
   ses.state.players.forEach((p, i) => {
     if (!i) return
-    const c = chars[i - 1]; if (five.on) { const h = p === me && p.alive; if (!c.dead || h) c.root.visible = !h; const r = five.rim(p) || RIM[opt.rim]; c.rimU.value.set(...r, c.rimU.value.w) } c.update(p.use ? { ...mid(p, p.prev ? t : 1), low: 1 } : mid(p, p.prev ? t : 1), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); c.detail(c.root.position.distanceTo(cam.position) * cam.fov / baseFov()); if (c.root.visible) casters.push(c.root)
+    const c = chars[i - 1]; if (five.on) { const h = p === me && p.alive; if (!c.dead || h) c.root.visible = !h } c.rimU.value.set(...(five.on && five.rim(p) || RIM[opt.rim]), c.rimU.value.w); c.update(p.use ? { ...mid(p, p.prev ? t : 1), low: 1 } : mid(p, p.prev ? t : 1), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); c.detail(c.root.position.distanceTo(cam.position) * cam.fov / baseFov()); if (c.root.visible) casters.push(c.root)
   })
   contacts(casters.map((r) => (r === body.root ? body : chars.find((c) => c.root === r))), cam.position); if (five.on) casters.push(...five.shadows())
   fx.update(dt, me.alive ? vm.muzzle(cam, stage.vcam, MUZZLE) : null); audio.listener(cam); audio.space(openness(cam.position), dt); if (dt) audio.life(dt, cam.position)
@@ -387,13 +387,13 @@ const IDLE = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, crouch: 0, ads:
 function menuScene(dt, hand = false) {
   const cam = stage.camera, w = innerWidth / innerHeight, t = time * 0.07, tall = w < 1
   const yw = layoutOf(mapId).menuYaw + Math.sin(t) * 0.05, sx = -Math.sin(yw), sz = -Math.cos(yw)                 // 镜头在人物正前偏侧
-  cam.position.set(IDLE.pos[0] + sx * 3.5, 1.38 + Math.sin(t * 0.7) * 0.05, IDLE.pos[2] + sz * 3.5)
-  cam.fov = tall ? 58 : 40; const off = tall ? 0 : 1.05; cam.lookAt(IDLE.pos[0] - sz * off, tall ? 0.7 : 1.2, IDLE.pos[2] + sx * off); cam.updateProjectionMatrix(); cam.updateMatrixWorld()
+  cam.position.set(IDLE.pos[0] + sx * 3.5, IDLE.pos[1] + 1.38 + Math.sin(t * 0.7) * 0.05, IDLE.pos[2] + sz * 3.5)
+  cam.fov = tall ? 58 : 40; const off = tall ? 0 : 1.05; cam.lookAt(IDLE.pos[0] - sz * off, IDLE.pos[1] + (tall ? 0.7 : 1.2), IDLE.pos[2] + sx * off); cam.updateProjectionMatrix(); cam.updateMatrixWorld()
   IDLE.yaw = yw + 0.33; IDLE.pitch = -0.12; IDLE.gun = prefs.loadout[0]; poser.root.visible = true; poser.rimU.value.w = opt.rim === 'off' || !hand ? 0 : 0.5; poser.detail(3); poser.update(IDLE, dt, time)
   contacts([poser], cam.position); fx.update(dt); alive.update(dt); stage.look(probes, dt)
   // 调持枪位置时，在菜单里也把枪拿出来
   if (hand) { stage.vcam.fov = 54; stage.vcam.updateProjectionMatrix(); vm.update({ gun: prefs.loadout[0], mag: 1, pos: IDLE.pos, vel: [0, 0, 0], yaw: 0, crouch: 0, ads: 0, ground: true, reloadT: 0, equipT: 0 }, { dx: 0, dy: 0 }, cam, dt, time); vm.cues.length = 0 }
-  return { showView: hand, casters: [poser.root], near: new THREE.Vector3(IDLE.pos[0], 0.9, IDLE.pos[2]) }
+  return { showView: hand, casters: [poser.root], near: new THREE.Vector3(IDLE.pos[0], IDLE.pos[1] + 0.9, IDLE.pos[2]) }
 }
 function frame(now) {
   requestAnimationFrame(frame)
@@ -412,7 +412,7 @@ function overlay(dt) {
   const r = ui.stand(); const w = innerWidth, h = innerHeight; return { veil, spot: [(r.left + r.width / 2) / w, 1 - (r.top + r.height * 0.5) / h, h / w, Math.min(1, veil)], show: (cam) => vm.show(ui.shown, r, ui.spin, cam, SUN_DIR, studio(), dt) }
 }
 /* 展示台的环境光取地图里人物站位的那一份 */
-const studio = () => { const o = Array.from({ length: 6 }, () => new THREE.Vector3()); probes.sample(IDLE.pos[0], IDLE.pos[2], o); for (const v of o) v.multiplyScalar(1.7); return o }
+const studio = () => { const o = Array.from({ length: 6 }, () => new THREE.Vector3()); probes.sample(IDLE.pos[0], IDLE.pos[2], o, IDLE.pos[1]); for (const v of o) v.multiplyScalar(1.7); return o }
 function step(dt, ms = 16) {
   time += dt; touch.update(); const over = overlay(dt)
   if (game.state === 'menu') stage.render(time, { ...menuScene(dt, over.hand), ...over }); else battle(dt, over)

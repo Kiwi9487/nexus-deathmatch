@@ -414,6 +414,9 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + PARS_V).replace('#include <project_vertex>', SWAY + '#include <project_vertex>' + MAIN_V)
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>' + PARS_F + (rim ? '\nuniform vec4 nxRim;' : '') + (body ? '\nuniform sampler2D nxNoise;' : '') + (surface ? '\nuniform sampler2D nxNoise; uniform float nxWet; float nxPool = 0.0;' : '') + (wet && ssr ? SSR(ssr) : '') + (glass ? '\nuniform sampler2D nxNoise;\n#define NX_GLASS\nuniform float nxLit; float nxHash(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }' : ''))
+      .replace('#include <map_fragment>', '#include <map_fragment>' + (rim ? `
+        if (nxRim.b > nxRim.r) { vec3 c = diffuseColor.rgb; float m = smoothstep(0.16, 0.3, c.r) * smoothstep(0.32, 0.2, c.b / max(c.r, 0.01)) * smoothstep(0.52, 0.4, c.g / max(c.r, 0.01)); diffuseColor.rgb = mix(c, vec3(0.03, 0.26, 1.0) * c.r, m); }      // 队友的臂章换成蓝色
+` : ''))
       .replace('#include <normal_fragment_maps>', surface ? SURFACE : body ? BODY : glass ? WINDOW : '#include <normal_fragment_maps>')
       .replace('#include <lights_fragment_begin>', `
         vec3 nxWN = inverseTransformDirection(normal, viewMatrix);

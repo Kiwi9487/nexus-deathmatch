@@ -110,7 +110,7 @@ const lamps = [
 ]
 
 export default build({
-  lamps, pose: [75.4, 84.6],
+  lamps, pose: [75.6, 77.2],
   size: [126, 97], zones, boxes, gaps: [[79, 4.5, 83.6, 6]], rails: [[78, 5.2, 85, 5.4]],
   navY: 6.9, climbY: 6.3, spawnY: 4.9, start: [-50, 0.5], mode: 'bomb',
   sites: { A: [77, 73.6, 91, 87], B: [74, 9, 90, 24] },

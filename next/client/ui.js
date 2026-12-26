@@ -1,7 +1,7 @@
 /* 界面：战斗 HUD、菜单、设置、结算。全部是 DOM，文字走三语词典。 */
 import { LANGUAGES } from '../../src/i18n.js'
 import { settings } from '../../src/config.js'
-import { enemies, layoutOf, place, prefs, savePrefs } from './prefs.js'
+import { ONLY, enemies, layoutOf, place, prefs, savePrefs } from './prefs.js'
 import { b as t5 } from './bomb-text.js'
 import { s } from './strings.js'
 import { SettingsPage } from './settings-ui.js'
@@ -76,7 +76,7 @@ export class UI {
     this.el.menu.innerHTML = `
       <header><h1>NEXUS</h1><nav>${this._full()}<button data-do="settings:menu">${s('settings')}</button><button data-do="credits">${s('credits')}</button>${globalThis.__nxFiles ? '' : `<a href="./classic/">${s('classic')}</a>`}${this._seg('lang', LANGUAGES.map((l) => [l.code, l.label]), settings.lang)}</nav></header>
       <main>
-        <div class="mode" role="group">${['dm', 'bomb'].map((k) => `<button data-do="mode:${k}" class="${k === prefs.mode ? 'on' : ''}" aria-pressed="${k === prefs.mode}">${t5(k)}</button>`).join('')}</div>
+        <div class="mode" role="group"${ONLY ? ' hidden' : ''}>${['dm', 'bomb'].map((k) => `<button data-do="mode:${k}" class="${k === prefs.mode ? 'on' : ''}" aria-pressed="${k === prefs.mode}">${t5(k)}</button>`).join('')}</div>
         <h2>${s('maps')[at][0]}</h2><p class="sub">${s('maps')[at][1]}</p>
         ${five ? '' : `<div class="maps" role="group" aria-label="${s('map')}">${Object.keys(MAPS).map((k) => `<button data-do="map:${k}" class="${k === prefs.map ? 'on' : ''}" aria-pressed="${k === prefs.map}"><img src="${imageUrl(`map/${k}/thumb.webp`)}" alt=""><b>${s('maps')[k][0]}</b></button>`).join('')}</div>`}
         <div class="opt"><span>${s('diff')}</span>${this._seg('level', ['easy', 'normal', 'hard', 'elite'].map((k) => [k, s(k)]), prefs.level)}<small>${s('d' + prefs.level[0].toUpperCase() + prefs.level.slice(1))}</small></div>

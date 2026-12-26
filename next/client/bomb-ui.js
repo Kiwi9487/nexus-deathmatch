@@ -32,7 +32,7 @@ export class BombUI {
     this.c = {}; this.v = new THREE.Vector3(); this.names = []
   }
   _set(k, v, f) { if (this.c[k] !== v) { this.c[k] = v; f(v) } }
-  key(a) { return document.body.classList.contains('touch') ? '' : `<kbd>${keyName(binds[a].find(Boolean) || '', settings.lang)}</kbd>` }
+  key(a) { return document.body.classList.contains('touch') ? (a === 'use' ? `<kbd>${b('use')}</kbd>` : '') : `<kbd>${keyName(binds[a].find(Boolean) || '', settings.lang)}</kbd>` }
   show(on, layout) {
     this.el.r5.hidden = !on; document.body.classList.toggle('bomb', on); this.c = {}; this.el.talk.innerHTML = this.el.tags.innerHTML = ''; this.names = []; this.el.banner.hidden = true; this.open(false); this.orders(false); if (on) this._base(layout)
   }
@@ -51,7 +51,7 @@ export class BombUI {
     set('cash', me.money, (v) => { E.cash.firstChild.textContent = cash(v) }); set('car', B.st === 'held' && B.id === eye.id, (v) => { E.cash.lastChild.innerHTML = v ? BOMB + b('carry') : '' })
     // 提示一次只给一条，按紧急程度
     const site = me.alive && B.st === 'held' && B.id === me.id && this.siteAt?.(me.pos), dist = Math.hypot(me.pos[0] - B.pos[0], me.pos[2] - B.pos[2]), nearGun = me.alive && me.near && rd.drops.find((g) => g.uid === me.near), a = this.key.bind(this)
-    let h = ''; if (me.alive && !me.use) { if (state.phase === 'buy') h = me.ready ? b('readyWait') : `${a('arms')}${b('buyHint')}<em></em>${a('use')}${b('ready')}`; else if (state.phase === 'live') { if (site) h = a('use') + b('plant'); else if (live && !atk && dist < RULES.reach) h = a('use') + b('defuse'); else if (nearGun) h = a('use') + b('grab', { n: WEAPONS[nearGun.gun].name }) } }
+    let h = ''; if (me.alive && !me.use) { if (state.phase === 'buy') h = me.ready ? b('readyWait') : `${a('arms') && a('arms') + b('buyHint') + '<em></em>'}${a('use')}${b('ready')}`; else if (state.phase === 'live') { if (site) h = a('use') + b('plant'); else if (live && !atk && dist < RULES.reach) h = a('use') + b('defuse'); else if (nearGun) h = a('use') + b('grab', { n: WEAPONS[nearGun.gun].name }) } }
     set('hint', this.shopOn ? '' : h, (v) => { E.hint.innerHTML = v })
     const u = eye.use, T = u && (u.k === 'plant' ? RULES.plant : RULES.defuse); set('use', u ? u.k : '', (v) => { E.work.hidden = !v; if (v) { E.work.className = 'work ' + v; E.work.firstChild.textContent = b(v === 'plant' ? 'planting' : 'defusing') } }); if (u) E.work.querySelector('i').style.transform = `scaleX(${Math.min(1, u.t / T)})`
     const seen = eye !== me && eye.alive; set('watch', seen ? eye.id + settings.lang : me.alive ? '' : 'x', (v) => { E.watch.hidden = !v; if (v) E.watch.innerHTML = seen ? `<span>${b('watch')}</span><b>${esc(eye.name)}</b>${mates.filter((p) => p.alive).length > 1 ? `<small>${document.body.classList.contains('touch') ? '' : a('fire')}${b('next')}</small>` : ''}` : '' })
@@ -92,10 +92,10 @@ export class BombUI {
   /* ---------- 一次性的消息 ---------- */
   banner(title, sub, tone = '', t = 3.2) { const e = this.el.banner; e.className = 'banner ' + tone; e.innerHTML = `<b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}`; e.hidden = false; e.style.animation = 'none'; e.getBoundingClientRect(); e.style.animation = ''; this.bt = t }
   say(name, text) { const e = document.createElement('div'); e.innerHTML = `<b>${esc(name)}</b>${esc(text)}`; this.el.talk.append(e); setTimeout(() => e.classList.add('out'), 4600); setTimeout(() => e.remove(), 5000); while (this.el.talk.children.length > 4) this.el.talk.firstChild.remove() }
-  orders(on, cur) { this.orderOn = on; this.el.orders.hidden = !on; if (on) this.el.orders.innerHTML = b('orders').map((t, i) => `<button data-do="order:${i}" class="${cur === i ? 'on' : ''}"><kbd>${i + 1}</kbd>${t}</button>`).join('') }
+  orders(on, cur) { this.orderOn = on; document.body.classList.toggle('ordering', on); this.el.orders.hidden = !on; if (on) this.el.orders.innerHTML = b('orders').map((t, i) => `<button data-do="order:${i}" class="${cur === i ? 'on' : ''}"><kbd>${i + 1}</kbd>${t}</button>`).join('') }
 
   /* ---------- 商店 ---------- */
-  open(on) { this.shopOn = on; this.el.shop.hidden = !on; this.c.shop = null; if (on) { this.el.shop.lastChild.hidden = true; this.at = { x: innerWidth / 2, y: innerHeight / 2 }; this.hot = null } }
+  open(on) { this.shopOn = on; document.body.classList.toggle('shopping', on); this.el.shop.hidden = !on; this.c.shop = null; if (on) { this.el.shop.lastChild.hidden = true; this.at = { x: innerWidth / 2, y: innerHeight / 2 }; this.hot = null } }
   _shop(me, state) {
     const mates = state.players.filter((p) => p.team === me.team && p !== me), t = Math.ceil(state.phaseT), box = this.el.shop.firstChild
     this._set('shop', [me.money, me.load, me.armor, me.bag.map((x) => x.item), mates.map((p) => [p.money, p.load, p.armor]), settings.lang].join('|'), () => {

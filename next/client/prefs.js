@@ -8,6 +8,8 @@ import { keep } from './keep.js'
 const KEY = 'nexus-next-settings'
 const FIELDS = ['lang', 'touchSens', 'sens', 'fov', 'volume', 'volSfx', 'volUI', 'volMusic', 'crossColor', 'showCross', 'invertY', 'showFps']
 export const prefs = { mode: 'dm', long: false, level: 'normal', quality: 'auto', map: DEFAULT_MAP, crowd: {}, loadout: [...DEFAULT_LOADOUT] }
+/* 试玩文件可以只带一种模式，见 tools/standalone.mjs */
+export const ONLY = globalThis.__nxOnly || ''
 /* 现在要玩的地图：5v5 用自己的一套 */
 export const place = () => (prefs.mode === 'bomb' ? Object.keys(BOMB_MAPS)[0] : prefs.map)
 export const layoutOf = (id) => MAPS[id] || BOMB_MAPS[id]
@@ -31,6 +33,7 @@ export function loadPrefs() {
     if (!MAPS[prefs.map]) prefs.map = DEFAULT_MAP
     if (prefs.mode !== 'bomb') prefs.mode = 'dm'
   } catch { /* 存档损坏时用默认值 */ }
+  if (ONLY) prefs.mode = ONLY
 }
 export function savePrefs() {
   try { localStorage.setItem(KEY, JSON.stringify({ ...Object.fromEntries(FIELDS.map((k) => [k, settings[k]])), ...prefs, opt, binds })) } catch { /* 隐私模式 */ }
