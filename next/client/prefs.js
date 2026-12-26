@@ -1,7 +1,7 @@
 /* 设置：起点沿用原版的存档（灵敏度、语言、音量…），但只写自己的键，不影响线上原版 */
 import { loadSettings, settings } from '../../src/config.js'
 import { DEFAULT_MAP, MAPS } from '../core/maps/index.js'
-import { binds, loadBinds, loadOptions, opt } from './options.js'
+import { binds, loadBinds, loadOptions, opt, set } from './options.js'
 import { DEFAULT_LOADOUT, validLoadout } from '../core/weapons.js'
 import { keep } from './keep.js'
 const KEY = 'nexus-next-settings'
@@ -19,6 +19,8 @@ export function loadPrefs() {
     const d = JSON.parse(localStorage.getItem(KEY) || '{}')
     for (const k of FIELDS) if (k in d && typeof d[k] === typeof settings[k]) settings[k] = d[k]
     for (const k in prefs) if (typeof d[k] === typeof prefs[k]) prefs[k] = d[k]
+    // 以前触屏灵敏度还要乘上鼠标灵敏度：调过的人换算成新刻度，手感不变
+    if (d.touchSens && d.touchSens !== 1 && !d.opt?.adsTouch) set('touchSens', d.touchSens * settings.sens * 1.2)
     loadOptions(d.opt); loadBinds(d.binds)
     if (!validLoadout(prefs.loadout)) prefs.loadout = [...DEFAULT_LOADOUT]
     if (!['easy', 'normal', 'hard', 'elite'].includes(prefs.level)) prefs.level = 'normal'
