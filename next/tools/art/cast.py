@@ -9,7 +9,7 @@ ORANGE=np.array((.80,.23,.05))
 CAST=dict(
  ranger=dict(src='Military_Male_01',ramp=((.075,.085,.05),(.285,.285,.165),(.53,.48,.33)),vest=(1.12,.88,.86),boot=(.95,.72,.6),mark=[(.145,.53,.2,.618),(.798,.53,.86,.625)],wipe=dict(helmet=[(.60,.548,.67,.595)])),
  breaker=dict(src='Military_Male_03',tone=(.74,.72,.70),ramp=((.05,.055,.065),(.20,.215,.235),(.43,.445,.46)),vest=(.62,.62,.6),boot=(.5,.48,.45),mark=[(.143,.495,.21,.588),(.79,.488,.875,.59)],wipe=dict(helmet=[(.59,.535,.68,.60)])),
- scout=dict(src='Military_Female_01',scale=1.043,tone=(.66,.60,.555),camo=1,ramp=((.14,.095,.06),(.385,.30,.20),(.64,.545,.40)),vest=(.62,.72,.60),boot=(.8,.76,.7),mark=[(.145,.53,.2,.62),(.798,.53,.86,.632)],wipe=dict(helmet=[(.59,.535,.68,.60)])),
+ scout=dict(src='Military_Female_01',scale=1.043,tone=(.68,.62,.575),whole=1,ramp=((.14,.095,.06),(.385,.30,.20),(.64,.545,.40)),vest=(.62,.72,.60),boot=(.8,.76,.7),mark=[(.145,.53,.2,.62),(.798,.53,.86,.632)],wipe=dict(helmet=[(.59,.535,.68,.60)])),
  warden=dict(src='Police_Female_01',tint=(1.0,1.22,1.62),gain=1.75,mark=[(.115,.515,.19,.553),(.818,.515,.895,.553)],wipe=dict(body=[(.435,.42,.52,.47),(.505,.83,.58,.97)]),drop=('shotgun','machinegun')),
 )
 def blur(a,r): return np.asarray(Image.fromarray((np.clip(a,0,1)*255).astype('uint8')).filter(ImageFilter.GaussianBlur(r))).astype(np.float32)/255
@@ -17,14 +17,10 @@ def noise(h,w,cell,seed):
     a=np.random.RandomState(seed).rand(h//cell+2,w//cell+2); return np.asarray(Image.fromarray((a*255).astype('uint8')).resize((w,h),Image.BICUBIC)).astype(np.float32)/255
 def smooth(x,a,b): t=np.clip((x-a)/(b-a),0,1); return t*t*(3-2*t)
 def head(c,C):
-    """脸：原贴图是影棚打光拍的，直接晒太阳会发白。压到真实肤色的反照率，加风吹日晒的不均匀和汗渍，侦察兵再抹三道迷彩油"""
-    H,W=c.shape[:2]; v,u=np.mgrid[0:H,0:W]; v=v/H; u=u/W; eye=(u>.18)&(u<.36)&(v>.82); k=((v<.86)|bool(C.get('camo')))[...,None]&~eye[...,None]
+    """脸：原贴图是影棚打光拍的，直接晒太阳会发白。压到真实肤色的反照率，加风吹日晒的不均匀和汗渍。不画迷彩油：几米外它会把五官切碎，看着不像人脸"""
+    H,W=c.shape[:2]; v,u=np.mgrid[0:H,0:W]; v=v/H; u=u/W; eye=(u>.18)&(u<.36)&(v>.82); k=((v<.86)|bool(C.get('whole')))[...,None]&~eye[...,None]
     n=noise(H,W,90,1)*.6+noise(H,W,34,2)*.4; t=np.array(C['tone'],np.float32)*(1+.22*(n[...,None]-.5)); t=t*(1-.10*np.exp(-((v-.36)/.05)**2)[...,None]*np.array((0,.6,.8)))
     out=np.where(k,c*t,c); out=np.where(eye[...,None],c*np.array((.62,.58,.55)),out)
-    if C.get('camo'):
-        w=(noise(H,W,60,5)-.5)*.10+(noise(H,W,22,6)-.5)*.018; d=v+(u-.5)*.55+w; rough=.55+.45*smooth(noise(H,W,26,8)*.7+noise(H,W,6,9)*.3,.25,.6); face=smooth(v,.10,.17)*(1-smooth(v,.56,.66))*(1-smooth(np.abs(u-.5),.28,.34))
-        for (a,b,col) in ((.205,.262,(.115,.130,.075)),(.335,.395,(.10,.075,.05)),(.455,.53,(.115,.130,.075))):
-            m=smooth(d,a-.018,a+.018)*(1-smooth(d,b-.022,b+.022))*face*rough*.86; g=out.mean(2,keepdims=True)/.36; out=out*(1-m[...,None])+np.array(col,np.float32)*np.clip(g,.5,1.5)*m[...,None]*1.25
     return out
 def textures(cid,C,parts,D):
     T=R+C['src']+'/Textures/'

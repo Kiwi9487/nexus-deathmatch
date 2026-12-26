@@ -97,6 +97,7 @@ async function skins() {
 async function enter(m, id) {
   const map = MAPS[id]; mapId = id; stage.setMap(m); audio.scene(map.sound); ses.setMap(map); resize()
   while (chars.length < Math.max(...map.enemies)) { const c = new Character(kit, stage.q); stage.scene.add(c.root); chars.push(c) }
+  for (const c of [...chars, body]) c.ground = (x, z, y) => ses.world.groundAt(x, z, y)                        // 上楼梯时脚踩在台阶上
   apply(); dress(); poser = chars[0]; IDLE.pos = [map.pose[0] - map.size[0] / 2, 0, map.size[1] / 2 - map.pose[1]]
   for (const c of [...chars, body]) c.root.visible = true
   // 贴图在载入时就分批传进显存：打起来不会边走边传，内存里的副本也能马上释放

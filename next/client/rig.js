@@ -62,14 +62,16 @@ export class Rig {
     return { E, H }
   }
   /* 手：腕点、手指方向、掌心法线、弯曲度 */
-  hand(s, pose, M, pole) {
+  /* to：模型坐标里的另一个手型，k 是过渡到它的比例（转动走最短的弧，不会中途翻腕） */
+  hand(s, pose, M, pole, to, k = 0) {
     const h = this.hands[s], L = this.arm[s]
     const p = V(...pose.p).applyMatrix4(M), rot = Q().setFromRotationMatrix(M)
     const D = basisQuat(V(...pose.f), V(...pose.n)).premultiply(rot).multiply(h.q0i)
+    if (to && k > 0) { p.lerp(V(...to.p), k); D.slerp(basisQuat(V(...to.f), V(...to.n)).multiply(h.q0i), k); pose = mixPose(pose, to, k) }
     this.ik(L, p, pole)
-    // 前臂分担一部分手腕扭转，避免袖口拧成麻花
+    // 前臂分担一部分手腕扭转，避免袖口拧成麻花（取最短的方向，否则会多拧一圈）
     const B = L.B, dq = _q.copy(D).multiply(_q2.copy(B.D).invert()), ax = L.dir, w = dq.x * ax.x + dq.y * ax.y + dq.z * ax.z
-    B.D.premultiply(_q2.setFromAxisAngle(ax, 2 * Math.atan2(w, dq.w) * 0.28))
+    B.D.premultiply(_q2.setFromAxisAngle(ax, 2 * Math.atan2(w * Math.sign(dq.w || 1), Math.abs(dq.w)) * 0.45))
     this.setD(L.C.name, D)
     const curl = (i, a, spread = 0) => {
       let t = 0

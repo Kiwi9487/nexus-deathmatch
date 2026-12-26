@@ -329,7 +329,7 @@ const BODY = `
 {
   float n = 1.0 - smoothstep(1.0, 4.5, length(vViewPosition)); vec2 d = vec2(0.0);
   #ifdef NX_SKIN
-  { vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.30, 0.56, 0.14)); c = mix(vec3(l), c, 0.66); diffuseColor.rgb = c * vec3(0.97, 1.02, 1.06); }        // 原贴图偏橙，拉回真实肤色
+  { vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.30, 0.56, 0.14)); c = mix(vec3(l), c, 0.66); diffuseColor.rgb = c * vec3(0.97, 1.02, 1.06) * (1.0 - 0.45 * smoothstep(0.22, 0.45, l) * (1.0 - smoothstep(0.10, 0.28, (c.r - c.b) / max(c.r, 0.01)))); }        // 原贴图偏橙，拉回真实肤色；眼白压暗，免得发亮
   vec2 u = vNormalMapUv * 9.0; if (n > 0.01) { float h = texture2D(nxNoise, u).g; d = (vec2(texture2D(nxNoise, u + vec2(0.006, 0.0)).g, texture2D(nxNoise, u + vec2(0.0, 0.006)).g) - h) * 0.55; roughnessFactor = clamp(roughnessFactor - 0.10 + (h - 0.5) * 0.22, 0.3, 1.0); diffuseColor.rgb *= 1.0 + (h - 0.5) * 0.12 * n; }
   #elif defined( NX_GUN )
   // 枪：表面的细砂感、手摸出来的油光、几道细划痕
@@ -369,7 +369,7 @@ const BODY_END = `
   #if defined( NX_GUN )
   #elif defined( NX_SKIN )
   reflectedLight.directDiffuse += directLight.color * BRDF_Lambert(material.diffuseColor) * (clamp((l + 0.4) / 1.4, 0.0, 1.0) - clamp(l, 0.0, 1.0)) * vec3(1.0, 0.40, 0.27) * 0.8;
-  reflectedLight.indirectDiffuse += nxE * material.diffuseColor * vec3(0.09, 0.035, 0.022);
+  reflectedLight.indirectDiffuse += nxE * material.diffuseColor * vec3(0.34, 0.26, 0.23);                    // 帽檐下的脸也要看得清五官
   #else
   reflectedLight.indirectDiffuse += (nxE * 0.9 + directLight.color * max(l, 0.0) * 0.10) * (material.diffuseColor * 0.7 + 0.03) * v * v * v * smoothstep(0.5, 0.8, material.roughness);
   #endif
@@ -392,7 +392,7 @@ export const HAZE = `
 `
 
 /* 给标准材质装上样板的光照。mode: 'lightmap' | 'vertex' | 'probe' */
-export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, spec = 2.4, solo = false, surface = false, wet = false, glass = false, sway = false, ssr = 0, ao = 0, body = '', slab = -1, bay = false } = {}) {
+export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, rimK = 1, spec = 2.4, solo = false, surface = false, wet = false, glass = false, sway = false, ssr = 0, ao = 0, body = '', slab = -1, bay = false } = {}) {
   mat.defines = { ...mat.defines, NX_TAPS: taps, NX_SPEC: spec.toFixed(2), [{ lightmap: 'NX_LIGHTMAP', vertex: 'NX_VERTEX_IRR', probe: 'NX_PROBE' }[mode]]: '' }
   if (rim) mat.defines.NX_RIM = ''
   if (wet) mat.defines.NX_WET = ''
@@ -422,9 +422,9 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
       .replace('#include <lights_fragment_maps>', MAPS)
       .replace('#include <opaque_fragment>', (solo ? '' : HAZE) + 'if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) outgoingLight = vec3(0.0);\noutgoingLight = clamp(outgoingLight, vec3(0.0), vec3(' + (solo ? '6.0' : rim ? '12.0' : '40.0') + '));\n#include <opaque_fragment>')
       .replace('#include <lights_fragment_end>', END + (rim ? `
-        { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * f; }` : ''))
+        { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * ${rimK.toFixed(2)} * f; }` : ''))
   }
-  mat.customProgramCacheKey = () => mode + taps + spec + (rim ? 'r' : '') + (solo ? 's' + solo : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '') + (ao ? 'o' : '') + body + 'b' + slab + bay
+  mat.customProgramCacheKey = () => mode + taps + spec + (rim ? 'r' + rimK : '') + (solo ? 's' + solo : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '') + (ao ? 'o' : '') + body + 'b' + slab + bay
   return mat
 }
 
