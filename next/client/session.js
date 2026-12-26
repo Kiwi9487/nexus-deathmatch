@@ -6,14 +6,29 @@ import { createNav } from '../core/nav.js'
 import { createBot } from '../core/bot.js'
 import { addPlayer, createSim, createState } from '../core/sim.js'
 import { WEAPONS } from '../core/weapons.js'
+import { NAKED, RULES, setupRounds } from '../core/rounds.js'
+import { createTeam } from '../core/tactics.js'
 import { RAD, wrap } from '../core/math.js'
 
 export class LocalSession {
-  setMap(layout) { this.world = createWorld(layout); this.nav = createNav(this.world); this.events = [] }
+  setMap(layout) { this.layout = layout; this.world = createWorld(layout); this.nav = createNav(this.world); this.events = [] }
+  /* 5v5 爆破：自己带四个 AI 队友，对面五个 AI。id 1 是自己，2 到 5 是队友，6 到 10 是对手 */
+  startRounds({ name, mates, enemies, level, first, atk = 0 }, back = null) {
+    const seed = (Math.random() * 2 ** 31) | 0, all = [...mates.map((n) => [n, 0]), ...enemies.map((n) => [n, 1])]
+    this.state = createState(seed); setupRounds(this.state, { first, atk })
+    this.me = addPlayer(this.state, 1, name, false, NAKED); this.me.team = 0
+    all.forEach(([n, t], i) => { addPlayer(this.state, i + 2, n, true, NAKED).team = t })
+    for (const p of this.state.players) Object.assign(p, { money: RULES.start, bag: [], use: null, armor: 0 })
+    if (back) { Object.assign(this.state, back); this.me = this.state.players[0] }
+    this.sim = createSim(this.world, this.state)
+    this.teams = [0, 1].map((t) => createTeam(this.sim, this.nav, this.layout, t, level, seed + 31 * t))
+    this.bots = all.map(([, t], i) => createBot(this.sim, this.nav, i + 2, level, seed + i * 77, this.teams[t]))
+    this.events = []; this.acc = 0
+  }
   /* back：接着打的旧状态；电脑对手的想法不保存，从当前位置重新判断 */
   start({ name, enemies, level, load }, back = null) {
     const seed = (Math.random() * 2 ** 31) | 0
-    this.state = createState(seed); this.sim = createSim(this.world, this.state)
+    this.teams = null; this.state = createState(seed); this.sim = createSim(this.world, this.state)
     this.me = addPlayer(this.state, 1, name, false, load)
     this.bots = enemies.map((n, i) => { addPlayer(this.state, i + 2, n, true); return createBot(this.sim, this.nav, i + 2, level, seed + i * 77) })
     if (back) {
@@ -29,14 +44,16 @@ export class LocalSession {
       this.acc -= DT
       for (const p of this.state.players) p.prev = { x: p.pos[0], y: p.pos[1], z: p.pos[2], recP: p.recP, recY: p.recY, crouch: p.crouch, ads: p.ads, low: p.low, yaw: p.yaw, pitch: p.pitch }
       const cmds = { 1: makeCmd() }
+      this.teams?.forEach((t) => t.tick())
       this.bots.forEach((b, i) => { cmds[i + 2] = b.think() })
       const ev = this.sim.step(cmds)
       for (const e of ev) if (e.t === 'settle') {                                            // 压住的后坐力并进了视角：上一刻的数值同步改，插值出来的画面才不会跳
         const q = this.state.players[e.id - 1].prev; q.recP -= e.p; q.recY -= e.y; q.pitch += e.p * RAD; q.yaw = wrap(q.yaw + e.y * RAD)
         if (e.id === 1) settle?.(e.p * RAD, e.y * RAD)
       }
+      if (this.teams) for (const e of ev) if (e.t === 'kill') this.teams.forEach((t) => t.event(e))
       for (const e of ev) for (const [i, b] of this.bots.entries()) {
-        if (e.id === i + 2) continue
+        if (e.id === i + 2 || (this.teams && this.state.players[i + 1].team === this.state.players[e.id - 1]?.team)) continue      // 队友的动静不用管
         if (e.t === 'shot') b.hear(e.from, WEAPONS[e.gun].loud); else if (e.t === 'step' && e.loud) b.hear(e.pos, 11); else if (e.t === 'land') b.hear(e.pos, 9)
       }
       this.events.push(...ev)

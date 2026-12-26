@@ -2,6 +2,7 @@
  * 同样的初始状态和指令序列必然得到同样的结果，因此以后可以原样搬到服务器上跑。 */
 import { AIM, BODY, BTN, CLIMB, DT, HISTORY_TICKS, MATCH, MOVE, RUN, SLIDE } from './constants.js'
 import { DEFAULT_LOADOUT, WEAPONS, damageAt, gunOf, validLoadout } from './weapons.js'
+import { createRounds } from './rounds.js'
 import { RAD, approach, clamp, dirFrom, lerp, rand, rayCapsule, raySphere, wrap } from './math.js'
 
 export function createState(seed = 1) {
@@ -12,8 +13,8 @@ export function addPlayer(state, id, name, isBot = false, load = DEFAULT_LOADOUT
   const p = {
     id, name, isBot, pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, ground: true, crouch: 0,
     hp: BODY.hp, armor: BODY.armor, alive: false, respawnT: 0, pickT: 0, free: false, invuln: 0,
-    load: [...load], cur: 0, gun: load[0], mags: load.map((g) => WEAPONS[g].mag),   // 主武器、副武器
-    mag: WEAPONS[load[0]].mag, reloadT: 0, cool: 0, equipT: 0, ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, holdP: 0, holdY: 0, trig: false, want: 0, burst: 0,
+    load: [...load], cur: load[0] ? 0 : 1, gun: load[0] || load[1], mags: load.map((g) => WEAPONS[g]?.mag || 0),   // 主武器、副武器
+    mag: WEAPONS[load[0] || load[1]].mag, reloadT: 0, cool: 0, equipT: 0, ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, holdP: 0, holdY: 0, trig: false, want: 0, burst: 0,
     jumpHeld: false, stepD: 0, killer: null,
     run: 0, low: 0, dash: RUN.dashT, slide: 0, lie: 0, slideCd: 0, duckHeld: false, leap: false, climb: null,      // run：0 走 1 奔跑 2 冲刺；low：枪放低了多少
     kills: 0, deaths: 0, streak: 0, best: 0, shots: 0, hits: 0, heads: 0, lastSeq: 0,
@@ -60,7 +61,8 @@ const pull = (held, rec, d) => { const h = (held || 0) - d / RAD; return rec > 0
 
 export function createSim(world, state) {
   const history = []                         // 每 tick 的可命中姿态
-  return { world, state, step, spawn }
+  const rules = state.mode === 'bomb' ? createRounds(world, state, { place, draw, hurt: damage }) : null      // 5v5 爆破：回合、经济、装弹拆弹
+  return { world, state, step, spawn, rules }
 
   function spawn(p) {
     let best = null, score = -Infinity
@@ -76,29 +78,33 @@ export function createSim(world, state) {
       const v = near + rand(state) * 5
       if (v > score) { score = v; best = s }
     }
+    place(p, best); p.cur = 0; draw(p)
+    return best
+  }
+  function place(p, best) {
     Object.assign(p, {
       pos: [best.x, best.y, best.z], vel: [0, 0, 0], yaw: best.yaw, pitch: 0, ground: true, crouch: 0,
       hp: BODY.hp, armor: BODY.armor, alive: true, invuln: MATCH.invuln, reloadT: 0, cool: 0, want: 0, burst: 0,
       ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, holdP: 0, holdY: 0, stepD: 0, killer: null,
       run: 0, low: 0, dash: RUN.dashT, slide: 0, lie: 0, slideCd: 0, duckHeld: true, leap: false, climb: null,
     })
-    refill(p); p.cur = 0; draw(p)
-    return best
+    refill(p)
   }
-  function refill(p) { p.mags = p.load.map((g) => WEAPONS[g].mag); p.mag = p.mags[p.cur] }
+  function refill(p) { p.mags = p.load.map((g) => (g ? WEAPONS[g].mag : 0)); p.mag = p.mags[p.cur] }      // 5v5 里可能没有主武器
   function draw(p) { p.gun = p.load[p.cur]; p.mag = p.mags[p.cur]; p.equipT = gunOf(p).equip; p.reloadT = 0; p.cool = 0; p.want = 0; p.burst = 0; p.shot = 0; p.bloom = 0; p.ads = 0 }
   /* 换枪 / 重选武器：死斗里随时可以 */
   function arm(p, c, ev) {
-    if (c.load && validLoadout(c.load) && (c.load[0] !== p.load[0] || c.load[1] !== p.load[1])) {
+    if (!rules && c.load && validLoadout(c.load) && (c.load[0] !== p.load[0] || c.load[1] !== p.load[1])) {
       const k = c.load[p.cur] !== p.load[p.cur] ? p.cur : c.load[0] !== p.load[0] ? 0 : 1
       p.mags[p.cur] = p.mag; p.load.forEach((g, i) => { if (g !== c.load[i]) p.mags[i] = WEAPONS[c.load[i]].mag }); p.load = [...c.load]; p.cur = k; draw(p); ev.push({ t: 'draw', id: p.id, gun: p.gun })
-    } else if ((c.slot === 0 || c.slot === 1) && c.slot !== p.cur) { p.mags[p.cur] = p.mag; p.cur = c.slot; draw(p); ev.push({ t: 'draw', id: p.id, gun: p.gun }) }
+    } else if ((c.slot === 0 || c.slot === 1) && c.slot !== p.cur && p.load[c.slot]) { p.mags[p.cur] = p.mag; p.cur = c.slot; draw(p); ev.push({ t: 'draw', id: p.id, gun: p.gun }) }
   }
 
   function step(cmds) {
     const ev = []
     state.tick++
-    if (state.phase === 'countdown') {
+    if (rules) rules.tick(ev)
+    else if (state.phase === 'countdown') {
       state.phaseT -= DT
       if (state.phaseT <= 0) { state.phase = 'live'; for (const p of state.players) p.invuln = MATCH.invuln; ev.push({ t: 'go' }) }
     } else if (state.phase === 'live') {
@@ -109,6 +115,7 @@ export function createSim(world, state) {
     if (state.phase !== 'end') {
       for (const p of state.players) {
         if (!p.alive) {
+          if (rules) continue
           const press = !!((cmds[p.id]?.buttons || 0) & (BTN.FIRE | BTN.JUMP)); if (!press) p.free = true      // 阵亡时还按着开火不算
           const c = cmds[p.id]; if (c?.load && validLoadout(c.load)) p.load = [...c.load]                     // 等重生时换好枪，起身就是新的
           if (c?.pick && p.pickT < MATCH.pick && p.respawnT < MATCH.respawn - MATCH.skip - 0.1) p.pickT += DT; else p.respawnT -= DT                               // 正在挑枪，先不自动重生
@@ -133,7 +140,7 @@ export function createSim(world, state) {
       p.yaw = c.yaw; p.pitch = pitch
     }
     arm(p, c, ev)
-    const b = c.buttons, live = state.phase === 'live'
+    const busy = rules?.act(p, c, ev), b = busy ? c.buttons & BTN.CROUCH : c.buttons, live = state.phase === 'live' || state.phase === 'after'
     move(p, live ? b : b & BTN.CROUCH, ev)
     weapon(p, live ? b : b & BTN.INSPECT, c, ev)
   }
@@ -239,7 +246,8 @@ export function createSim(world, state) {
       vel[1] -= MOVE.gravity * DT
       let y = pos[1] + vel[1] * DT
       if (vel[1] > 0) { const top = world.ceilAt(pos[0], pos[2], pos[1] + height() - 0.05, BODY.radius) - height() - 0.005; if (y > top) { y = Math.max(pos[1], top); vel[1] = 0 } }
-      const g2 = world.groundAt(pos[0], pos[2], pos[1] + 0.02, BODY.radius * 0.7)
+      // 下落时脚已经伸进平台边沿里（差一点没跳够高）：直接踩上去，不然会从地板中间漏下去
+      const g2 = Math.max(world.groundAt(pos[0], pos[2], pos[1] + 0.02, BODY.radius * 0.7), vel[1] <= 0 ? world.groundAt(pos[0], pos[2], pos[1] + MOVE.stepH, 0.02) : -10)
       if (vel[1] <= 0 && y <= g2) {
         ev.push({ t: 'land', id: p.id, v: -vel[1], pos: [...pos] })
         if (vel[1] < -4 && !(duck && p.leap && !p.slideCd)) { const k = p.run ? RUN.land : MOVE.landSlow; vel[0] *= k; vel[2] *= k }
@@ -317,7 +325,7 @@ export function createSim(world, state) {
       const wall = world.raycast(o, d, w.range)
       let t = wall.t, hit = null, zone = null
       for (const q of state.players) {
-        if (q === p || !q.alive) continue
+        if (q === p || !q.alive || (rules && q.team === p.team)) continue      // 没有友军伤害，子弹穿过队友
         const s = past?.find((h) => h.id === q.id && h.alive) || q
         const r = rayPlayer(o, d, s)
         if (r.t < t) { t = r.t; hit = q; zone = r.zone }
@@ -340,14 +348,15 @@ export function createSim(world, state) {
 
   function damage(v, by, { zone, dmg, at, dir }, ev) {
     if (!v.alive) return
-    if (v.invuln > 0) { ev.push({ t: 'hit', id: v.id, by: by.id, zone, dmg: 0, at, dir, block: true }); return }
+    if (v.invuln > 0) { ev.push({ t: 'hit', id: v.id, by: by?.id, zone, dmg: 0, at, dir, block: true }); return }
     const soak = Math.min(v.armor, dmg)
     v.armor -= soak; v.hp -= dmg - soak
     const kill = v.hp <= 0
-    ev.push({ t: 'hit', id: v.id, by: by.id, zone, dmg, at, dir, kill })
+    ev.push({ t: 'hit', id: v.id, by: by?.id, zone, dmg, at, dir, kill })
     if (!kill) return
-    v.hp = 0; v.alive = false; v.deaths++; v.streak = 0; v.respawnT = MATCH.respawn; v.free = false; v.pickT = 0; v.killer = by.id
-    by.kills++; by.streak++; by.best = Math.max(by.best, by.streak)
+    v.hp = 0; v.alive = false; v.deaths++; v.streak = 0; v.respawnT = MATCH.respawn; v.free = false; v.pickT = 0; v.killer = by?.id ?? null
+    if (by) { by.kills++; by.streak++; by.best = Math.max(by.best, by.streak) }
+    if (rules) { rules.killed(v, by); ev.push({ t: 'kill', id: v.id, by: by?.id, zone, at, dir, gun: by?.gun }); return }
     by.hp = BODY.hp; by.armor = BODY.armor; refill(by); by.reloadT = 0             // 死斗规则：击杀回满
     ev.push({ t: 'kill', id: v.id, by: by.id, zone, at, dir, gun: by.gun })
   }

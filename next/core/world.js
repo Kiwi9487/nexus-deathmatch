@@ -21,6 +21,7 @@ export function createWorld(layout) {
   boxes.forEach((b, i) => { b.i = i; for (let v = cz(b.z0 - 0.5); v <= cz(b.z1 + 0.5); v++) for (let u = cx(b.x0 - 0.5); u <= cx(b.x1 + 0.5); u++) grid[v * GW + u].push(b) })
   const near = (x, z) => grid[cz(z) * GW + cx(x)]                                // 半径不超过 0.5 的查询只需要一格
   const w = { boxes, spawns, size: [sx, sz], navY: layout.navY || 0.8, climbY: layout.climbY || 99, start: layout.start || [-8, 1], raycast, groundAt, ceilAt, blocked, resolve }
+  if (layout.mode === 'bomb') w.bomb = { size: w.size, sites: layout.sites, teams: layout.teams }
   for (const s of spawns) {                                  // 朝向地图中部开阔处
     s.yaw = Math.atan2(s.x, s.z)
     s.y = groundAt(s.x, s.z, layout.spawnY || Math.max(1.5, w.navY + 0.1), BODY.radius)
