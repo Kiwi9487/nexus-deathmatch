@@ -329,7 +329,7 @@ const BODY = `
 {
   float n = 1.0 - smoothstep(1.0, 4.5, length(vViewPosition)); vec2 d = vec2(0.0);
   #ifdef NX_SKIN
-  { vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.30, 0.56, 0.14)); c = mix(vec3(l), c, 0.66); diffuseColor.rgb = c * vec3(0.97, 1.02, 1.06) * (1.0 - 0.45 * smoothstep(0.22, 0.45, l) * (1.0 - smoothstep(0.10, 0.28, (c.r - c.b) / max(c.r, 0.01)))); }        // 原贴图偏橙，拉回真实肤色；眼白压暗，免得发亮
+  { vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.30, 0.56, 0.14)); c = mix(vec3(l), c, 0.66); diffuseColor.rgb = c * vec3(0.97, 1.02, 1.06) * (1.0 - 0.58 * smoothstep(0.16, 0.36, l) * (1.0 - smoothstep(0.10, 0.28, (c.r - c.b) / max(c.r, 0.01)))); }        // 原贴图偏橙，拉回真实肤色；眼白压暗，免得发亮
   vec2 u = vNormalMapUv * 9.0; if (n > 0.01) { float h = texture2D(nxNoise, u).g; d = (vec2(texture2D(nxNoise, u + vec2(0.006, 0.0)).g, texture2D(nxNoise, u + vec2(0.0, 0.006)).g) - h) * 0.55; roughnessFactor = clamp(roughnessFactor - 0.10 + (h - 0.5) * 0.22, 0.3, 1.0); diffuseColor.rgb *= 1.0 + (h - 0.5) * 0.12 * n; }
   #elif defined( NX_GUN )
   // 枪：表面的细砂感、手摸出来的油光、几道细划痕
@@ -338,6 +338,8 @@ const BODY = `
   d = (vec2(texture2D(nxNoise, u * 90.0 + vec2(0.008, 0.0)).g, texture2D(nxNoise, u * 90.0 + vec2(0.0, 0.008)).g) - f) * mix(0.85, 0.22, m);
   diffuseColor.rgb *= 1.0 + ((h - 0.5) * 0.22 + (f - 0.5) * 0.16) * n; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.05 * m, s * 0.35);
   roughnessFactor = clamp(roughnessFactor + ((sm - 0.62) * 0.13 + (h - 0.5) * 0.10) * (1.0 - m * 0.5) - s * 0.08, 0.27, 1.0);
+  #elif defined( NX_GEAR )      // 装备自带织纹和车线，只加一点不均匀的脏旧
+  { float h = texture2D(nxNoise, vNormalMapUv * 3.0).g; diffuseColor.rgb *= 1.0 + (h - 0.5) * 0.30; roughnessFactor = clamp(roughnessFactor + (h - 0.5) * 0.12, 0.25, 1.0); }
   #else
   #ifdef NX_ARMS
   float sk = smoothstep(0.42, 0.55, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, 0.01)) * smoothstep(0.10, 0.2, diffuseColor.r);
@@ -349,14 +351,14 @@ const BODY = `
   { // 军装：颜色洗旧，褶皱处明暗分明，深浅不一的汗渍和灰
     vec3 c = diffuseColor.rgb; float l = dot(c, vec3(0.30, 0.59, 0.11)), vivid = smoothstep(0.35, 0.6, c.r - c.b); c = mix(vec3(l) * vec3(1.03, 1.0, 0.93), c, mix(0.62, 0.86, vivid));
     #ifdef NX_BARE
-    float bare = smoothstep(0.22, 0.36, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, 0.01)) * smoothstep(0.08, 0.16, diffuseColor.r) * (1.0 - vivid);      // 露在外面的小臂不是布
+    float bare = texture2D(roughnessMap, vRoughnessMapUv).b;      // 露在外面的手和小臂不是布，贴图里标好了
     c = mix(c, mix(vec3(l), diffuseColor.rgb, 0.8), bare); cloth *= 1.0 - bare; roughnessFactor = mix(roughnessFactor, 0.55, bare);
     #endif
     vec2 g = vNormalMapUv * vec2(6.5, 3.6) + texture2D(nxNoise, vNormalMapUv * 1.7).rg * 0.30, e = vec2(0.012, 0.0);
     #define nxFold(p) (1.0 - abs(textureLod(nxNoise, p, 3.4).g * 2.0 - 1.0))
     float h = nxFold(g), s = texture2D(nxNoise, vNormalMapUv * 2.3 + 0.7).r; vec2 b = vec2(nxFold(g + e.xy), nxFold(g + e.yx)) - h;
-    normal = normalize(normal - (tbn[0] * b.x + tbn[1] * b.y) * 1.25 * cloth);
-    diffuseColor.rgb = c * mix(1.0, mix(0.87, 1.04, smoothstep(0.35, 0.95, h)) * mix(0.86, 1.06, smoothstep(0.3, 0.7, s)), cloth);
+    normal = normalize(normal - (tbn[0] * b.x + tbn[1] * b.y) * 1.25 * NX_FOLD * cloth);
+    diffuseColor.rgb = c * mix(1.0, mix(0.87, 1.04, smoothstep(0.35, 0.95, h)) * mix(0.86, 1.06, smoothstep(0.3, 0.7, s)), cloth * mix(0.4, 1.0, NX_FOLD));
   }
   #endif
   vec2 q = vNormalMapUv * 1500.0, w = fwidth(q); float k = n * cloth * (1.0 - smoothstep(0.6, 2.2, max(w.x, w.y)));
@@ -400,7 +402,7 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
   if (bay) mat.defines.NX_BAY = ''
   if (wet && ssr) mat.defines.NX_SSR = ''
   if (ao) { mat.defines.NX_AO = ''; mat.defines.NX_AOK = ao.toFixed(2) }
-  if (body) { mat.defines.NX_BODY = ''; if (body === 'skin') mat.defines.NX_SKIN = ''; if (body === 'arms') mat.defines.NX_ARMS = ''; if (body === 'bare') mat.defines.NX_BARE = ''; if (body === 'gun') mat.defines.NX_GUN = '' }
+  if (body) { mat.defines.NX_BODY = ''; if (body === 'skin') mat.defines.NX_SKIN = ''; if (body === 'arms') mat.defines.NX_ARMS = ''; if (body === 'bare' || body === 'street') mat.defines.NX_BARE = ''; if (body === 'gear') mat.defines.NX_GEAR = ''; mat.defines.NX_FOLD = body === 'street' ? '0.25' : '1.0'; if (body === 'gun') mat.defines.NX_GUN = '' }
   if (sway) mat.defines.NX_SWAY = ''
   if (taps >= 10) mat.defines.NX_PCSS = ''
   if (surface || body || glass) U.nxNoise.value ||= noiseTexture()
@@ -422,7 +424,7 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
       .replace('#include <lights_fragment_maps>', MAPS)
       .replace('#include <opaque_fragment>', (solo ? '' : HAZE) + 'if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) outgoingLight = vec3(0.0);\noutgoingLight = clamp(outgoingLight, vec3(0.0), vec3(' + (solo ? '6.0' : rim ? '12.0' : '40.0') + '));\n#include <opaque_fragment>')
       .replace('#include <lights_fragment_end>', END + (rim ? `
-        { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * ${rimK.toFixed(2)} * f; }` : ''))
+        { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * ${rimK.toFixed(2)} * f * clamp(dot(nxE, vec3(0.3, 0.5, 0.2)) * 2.2, 0.5, 1.0); }` : ''))      // 背光处描边跟着变弱，不然整个人泛红光
   }
   mat.customProgramCacheKey = () => mode + taps + spec + (rim ? 'r' + rimK : '') + (solo ? 's' + solo : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '') + (ao ? 'o' : '') + body + 'b' + slab + bay
   return mat
