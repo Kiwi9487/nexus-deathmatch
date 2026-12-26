@@ -72,14 +72,16 @@ async function boot() {
     kit = { ...a, probes }; arsenal = a.arsenal; vm = new ViewModel(kit, stage.q, stage.view); fx = new Effects(stage.scene, vm.flashTex); alive = new Alive(stage.scene, stage.q, stage.suns[0]); ses = new LocalSession()
     body = new Character(kit, stage.q, true); body.root.visible = false; stage.scene.add(body.root)
     input.attach(canvas); touch.init({ game, player: avatar })
-    await enter(m, prefs.map)
+    pick(stage.q.tex === 'hi' ? 3 : 2); await enter(m, prefs.map)
     ui.loading(1); ui.loaded(); if (last?.state && last.map === mapId) rejoin(last); else toMenu()
     if (last?.lower) ui.toast(s('backLow', { q: s('quality' + stage.tier[0].toUpperCase() + stage.tier.slice(1)) })); else if (last?.state) ui.toast(s('back'))
     requestAnimationFrame(frame); skins()
   } catch (e) { fail(e) }
 }
 /* 敌人外形：先都用基本款，其余几款在后台逐个下载，贴图分帧上传，不打断菜单和战斗 */
-const looks = [null, ...CAST].map((id) => ({ id, src: null, k: Math.random() })).sort((a, b) => a.k - b.k)
+// 警匪各出场三款（低画质两款），一警一匪交替排，任何人数都两边参半；总数不多，手机内存才吃得消
+let looks = []
+const pick = (n) => { looks = Object.values(CAST).map((l) => l.map((id) => ({ id, src: null, k: id ? Math.random() : -1 })).sort((a, b) => a.k - b.k).slice(0, n)).reduce((a, b) => a.flatMap((x, i) => [x, b[i]])) }
 const dress = () => chars.forEach((c, i) => { const w = looks[i % looks.length].src || kit.enemy; if (w !== (c.next || c.skin)) c.wear(w) })
 async function skins() {
   for (const l of looks) {
@@ -97,6 +99,7 @@ async function skins() {
 async function enter(m, id) {
   const map = MAPS[id]; mapId = id; stage.setMap(m); audio.scene(map.sound); ses.setMap(map); resize()
   while (chars.length < Math.max(...map.enemies)) { const c = new Character(kit, stage.q); stage.scene.add(c.root); chars.push(c) }
+  for (const c of [...chars, body]) c.ground = (x, z, y) => ses.world.groundAt(x, z, y)                        // 上楼梯时脚踩在台阶上
   apply(); dress(); poser = chars[0]; IDLE.pos = [map.pose[0] - map.size[0] / 2, 0, map.size[1] / 2 - map.pose[1]]
   for (const c of [...chars, body]) c.root.visible = true
   // 贴图在载入时就分批传进显存：打起来不会边走边传，内存里的副本也能马上释放
