@@ -302,6 +302,7 @@ export class ViewModel {
       } else {
         const go = seg(this.cyc, t0 - 0.24, t0) * (1 - seg(this.cyc, t1, t1 + 0.22)), kp = C.knob || POSES.knob.p, knob = { ...POSES.knob, p: [kp[0], kp[1], kp[2] + k * C.travel] }
         part.position.z = k * C.travel; pose.r = go > 0 ? mixPose(GR, knob, go) : GR; e[2] += go * 0.14; e[0] += go * 0.04 + k * 0.03; p.x -= go * 0.01; p.y += go * 0.012; p.z -= go * 0.02
+        if (C.lift) { p.x += go * C.lift[0]; p.y += go * C.lift[1]; p.z += go * C.lift[2]; e[2] += go * C.lift[3] }      // 枪身长的把枪机抬进画面
       }
     }
     // 检视
