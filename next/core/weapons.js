@@ -1,5 +1,6 @@
 /* 枪械数值：纯数据，模拟、AI、界面和表现层共用。
- * dmg 每行 [起始距离, 头, 躯干, 腿]；散布单位是度；后坐力 rec 见 pattern()。 */
+ * dmg 每行 [起始距离, 头, 躯干, 腿]；散布单位是度；后坐力 rec 见 pattern()。
+ * bloom：连射时每发增加的散布，负数是越打越准；bloomMax 是上限，停火后按 bloomRecover（度每秒）收回。 */
 const base = {
   slot: 0, mode: 'auto', pellets: 1, range: 120, speed: 5.6, equip: 0.6, adsTime: 0.2, adsZoom: 1.25,
   spreadHip: 0.25, spreadAds: 0.05, spreadCrouch: 0.75, spreadMove: 2.6, spreadWalk: 0.9, spreadAir: 5.5,
@@ -41,7 +42,7 @@ export const WEAPONS = Object.fromEntries([
   def({ id: 'x50', name: 'LONGFALL', cls: 'sniper', mode: 'bolt', mag: 5, interval: 1 / 0.65, dmg: [[0, 255, 150, 120]], range: 160, speed: 4.6, reload: 3.4, reloadCommit: 2.5, equip: 1.1, adsZoom: 3.4, adsTime: 0.32, scope: 2,
     spreadHip: 4.5, spreadAds: 0, spreadMove: 5, spreadWalk: 2.2, spreadAir: 8, bloom: 0, loud: 60, rec: { first: 4.2, up: 4.2, peak: 4.2, hold: 4.2, drift: 0.15, sway: 0.3 }, recoilRecover: 5.5 }),
   def({ id: 'h6', name: 'ANVIL', cls: 'heavy', mag: 100, interval: 1 / 13, dmg: [[0, 95, 38, 32], [30, 77, 31, 26]], speed: 4.9, reload: 4.6, reloadCommit: 3.6, equip: 1.1, adsZoom: 1.2, adsTime: 0.3,
-    spreadHip: 0.9, spreadAds: 0.55, spreadMove: 3.2, spreadWalk: 1.2, spreadCrouch: 0.5, bloom: -0.03, bloomMax: 0.5, rec: { first: 0.3, up: 0.5, peak: 0.55, rise: 10, hold: 0.04, drift: -0.08, sway: 0.42, freq: 0.3 } }),
+    spreadHip: 0.9, spreadAds: 0.55, spreadMove: 3.2, spreadWalk: 1.2, spreadCrouch: 0.5, bloom: -0.015, bloomMax: 0.25, rec: { first: 0.3, up: 0.5, peak: 0.55, rise: 10, hold: 0.04, drift: -0.08, sway: 0.42, freq: 0.3 } }),
 ].map((w) => [w.id, w]))
 
 export const CLASSES = ['rifle', 'smg', 'shotgun', 'sniper', 'heavy', 'sidearm']

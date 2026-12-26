@@ -6,6 +6,7 @@ import { createNav } from '../core/nav.js'
 import { createBot } from '../core/bot.js'
 import { addPlayer, createSim, createState } from '../core/sim.js'
 import { WEAPONS } from '../core/weapons.js'
+import { RAD, wrap } from '../core/math.js'
 
 export class LocalSession {
   setMap(layout) { this.world = createWorld(layout); this.nav = createNav(this.world); this.events = [] }
@@ -22,7 +23,7 @@ export class LocalSession {
     this.events = []; this.acc = 0
   }
   /* 每个 tick 问客户端要一条指令；返回当前帧在两个 tick 之间的位置 */
-  advance(dt, makeCmd) {
+  advance(dt, makeCmd, settle) {
     this.acc = Math.min(this.acc + dt, DT * 8)
     while (this.acc >= DT) {
       this.acc -= DT
@@ -30,6 +31,10 @@ export class LocalSession {
       const cmds = { 1: makeCmd() }
       this.bots.forEach((b, i) => { cmds[i + 2] = b.think() })
       const ev = this.sim.step(cmds)
+      for (const e of ev) if (e.t === 'settle') {                                            // 压住的后坐力并进了视角：上一刻的数值同步改，插值出来的画面才不会跳
+        const q = this.state.players[e.id - 1].prev; q.recP -= e.p; q.recY -= e.y; q.pitch += e.p * RAD; q.yaw = wrap(q.yaw + e.y * RAD)
+        if (e.id === 1) settle?.(e.p * RAD, e.y * RAD)
+      }
       for (const e of ev) for (const [i, b] of this.bots.entries()) {
         if (e.id === i + 2) continue
         if (e.t === 'shot') b.hear(e.from, WEAPONS[e.gun].loud); else if (e.t === 'step' && e.loud) b.hear(e.pos, 11); else if (e.t === 'land') b.hear(e.pos, 9)

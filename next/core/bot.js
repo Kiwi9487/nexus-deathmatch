@@ -95,6 +95,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99) {
     seq++
     if (!p?.alive) { wasAlive = false; return { seq, buttons: seq & 1 ? BTN.JUMP : 0, yaw, pitch } }
     if (!wasAlive) { wasAlive = true; reset(p) }
+    yaw = p.yaw; pitch = p.pitch                               // 压住的后坐力会并进视角，以模拟里的为准
     const w = gunOf(p), [rMin, rMax] = REACH[w.cls]
     let b = 0, slot = load.slot
     if (seq % 4 === 0) {
