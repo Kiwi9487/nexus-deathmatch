@@ -66,7 +66,7 @@ export class Blood {
           float th = pool > 0.5 ? mix(1.0, 0.25, grow) : mix(0.55, 0.30, grow), e = max(fwidth(d), mix(0.05, 0.13, h.y));
           float k = smoothstep(th - e, th + e, d); if (k < 0.004) discard;
           float thick = smoothstep(th, th + mix(0.42, 0.26, pool), d), dry = smoothstep(2.0, 16.0, age) * (1.0 - 0.6 * thick);
-          vec3 c = mix(vec3(0.21, 0.011, 0.008), vec3(0.058, 0.0024, 0.002), thick); c = mix(c, vec3(0.085, 0.015, 0.009), dry * 0.7);
+          vec3 c = mix(vec3(0.15, 0.007, 0.005), vec3(0.042, 0.0017, 0.0014), thick); c = mix(c, vec3(0.085, 0.015, 0.009), dry * 0.7);
           // 湿的地方有反光：厚度的起伏当成表面的坡度
           vec2 s = vec2(deep(u + vec2(0.012, 0.0)) - deep(u - vec2(0.012, 0.0)), deep(u + vec2(0.0, 0.012)) - deep(u - vec2(0.0, 0.012)));
           vec3 N = normalize(n - (tx * s.x + ty * s.y) * 0.9 + (tx * grain + ty * (n2(w * 3.7 + 0.4) - 0.5)) * 0.10), E = normalize(cameraPosition - p), H = normalize(E + nxSunW);
