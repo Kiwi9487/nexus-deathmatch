@@ -11,18 +11,44 @@ const SUP = { s9: 1, p9: 1 }                                             // 带�
 const KIT = { kv7: 'ak', h6: 'big', x50: 'big', p9: 'pistol', r44: 'pistol', a12: 'auto' }
 const BEDS = { wind: 0.9, birds: 0.8, sea: 1.3, surf: 0.8, fountain: 1.1, city: 0.8 }, REF = { sea: 9, fountain: 2.4 }
 const STREAK = 6
+/* 同时发声的上限：交火最密时每秒有上百个声音，手机的音频线程算不过来就会断断续续 */
+const VOICES = globalThis.matchMedia?.('(pointer: coarse)').matches ? 32 : 80, FAINT = 0.012
+const BEAT = 500                                                         // 每隔多少毫秒检查一次声音还在不在走
 /* 五杀连击每一下落在第几秒，和 tools/art/ace.py 的间隔对应；界面照着点亮标志 */
 const ACE = [0, 0.125, 0.39, 0.5]
 export const beats = (n) => (n > 0 && n % 5 === 0 ? ACE : null)
 
 export class Audio {
-  constructor() { this.ok = false; this.buf = {} }
+  constructor() { this.ok = false; this.buf = {}; this.irs = {}; this.live = new Set(); this.stuck = 0; this.wait = 5e3; this.builtAt = 0 }
+  /* 每次点击、触碰都可以调用：没建好就建，停了就接上，接不上就整套重建 */
   async start() {
-    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); return this._bank() }
-    const AC = window.AudioContext || window.webkitAudioContext
-    if (!AC) return
+    if (this.off) return
+    if (!this.ctx || (this.dead && !this.busy && performance.now() - this.builtAt > this.wait)) { if (!this._build()) return } else if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {})
+    return this._bank()
+  }
+  /* 手机上来电、切后台、别的应用放声音、插拔耳机都会打断网页声音。iPhone 上有时打断后状态仍是 running，时间却不再往前走
+   * （WebKit 263627、276016、276687），只看状态发现不了，所以盯着时间：停了先挂起再恢复，还不行就等下一次触碰时重建。 */
+  _watch() {
+    const c = this.ctx; if (!c || this.off || navigator.userActivation?.hasBeenActive === false) return
+    if (c.state === 'running' && c.currentTime !== this.seen) { this.seen = c.currentTime; this.stuck = 0; this.dead = false; if (performance.now() - this.builtAt > 6e4) this.wait = 5e3; return }
+    this.stuck++
+    if (c.state !== 'running') c.resume().catch(() => {}); else if (this.stuck % 4 === 2) this._kick()
+    if (this.stuck >= 8) this.dead = true
+  }
+  _kick() { const c = this.ctx; c.suspend().catch(() => {}); setTimeout(() => { if (!this.off && c === this.ctx) c.resume().catch(() => {}) }, 250) }
+  /* 页面看不见时主动停下，回来时再接上，比等系统打断更可靠 */
+  sleep() { this.off = true; this.ctx?.suspend().catch(() => {}) }
+  wake() { this.off = false; this.stuck = 0; if (this.ctx) this.ctx.state === 'running' ? this._kick() : this.ctx.resume().catch(() => {}) }
+  /* 建立声音环境和总线。重建时录音不用重新解码，旧的那套直接关掉 */
+  _build() {
+    const AC = window.AudioContext || window.webkitAudioContext, old = this.ctx
+    if (!AC) return false
     if (navigator.audioSession) navigator.audioSession.type = 'playback' // iPhone 拨到静音时网页音效默认也被静音
-    const c = this.ctx = new AC({ latencyHint: 'interactive' })
+    if (old) { old.onstatechange = old.onerror = null; old.close().catch(() => {}); this.wait = Math.min(6e4, this.wait * 2) } else setInterval(() => this._watch(), BEAT)
+    this.builtAt = performance.now(); this.dead = false; this.stuck = 0; this.seen = -1; this.live.clear(); this.beds = this.echo = null
+    const c = this.ctx = new AC({ latencyHint: 'interactive' }); let cut = false
+    c.onstatechange = () => { if (c.state === 'interrupted') cut = true; else if (c.state === 'running' && cut) { cut = false; this._kick() } }
+    c.onerror = () => { this.dead = true }                               // 声卡出错（新版 Chrome 会通知）
     c.resume().catch(() => {})
     this.master = c.createGain()
     const lim = c.createDynamicsCompressor(); lim.threshold.value = -4; lim.knee.value = 4; lim.ratio.value = 16; lim.attack.value = 0.001; lim.release.value = 0.09
@@ -38,8 +64,8 @@ export class Audio {
     this.roomG = c.createGain(); this.roomG.gain.value = 0; this.room.connect(this.roomG).connect(this.sfx); this.send = c.createGain(); this.send.connect(this.rev); this.send.connect(this.room)
     this.hall = c.createConvolver(); try { this.hall.buffer = this._ir(1.9, 3.2, 0) } catch { /* 没有混响也照常播放 */ }
     const hg = c.createGain(); hg.gain.value = 0.5; this.hall.connect(hg).connect(this.ui)
-    this.volumes()
-    await this._bank()
+    this.volumes(); this._ambience()
+    return true
   }
   volumes() {
     if (!this.ctx) return
@@ -47,7 +73,8 @@ export class Audio {
   }
   /* 脉冲响应：几次砖墙回声 + 衰减的扩散尾音（与声卡同采样率，否则卷积器抛错） */
   _ir(len, decay, walls) {
-    const R = this.ctx.sampleRate, n = R * len | 0, b = this.ctx.createBuffer(2, n, R)
+    const R = this.ctx.sampleRate, n = R * len | 0, id = R + '/' + walls; if (this.irs[id]) return this.irs[id]
+    const b = this.irs[id] = this.ctx.createBuffer(2, n, R)
     for (let ch = 0; ch < 2; ch++) {
       const d = b.getChannelData(ch); let lp = 0
       for (let i = 0; i < n; i++) { const t = i / R; lp += ((Math.random() * 2 - 1) - lp) * Math.max(0.05, (walls === 2 ? 0.7 : walls ? 0.55 : 0.8) - t * (walls ? 0.6 : 0.35)); d[i] = lp * Math.exp(-t * decay) * Math.min(1, t * (walls === 2 ? 160 : 40)) * 0.5 }
@@ -61,8 +88,7 @@ export class Audio {
     if (this.ok || this.busy) return
     this.busy = true
     try { await Promise.all([this._load('core'), this._load('wide')]); this.ok = true } catch (e) { console.warn('音效载入失败', e); this.files = null }
-    this.busy = false
-    if (this.ok) Promise.all([this._load('amb'), this._load('far')]).then(() => { this.bedsOk = true; this._ambience() }).catch((e) => console.warn('环境声载入失败', e))
+    if (!this.ok) this.busy = false; else Promise.all([this._load('amb'), this._load('far')]).then(() => { this.bedsOk = true; this._ambience() }).catch((e) => console.warn('环境声载入失败', e)).finally(() => { this.busy = false })
   }
   /* 提前把文件取回来，点开始时只剩解码 */
   prefetch() { this.files ||= { index: fetchAsset('snd/index.json', 'json') }; for (const k of ['core', 'wide', 'amb', 'far']) (this.files[k] ||= fetchAsset('snd/' + k + '.mp3')).catch(() => {}); this.files.index.catch(() => {}); return this.files }
@@ -100,8 +126,9 @@ export class Audio {
   }
   listener(cam) {
     if (!this.ok) return
-    const l = this.ctx.listener, e = cam.matrixWorld.elements, t = this.ctx.currentTime, p = cam.position; this.at = [p.x, p.y, p.z]
-    if (l.positionX) { for (const [k, v] of [['positionX', p.x], ['positionY', p.y], ['positionZ', p.z], ['forwardX', -e[8]], ['forwardY', -e[9]], ['forwardZ', -e[10]], ['upX', e[4]], ['upY', e[5]], ['upZ', e[6]]]) l[k].setTargetAtTime(v, t, 0.012) } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(-e[8], -e[9], -e[10], e[4], e[5], e[6]) }
+    // 直接赋值，不排自动化曲线：听者一旦有曲线，每个带方位的声音都要逐个采样算方向，交火时音频线程的负担会翻倍
+    const l = this.ctx.listener, e = cam.matrixWorld.elements, p = cam.position; this.at = [p.x, p.y, p.z]
+    if (l.positionX) { for (const [k, v] of [['positionX', p.x], ['positionY', p.y], ['positionZ', p.z], ['forwardX', -e[8]], ['forwardY', -e[9]], ['forwardZ', -e[10]], ['upX', e[4]], ['upY', e[5]], ['upZ', e[6]]]) l[k].value = v } else { l.setPosition(p.x, p.y, p.z); l.setOrientation(-e[8], -e[9], -e[10], e[4], e[5], e[6]) }
   }
   /* 枪声按距离在“近”和“远”两套缓冲之间过渡，远处只剩闷响和回声 */
   shot(id, o = {}) {
@@ -135,8 +162,10 @@ export class Audio {
   ace() { this.play('ace_heavy', { bus: 'ui', gain: 1.25, hall: 0.16, fixed: true }) }
   /* pos 省略 = 自己发出的声音（不做定位） */
   play(name, { pos = null, gain = 1, rate = 1, wet = 0, hall = 0, bus = 'sfx', muffle = 0, delay = 0, fixed = false } = {}) {
-    if (!this.ok || this.ctx.state !== 'running') return
+    if (!this.ok || this.ctx.state !== 'running' || this.stuck > 1) return
     const c = this.ctx, l = this.buf[name]; if (!l) return
+    const loud = gain * (pos && this.at ? 2.2 / (2.2 + 0.95 * Math.max(0, Math.hypot(pos[0] - this.at[0], pos[1] - this.at[1], pos[2] - this.at[2]) - 2.2)) : 1)
+    if (bus !== 'ui' && (loud < FAINT || !this._room(loud))) return
     const s = c.createBufferSource(), g = c.createGain(); let out = g
     s.buffer = l[Math.random() * l.length | 0]; s.playbackRate.value = rate * (fixed ? 1 : rnd(0.97, 1.03)); g.gain.value = gain; s.connect(g)
     if (pos && this.at && !muffle) { const d = Math.hypot(pos[0] - this.at[0], pos[2] - this.at[2]); if (d > 8) muffle = 19000 / (1 + (d - 8) / 14) }      // 空气会吃掉远处的高音
@@ -148,6 +177,16 @@ export class Audio {
       if (p.positionX) { p.positionX.value = pos[0]; p.positionY.value = pos[1]; p.positionZ.value = pos[2] } else p.setPosition(...pos)
       out.connect(p); out = p
     }
-    out.connect(this[bus]); s.start(c.currentTime + delay); return g
+    out.connect(this[bus]); s.start(c.currentTime + delay)
+    if (bus !== 'ui') { const v = { s, g, loud, t: c.currentTime + delay, d: s.buffer.duration }; this.live.add(v); s.onended = () => { this.live.delete(v); out.disconnect() } }
+    return g
+  }
+  /* 声音太多时，让此刻最轻的一个（离得远，或已经快放完）给新的让位；新的比谁都轻就不放 */
+  _room(loud) {
+    if (this.live.size < VOICES) return true
+    const t = this.ctx.currentTime; let low = null, min = loud
+    for (const v of this.live) { const x = v.loud * Math.min(1, Math.max(0, 1 - (t - v.t) / v.d)); if (x < min) { min = x; low = v } }
+    if (!low) return false
+    this.live.delete(low); low.g.gain.cancelScheduledValues(t); low.g.gain.setTargetAtTime(0, t, 0.015); low.s.stop(Math.max(t, low.t) + 0.08); return true
   }
 }

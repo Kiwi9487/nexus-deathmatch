@@ -3,11 +3,15 @@ import { input } from '../../src/input.js'
 import { binds } from './options.js'
 
 const held = new Set(), fresh = new Set()
-const match = (set, a) => binds[a].some((c) => c && (set.has(c) || (c === 'Wheel' && (set.has('WheelUp') || set.has('WheelDown')))))
+const match = (set, a) => binds[a].some((c) => c && (keys.safe || !/^Control/.test(c)) && (set.has(c) || (c === 'Wheel' && (set.has('WheelUp') || set.has('WheelDown')))))
 /* 触屏按钮对应的固定键位 */
 const TOUCH = { fwd: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', crouch: 'ControlLeft', walk: 'ShiftLeft', sprint: '', reload: 'KeyR', board: 'Tab', swap: 'KeyQ', slot1: 'Digit1', slot2: 'Digit2', inspect: 'KeyY' }
 
+/* 浏览器快捷键会不会抢走 Ctrl：苹果电脑用的是 Command，一直没事；其他电脑要等全屏并锁住键盘 */
+const MAC = /Mac/.test(navigator.platform)
+
 export const keys = {
+  safe: MAC, guard(on) { this.safe = MAC || on },
   on(a) { if (input.touch) return a === 'fire' ? input.mouse.left : a === 'aim' ? input.mouse.right : !!input.keys[TOUCH[a]]; return match(held, a) || match(fresh, a) },
   hit(a) { if (input.touch) return a === 'fire' ? input.leftEdge : a === 'aim' ? input.rightEdge : !!input.down[TOUCH[a]]; return match(fresh, a) },
   end() { fresh.clear() },
