@@ -1,6 +1,6 @@
 /* 中断后接着玩：对局中每隔几秒把状态记在本机。打完或退回菜单会清掉；下次打开时记录还在，就接回那一局。
  * 如果上次连“离开页面”都没来得及发生，说明是显卡中断、内存不足或崩溃，再降一档画质。 */
-const KEY = 'nexus-next-match', SAFE = 'nexus-next-safe', EVERY = 3, FRESH = 30 * 60e3
+const KEY = 'nexus-next-match', SAFE = 'nexus-next-safe', EVERY = 3, FRESH = 30 * 60e3, SHAKY = 10 * 60e3
 const LADDER = ['low', 'medium', 'high']
 const read = (box, k) => { try { return JSON.parse(box().getItem(k)) } catch { return null } }
 const write = (box, k, v) => { try { v === null ? box().removeItem(k) : box().setItem(k, JSON.stringify(v)) } catch { /* 隐私模式或空间不足：照常玩，只是不能接回 */ } }
@@ -47,9 +47,11 @@ export const keep = {
   tick(dt, make) { if (claim() && (wait -= dt) < 0) { wait = EVERY; this.save(make()) } },
   save(data) { if (leaving) return; const r = { ...data, at: Date.now(), hidden: document.hidden }; write(disk, KEY, r); copy(r) },
   clear() { wait = 0; if (mine && !leaving) { write(disk, KEY, null); copy(null) } free() },
-  /* 显卡中断：记下来并重新载入。两分钟内连着三次就不再自动重试，返回 false */
+  /* 最近十分钟里显卡中断过几次。浏览器停用网页要等约两分钟，所以要看得比那更久 */
+  shaky() { return (read(tab, SAFE)?.lost || []).filter((t) => Date.now() - t < SHAKY).length },
+  /* 显卡中断：记下来并重新载入。十分钟内连着三次就不再自动重试，返回 false */
   reload(data) {
-    const now = Date.now(), old = (read(tab, SAFE)?.lost || []).filter((t) => now - t < 120e3)
+    const now = Date.now(), old = (read(tab, SAFE)?.lost || []).filter((t) => now - t < SHAKY)
     this.save({ ...data, lost: true }); write(tab, SAFE, { ...read(tab, SAFE), lost: [...old, now] }); leaving = true; free()
     if (old.length >= 2) return false
     location.reload(); return true

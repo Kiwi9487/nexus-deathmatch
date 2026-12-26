@@ -47,7 +47,17 @@ const ui = new UI(document.getElementById('ui'), {
   loadout: (g) => { arsenal?.load(g, 'fp').then(() => vm.trim(prefs.loadout)).catch(() => {}); audio.play('draw', { bus: 'ui', gain: 0.6 }); if (game.state === 'pause') slot = -1 },
 })
 
-function fail(e) { console.error(e); ui.fail(s(stage ? 'failed' : 'nogl')); game.state = 'failed' }
+function fail(e) { console.error(e); ui.fail(s('failed'), true); game.state = 'failed' }
+/* 开不了 WebGL：显卡连续中断后，浏览器会把这个网页停用约两分钟，等它放开就自动重来；其余情况多半是浏览器关了图形加速 */
+let why = ''
+canvas.addEventListener('webglcontextcreationerror', (e) => { why = e.statusMessage || '' })
+function noGpu(e, last) {
+  if (!/WebGL/.test(e?.message)) return fail(e)
+  console.error(e, why); game.state = 'failed'; if (last) keep.save(last)                       // 没打完的那一局先放回去，恢复后还能接上
+  if (!/block|loss|lost/i.test(why) && !keep.shaky()) return ui.fail(s('nogl'), true)
+  ui.fail(s('gpuWait'), true)
+  const t = setInterval(() => { const g = document.createElement('canvas').getContext('webgl2'); if (!g) return; clearInterval(t); g.getExtension('WEBGL_lose_context')?.loseContext(); location.reload() }, 5000)
+}
 
 /* 显卡中断（驱动重置、显存不足）：先停住对局并记下来，等显卡恢复后重新载入，接回同一局 */
 const inMatch = () => (game.state === 'play' || game.state === 'pause') && ses?.state?.phase !== 'end'
@@ -67,7 +77,7 @@ function rejoin(r) {
 
 async function boot() {
   ui.boot = { ...opt }; const last = await keep.open(); if (last && MAPS[last.map]) prefs.map = last.map
-  try { stage = new Stage(canvas, document.body.dataset.tier = pickTier()) } catch (e) { return fail(e) }
+  try { stage = new Stage(canvas, document.body.dataset.tier = pickTier()) } catch (e) { return noGpu(e, last) }
   try {
     let pa = 0, pm = 0; const show = () => ui.loading((pa * 0.3 + pm * 0.7) * 0.92)
     setTimeout(() => audio.prefetch(), 0)
