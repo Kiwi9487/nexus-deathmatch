@@ -8,7 +8,7 @@ import { binds, drawCross, opt } from './options.js'
 import { keyName } from './binds.js'
 import { MATCH, BODY } from '../core/constants.js'
 import { MAPS } from '../core/maps/index.js'
-import { CLASSES, WEAPONS, gunOf } from '../core/weapons.js'
+import { WEAPONS, byClass, gunOf } from '../core/weapons.js'
 import { imageUrl, url } from './assets.js'
 
 const $ = (q, r = document) => r.querySelector(q)
@@ -58,6 +58,7 @@ export class UI {
     root.addEventListener('pointerdown', (e) => { if (!e.target.closest('.turn')) return; e.target.setPointerCapture?.(e.pointerId); this.spin.drag = true; this.spin.x = e.clientX; this.spin.y = e.clientY })
     root.addEventListener('pointermove', (e) => { const q = this.spin; if (!q.drag) return; const d = (e.clientX - q.x) * 0.009; q.yaw += d; q.v = d; q.pitch = Math.max(-0.7, Math.min(0.7, q.pitch + (e.clientY - q.y) * 0.006)); q.x = e.clientX; q.y = e.clientY })
     for (const n of ['pointerup', 'pointercancel']) root.addEventListener(n, () => { this.spin.drag = false })
+    this.el.picks.addEventListener('pointerdown', () => { this.moved = performance.now() }); addEventListener('resize', () => this.fit())
     this.cover()
   }
   loading(p, msg) { $('.bar i', this.el.load).style.transform = `scaleX(${p})`; $('.msg', this.el.load).textContent = msg || s('loading') }
@@ -96,7 +97,7 @@ export class UI {
       const e = $('.about', this.el.panel); e.innerHTML = about; return
     }
     this.el.panel.innerHTML = `<div id="arsenal"><div class="list"><header><h2>${s('arms')}</h2><p>${s(touchy() ? 'armsHintT' : 'armsHint')}</p></header>
-      ${CLASSES.map((c) => { const l = Object.keys(WEAPONS).filter((k) => WEAPONS[k].cls === c); return `<section style="--n:${l.length}"><h3>${s(c)}</h3><div>${l.map(card).join('')}</div></section>` }).join('')}</div>
+      ${byClass().map(({ cls, guns }) => `<section style="--n:${guns.length}"><h3>${s(cls)}</h3><div>${guns.map(card).join('')}</div></section>`).join('')}</div>
       <div class="show"><div class="turn"></div><div class="about">${about}</div><button class="go" data-do="${from === 'pause' ? 'resume' : 'close'}">${from === 'pause' ? s('resume') : s('done')}</button></div></div>`
   }
   /* 展示枪的空位在屏幕上的位置 */
@@ -106,7 +107,7 @@ export class UI {
   count(v) { prefs.crowd[prefs.map] = +v; savePrefs(); this.menu() }
   map(v) { if (v === prefs.map) return; prefs.map = v; savePrefs(); this.menu(); this.on.map(v) }
   // 不用 i18n 的 setLanguage：它会改写原版的存档
-  lang(v) { settings.lang = v; savePrefs(); window.dispatchEvent(new Event('nexus-language-change')); this.cache = {}; this.menu(this.view === 'menu' || this.from === 'menu' ? undefined : false); if (this.view !== 'menu') this.settings(this.from) }
+  lang(v) { settings.lang = v; savePrefs(); window.dispatchEvent(new Event('nexus-language-change')); this.cache = {}; if (!this.el.picks.hidden) { this.picks(false); this.picks(true) } this.menu(this.view === 'menu' || this.from === 'menu' ? undefined : false); if (this.view !== 'menu') this.settings(this.from) }
   /* 按键一览：显示玩家自己绑定的键 */
   _bound() { const n = (a) => binds[a].filter(Boolean).slice(0, 1).map((c) => keyName(c, settings.lang)).join(''), g = (...l) => l.map(n).filter(Boolean); return [[g('fwd', 'left', 'back', 'right'), s('mv')], [g('fire', 'aim'), s('fa')], [g('sprint'), s('sp')], [g('crouch'), s('cr')], [g('jump'), s('jp')], [g('slot1', 'slot2', 'swap'), s('sw')], [g('arms'), s('ar')], [g('reload'), s('rl')]] }
   _keys(list) { return list.map(([a, b]) => `<div><dt>${a.map((k) => `<kbd>${k}</kbd>`).join('')}</dt><dd>${b}</dd></div>`).join('') }
@@ -189,21 +190,32 @@ export class UI {
       if (first) { e.style.animation = 'none'; e.getBoundingClientRect(); e.style.animation = '' }
     })
   }
-  /* 阵亡后的选枪条：点一把就换好，点别处立即重生 */
+  /* 阵亡后的选枪条，按种类分组：点一把就换好，点选枪条以外的地方立即重生 */
   picks(on) {
-    const e = this.el.picks; if (e.hidden === !on) return; e.hidden = !on; this.el.vcur.hidden = !on || touchy(); this.moved = 0; if (!on) return
-    const card = (k) => `<button data-do="quick:${k}" data-gun="${k}">${icon(k)}<b>${WEAPONS[k].name}</b></button>`, all = Object.keys(WEAPONS), side = (k) => WEAPONS[k].slot === 1
-    e.innerHTML = `<p>${s('pickNext')}</p><div>${all.filter((k) => !side(k)).map(card).join('')}</div><div>${all.filter(side).map(card).join('')}</div>`
-    this._picked(); const r = e.getBoundingClientRect(); this.vc = { x: r.left + r.width / 2, y: r.top - 40 }; this.point(0, 0)
+    const e = this.el.picks; if (e.hidden === !on) return; e.hidden = !on; this.el.vcur.hidden = !on || touchy(); this.moved = 0; this.hot = null; if (!on) return
+    const card = (k) => `<button data-do="quick:${k}" data-gun="${k}" aria-label="${WEAPONS[k].name}, ${s(WEAPONS[k].cls)}">${icon(k)}<b>${WEAPONS[k].name}</b></button>`
+    e.innerHTML = `<header><p>${s('pickNext')}</p><p class="tip"></p></header><div class="kinds">${byClass().map(({ cls, guns }) => `<section data-n="${guns.length}" class="${WEAPONS[guns[0]].slot === 1 ? 'side' : ''}"><h3>${s(cls)}</h3><div>${guns.map(card).join('')}</div></section>`).join('')}</div>`
+    this._picked(); this.fit(); const r = e.getBoundingClientRect(); this.vc = { x: r.left + r.width / 2, y: r.top - 20 }; this.point(0, 0)
   }
-  _picked() { for (const b of this.el.picks.querySelectorAll('[data-gun]')) b.classList.toggle('on', prefs.loadout.includes(b.dataset.gun)) }
-  quick(g) { prefs.loadout[WEAPONS[g].slot] = g; savePrefs(); this.on.loadout(g); this._picked(); this.moved = performance.now() }
+  /* 横屏排成尽量少的行数，刚好放得下；竖屏按屏宽换行。枪再多也不会挤出屏幕，阵亡面板跟着往上让 */
+  fit() {
+    const e = this.el.picks; if (e.hidden) return
+    const box = $('.kinds', e), all = [...box.children], cols = (f) => all.forEach((x) => x.style.setProperty('--c', f(+x.dataset.n)))
+    for (let i = 1; i <= 6; i++) { cols((n) => innerHeight > innerWidth ? Math.min(n, 7 - i) : Math.ceil(n / i)); if (box.scrollWidth <= box.clientWidth) break }
+    this.el.hud.style.setProperty('--picks', innerHeight - e.offsetTop + 'px')
+  }
+  _picked() { for (const b of this.el.picks.querySelectorAll('[data-gun]')) { const on = prefs.loadout.includes(b.dataset.gun); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on) } this._tip(prefs.loadout[0]) }
+  /* 选枪条右上角：指着或刚选的这把枪是什么种类、有什么特点 */
+  _tip(g) { $('.tip', this.el.picks).innerHTML = `<b>${WEAPONS[g].name}</b>${s(WEAPONS[g].cls)}<span>${s('gun')[g] || ''}</span>` }
+  quick(g) { prefs.loadout[WEAPONS[g].slot] = g; savePrefs(); this.on.loadout(g); this._picked(); this._tip(g); this.moved = performance.now() }
   /* 鼠标锁定时自己画的光标 */
   point(dx, dy) {
     const c = this.vc; if (!c) return; c.x = Math.max(4, Math.min(innerWidth - 4, c.x + dx)); c.y = Math.max(4, Math.min(innerHeight - 4, c.y + dy)); this.el.vcur.style.transform = `translate(${c.x}px, ${c.y}px)`
-    if (dx || dy) { const g = this.aimed(); if (g) this.moved = performance.now(); if (g !== this.hot) { this.hot = g; for (const b of this.el.picks.querySelectorAll('[data-gun]')) b.classList.toggle('hot', b.dataset.gun === g) } }
+    if (dx || dy) { const g = this.aimed(); if (this.over()) this.moved = performance.now(); if (g !== this.hot) { this.hot = g; if (g) this._tip(g); for (const b of this.el.picks.querySelectorAll('[data-gun]')) b.classList.toggle('hot', b.dataset.gun === g) } }
   }
-  aimed() { return this.vc && document.elementFromPoint(this.vc.x, this.vc.y)?.closest('[data-gun]')?.dataset.gun }
+  _at(q) { return this.vc && document.elementFromPoint(this.vc.x, this.vc.y)?.closest(q) }
+  aimed() { return this._at('[data-gun]')?.dataset.gun }
+  over() { return !!this._at('#picks') }
   /* 正在挑枪：最近两秒半里碰过选枪条 */
   busy() { return performance.now() - (this.moved || -9999) < 2500 }
   /* 重生：从黑里睁开眼 */

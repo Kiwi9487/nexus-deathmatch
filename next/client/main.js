@@ -228,7 +228,7 @@ function command() { const b = buttons() | latch; latch = 0; const c = { seq: ++
 let picking = false, ate = false
 function choose() {
   const { dx, dy } = input.consumeLook(); if (!touch.enabled) ui.point(dx, dy); if (!keys.on('fire')) ate = false
-  if (keys.hit('fire') && !touch.enabled) { const g = ui.aimed(); if (g) { ate = true; ui.quick(g) } else latch |= BTN.FIRE }
+  if (keys.hit('fire') && !touch.enabled) { const g = ui.aimed(); if (g) { ate = true; ui.quick(g) } else if (ui.over()) ate = true; else latch |= BTN.FIRE }      // 点在选枪条的空隙里不算，免得手一滑就重生
   return { dx: 0, dy: 0 }
 }
 const TOUCH_TURN = 0.0021                // 触屏灵敏度为 1 时，在右半屏横划一次约转 105 度；与鼠标灵敏度无关
