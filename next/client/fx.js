@@ -9,7 +9,7 @@ const MAX = 260, HOLES = 120, TRACERS = 20
 
 const DUST = {
   stone: { c: [0.62, 0.56, 0.48], n: 9, sparks: 3 }, brick: { c: [0.55, 0.30, 0.22], n: 9, sparks: 2 }, plaster: { c: [0.78, 0.72, 0.62], n: 11, sparks: 1 },
-  concrete: { c: [0.56, 0.54, 0.50], n: 9, sparks: 3 }, metal: { c: [0.35, 0.33, 0.31], n: 3, sparks: 14 }, wood: { c: [0.42, 0.28, 0.17], n: 8, sparks: 0 }, cloth: { c: [0.35, 0.34, 0.32], n: 7, sparks: 0 },
+  concrete: { c: [0.56, 0.54, 0.50], n: 9, sparks: 3 }, metal: { c: [0.35, 0.33, 0.31], n: 3, sparks: 14 }, wood: { c: [0.42, 0.28, 0.17], n: 8, sparks: 0 }, cloth: { c: [0.35, 0.34, 0.32], n: 7, sparks: 0 }, awning: { c: [0.5, 0.45, 0.38], n: 5, sparks: 0 },
 }
 
 function holeTexture() {

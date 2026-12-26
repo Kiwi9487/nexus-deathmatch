@@ -11,7 +11,7 @@ for k in ('ochre','rose'): merged(k,'teal')
 # ----- 地面 -----
 plane('g_main',0,0,W,36.3,0,PAV,2.4); plane('g_ring',19.5,17.5,34.5,30.5,.006,SLAB,2.2)
 for y in (34.25,): pass
-box(W/2,D/2,-.5,W/2+4,D/2+4,.5,0,'stone')
+box(W/2,D/2+1.9,-.5,W/2+4,D/2+2.1,.5,0,'stone')      # 南边齐着海堤，朝海里打的子弹不会停在水面上空
 TZ=1.5     # 北侧高台
 def terrace(x0,y0,x1,y1):
     cube('dock',(x0+x1)/2,(y0+y1)/2,TZ/2-.05,(x1-x0)/2,(y1-y0)/2,TZ/2+.0,OLD,dens=1,uv=2.4); plane('g_ter',x0,y0,x1,y1,TZ-.03,SLAB,2.2); box((x0+x1)/2,(y0+y1)/2,TZ/2-.015,(x1-x0)/2,(y1-y0)/2,TZ/2-.015,0,'stone')
@@ -19,13 +19,21 @@ def terrace(x0,y0,x1,y1):
 terrace(0,36.2,W,D)
 # ----- 栏杆：石质宝瓶柱 -----
 BAL=[(.085,0),(.085,.05),(.05,.08),(.045,.14),(.085,.26),(.09,.34),(.05,.48),(.045,.56),(.085,.60),(.085,.66)]
-def balus(x0,y0,x1,y1,z,mat=STONE,ends=True):
-    L=math.hypot(x1-x0,y1-y0); ux,uy=(x1-x0)/L,(y1-y0)/L; r=math.degrees(math.atan2(uy,ux)); cx,cy=(x0+x1)/2,(y0+y1)/2
+def spandrel(M,aw,sp,depth,top,z=0):      # 拱肩：拱洞两侧上方的石头，分两级贴着弧线；top 是洞顶横梁盒子的底
+    r=aw/2; yaw=math.degrees(M.to_euler().z)
+    for a,b,k in ((.3,.75,.85),(.75,1.0,.45)):
+        z0,z1=sp+r*a,min(top,sp+r*b)
+        for s in (-1,1):
+            if z1>z0: c=M@Vector((s*r*(1+k)/2,depth/2,0)); box(c.x,c.y,z+(z0+z1)/2,r*(1-k)/2,depth/2,(z1-z0)/2,yaw,'stone')
+def balus(x0,y0,x1,y1,z,mat=STONE,ends=True):      # ends 可以分别指定起点、终点有没有端柱：两段相接处只留一个
+    e0,e1=ends if isinstance(ends,tuple) else (ends,ends)
+    mt='stone'; L=math.hypot(x1-x0,y1-y0); ux,uy=(x1-x0)/L,(y1-y0)/L; r=math.degrees(math.atan2(uy,ux)); cx,cy=(x0+x1)/2,(y0+y1)/2
     cube('kerb_bb',cx,cy,z+.06,L/2,.16,.06,mat,dens=.6,uv=1.5,r=r,bev=.012); cube('kerb_bt',cx,cy,z+.86,L/2,.17,.07,mat,dens=.7,uv=1.5,r=r,bev=.02)
     n=int(L/.3)
-    for i in range(n): d=(i+.5)*L/n; lathe('balus',x0+ux*d,y0+uy*d,z+.12,BAL,mat,10,.3)
-    for d in (0,L) if ends else (): cube('pier_b',x0+ux*d,y0+uy*d,z+.5,.2,.2,.5,mat,dens=.6,uv=1.5,r=r,bev=.02); ball('ball',(x0+ux*d,y0+uy*d,z+1.16),.17,mat,.3,14)
-    box(cx,cy,z+.47,L/2+(.2 if ends else 0),.17,.47,r,'stone')
+    for i in range(n): d=(i+.5)*L/n; lathe('balus',x0+ux*d,y0+uy*d,z+.12,BAL,mat,10,.3); box(x0+ux*d,y0+uy*d,z+.455,.062,.062,.335,r,mt)
+    for d in [d for d,e in ((0,e0),(L,e1)) if e]: cube('pier_b',x0+ux*d,y0+uy*d,z+.5,.2,.2,.5,mat,dens=.6,uv=1.5,r=r,bev=.02); ball('ball',(x0+ux*d,y0+uy*d,z+1.16),.17,mat,.3,14); box(x0+ux*d,y0+uy*d,z+.5,.2,.2,.5,r,mt); box(x0+ux*d,y0+uy*d,z+1.15,.12,.12,.15,r,mt)
+    # 挡人的是整块（rail），挡子弹的只有石头本身：子弹能从宝瓶柱之间穿过去
+    box(cx,cy,z+.47,L/2,.17,.47,r,'rail'); box(cx,cy,z+.06,L/2,.16,.06,r,mt); box(cx,cy,z+.86,L/2,.17,.07,r,mt)
 def cheek(x0,y0,x1,y1,z0,z1,h=.95,t=.13):      # 沿石阶斜着走的矮墙
     L=math.hypot(x1-x0,y1-y0); r=math.degrees(math.atan2(y1-y0,x1-x0)); M=T(x0,y0,0,r); V=[(d,q,z) for q in (-t,t) for (d,z) in ((0,z0-.1),(L,z1-.6),(L,z1+h),(0,z0+h))]
     poly('cheek',V,[(0,1,2,3),(7,6,5,4),(3,2,6,7),(1,5,6,2),(0,3,7,4)],OLD,.9,2.2,M=M); a=Vector((x0,y0,z0+h+.04)); b=Vector((x1,y1,z1+h+.04)); d=b-a
@@ -35,7 +43,7 @@ def cheek(x0,y0,x1,y1,z0,z1,h=.95,t=.13):      # 沿石阶斜着走的矮墙
 balus(5.4,36.2,18.8,36.2,TZ-.02); balus(35.2,36.2,48.6,36.2,TZ-.02)
 stairs(27,36.2-9*.34,0,1,15.6,9,TZ/9-.003,.34,STONE)
 stairs(2.7,36.2-9*.34,0,1,4.6,9,TZ/9-.003,.34,STONE); stairs(51.3,36.2-9*.34,0,1,4.6,9,TZ/9-.003,.34,STONE)
-for x in (18.95,35.05): cube('pier_big',x,33.6,.85,.32,.32,.85,STONE,dens=.8,uv=1.5,bev=.03); ball('ball',(x,33.6,1.98),.30,STONE,.4,16); box(x,33.6,.85,.32,.32,.85,0,'stone'); cube('cheek',x,34.75,.55,.2,.95,.55,OLD,dens=.6,uv=2.4); box(x,34.75,.6,.2,.95,.6,0,'stone')
+for x in (18.95,35.05): cube('pier_big',x,33.6,.85,.32,.32,.85,STONE,dens=.8,uv=1.5,bev=.03); ball('ball',(x,33.6,1.98),.30,STONE,.4,16); box(x,33.6,.85,.32,.32,.85,0,'stone'); box(x,33.6,1.98,.22,.22,.28,0,'stone'); cube('cheek',x,34.75,.55,.2,.95,.55,OLD,dens=.6,uv=2.4); box(x,34.75,.6,.2,.95,.6,0,'stone')
 # ----- 瓦檐屋顶 -----
 def roof(x0,y0,x1,y1,z,over=.55,rise=1.5,hip=True):
     a,b,c,d=x0-over,y0-over,x1+over,y1+over; w=min(c-a,d-b)/2; h=rise*w/3
@@ -59,7 +67,7 @@ house('W',0,24,[['WL','D','S','W1','WL'],['W2','W1','WL','W2','W1'],['W1','W2','
 # 高台东西两端（y39-46 是 z0=0 的墙向上补齐）
 for sd,ln,m in (('E',W,'cream+teal'),('W',0,'rose+teal')):
     facade(A,sd,ln,39,[['WL','W1'],['W2','W1'],['W1','W2']],z0=TZ,mat=m,piers=3) ; roof(*((ln,39,ln+5,46) if sd=='E' else (ln-5,39,ln,46)),TZ+9.62)
-    cube('corner_fill',ln+(.24 if sd=='E' else -.24),45.55,TZ+4.6,.25,.62,4.7,MATMAP[m.split('+')[0]][A+'_plaster'],dens=.5,uv=2.4)      # 转角处墙板差一米，补实
+    cube('corner_fill',ln+(.24 if sd=='E' else -.24),45.55,TZ+4.6,.25,.62,4.7,MATMAP[m.split('+')[0]][A+'_plaster'],dens=.5,uv=2.4); box(ln+(.24 if sd=='E' else -.24),45.55,TZ+4.6,.25,.62,4.7,0,'plaster')      # 转角处墙板差一米，补实
 # 教堂：石砌正面、三角楣、玫瑰窗、钟楼
 cx0,cx1=18.0,36.0
 def solid(name,x0,y0,z0,x1,y1,z1,mat,dens=.7,uv=2.2,bev=0,col=None): 
@@ -81,9 +89,13 @@ def archface(name,M,w,h,aw,spring,depth,mat,dens=.8,uv=2.2,seg=14,ends=True):
     if ends: quad((-w/2,depth,0),(-w/2,0,0),(-w/2,0,h),(-w/2,depth,h)); quad((w/2,0,0),(w/2,depth,0),(w/2,depth,h),(w/2,0,h))
     quad((-w/2,0,h),(w/2,0,h),(w/2,depth,h),(-w/2,depth,h)); return poly(name,V,Fc,mat,dens,uv,M=M)
 solid('wall_ch',cx0,44.6,TZ,24.6,46,TZ+9.6,STONE); solid('wall_ch',29.4,44.6,TZ,cx1,46,TZ+9.6,STONE)
-archface('wall_ch',T(27,44.6,TZ),4.8,9.6,2.6,3.0,1.4,STONE); solid('wall_ch',24.6,45.5,TZ,29.4,46,TZ+6,WOOD,uv=1.4); box(27,45.6,TZ+5,9,1.0,5,0,'stone')
+archface('wall_ch',T(27,44.6,TZ),4.8,9.6,2.6,3.0,1.4,STONE); solid('wall_ch',24.6,45.5,TZ,29.4,46,TZ+6,WOOD,uv=1.4)
+for s in (-1,1): box(27+s*5.15,45.6,TZ+5,3.85,1.0,5,0,'stone')      # 正门凹进去 0.9 米
+box(27,45.6,TZ+7.1,1.3,1.0,2.9,0,'stone'); box(27,46.05,TZ+2.1,1.3,.55,2.1,0,'wood'); spandrel(T(27,44.6,TZ),2.6,3.0,1.4,4.2,TZ)
+for s in (-1,1): box(27+s*1.675,44.42,TZ+2.45,.375,.18,2.45,0,'stone')
+box(27,44.42,TZ+4.55,1.3,.18,.35,0,'stone'); spandrel(T(27,44.24,TZ),2.6,3.0,.36,4.2,TZ)
 for i in range(3): archface('wall_ch',T(27,44.6-.12*(3-i),TZ),3.5+.5*i+.6,4.95+.26*i,2.6+.36*i,3.0,.12,OLD,dens=.8)
-for x in (18.45,24.0,30.0,35.55): solid('wall_pil',x-.35,44.25,TZ,x+.35,44.7,TZ+9.6,WP,bev=.02); solid('wall_pil',x-.47,44.13,TZ,x+.47,44.7,TZ+.5,STONE,bev=.03); solid('wall_pil',x-.45,44.15,TZ+9.0,x+.45,44.7,TZ+9.6,STONE,bev=.03); box(x,44.4,TZ+4,.45,.28,4,0,'stone')
+for x in (18.45,24.0,30.0,35.55): solid('wall_pil',x-.35,44.25,TZ,x+.35,44.7,TZ+9.6,WP,bev=.02); solid('wall_pil',x-.47,44.13,TZ,x+.47,44.7,TZ+.5,STONE,bev=.03); solid('wall_pil',x-.45,44.15,TZ+9.0,x+.45,44.7,TZ+9.6,STONE,bev=.03); box(x,44.43,TZ+4.8,.35,.19,4.8,0,'stone'); box(x,44.4,TZ+.25,.47,.28,.25,0,'stone')
 solid('cornice_ch',17.8,43.95,TZ+9.6,36.2,45.2,TZ+10.05,STONE,bev=.04)
 poly('wall_ped',[(18.0,44.4,TZ+10.05),(36.0,44.4,TZ+10.05),(27,44.4,TZ+14.2),(18.0,45.4,TZ+10.05),(36.0,45.4,TZ+10.05),(27,45.4,TZ+14.2)],[(0,1,2),(4,3,5),(1,4,5,2),(3,0,2,5)],STONE,.5,2.2)
 for s in (-1,1):
@@ -104,7 +116,7 @@ ax0,ax1,ay0,ay1=9.0,16.0,9.0,33.0; AH=4.1
 def arcade(side,line,s,n,span=3.0,aw=2.3,sp=2.35):
     for i in range(n):
         c=s+span*(i+.5); M={'E':T(line,c,0,90),'W':T(line,c,0,-90),'N':T(c,line,0,180),'S':T(c,line,0,0)}[side]
-        archface('wall_arc',M,span,AH,aw,sp,.5,STONE,dens=1.0,ends=i in (0,n-1))
+        archface('wall_arc',M,span,AH,aw,sp,.5,STONE,dens=1.0,ends=i in (0,n-1)); spandrel(M,aw,sp,.5,3.35)
     for i in range(n+1):
         p=s+span*i; hx=(span-aw)/2 if 0<i<n else (span-aw)/2; q=p if 0<i<n else (p+hx/2 if i==0 else p-hx/2); w=hx if 0<i<n else hx/2
         off=.25; cx,cy={'E':(line-off,q),'W':(line+off,q),'N':(q,line-off),'S':(q,line+off)}[side]; a,b=(.27,w+.02) if side in 'EW' else (w+.02,.27)
@@ -114,7 +126,7 @@ def arcade(side,line,s,n,span=3.0,aw=2.3,sp=2.35):
 arcade('E',ax1,ay0,8); arcade('W',ax0,ay0,8); arcade('N',ay1,10.0,2,2.5,1.9,2.55) if False else None
 for y0,s in ((ay0,1),(ay1-.5,1)):    # 两端：中间开门洞
     for (a,b) in ((ax0+.5,ax0+2.1),(ax1-2.1,ax1-.5)): solid('wall_end',a,y0,0,b,y0+.5,AH,STONE,dens=.9,col='stone')
-    archface('wall_arc',T(12.5,y0,0),2.8,AH,2.2,2.4,.5,STONE,dens=.9,ends=False); box(12.5,y0+.25,3.8,1.4,.25,.35,0,'stone')
+    archface('wall_arc',T(12.5,y0,0),2.8,AH,2.2,2.4,.5,STONE,dens=.9,ends=False); box(12.5,y0+.25,3.8,1.4,.25,.35,0,'stone'); spandrel(T(12.5,y0,0),2.2,2.4,.5,3.45)
     for q in (11.25,13.75): box(q,y0+.25,1.5,.15,.25,1.5,0,'stone')
 plane('g_arc',ax0+.1,ay0+.1,ax1-.1,ay1-.1,.012,SLAB,2.2)
 cube('roof_ceil',12.5,21,AH-.06,3.0,11.6,.06,WP,dens=.8,uv=2)
@@ -127,14 +139,15 @@ def winface(M,mat,z=UF,sill=.95,w=3.0,h=3.0,aw=1.5,sp=.75,depth=.45,dens=1.0):  
     o=cube('cornice_sl',0,0,0,aw/2+.12,depth/2+.07,.045,STONE,dens=.8,uv=1.5,bev=.015); o.matrix_world=M@Matrix.Translation((0,depth/2,sill+.03))
     box(c.x,c.y,z+sill/2+.03,w/2,depth/2,sill/2+.03,r,'plaster'); top=sill+sp+aw/2-.12; box(c.x,c.y,z+(top+h)/2,w/2,depth/2,(h-top)/2,r,'plaster')
     for q in (-1,1): e=M@Vector((q*(w+aw)/4,depth/2,0)); box(e.x,e.y,z+h/2,(w-aw)/4,depth/2,h/2,r,'plaster')
+    spandrel(M,aw,sp,depth,top-sill,z+sill)
 def doorface(M,mat,z=UF,w=2.6,h=3.0,aw=1.5,sp=1.7,depth=.45,dens=1.0,uv=2,trim=True):
     archface('wall_dr',M,w,h,aw,sp,depth,mat,dens=dens,uv=uv,ends=False); r=math.degrees(M.to_euler().z); top=sp+aw/2-.12
     if trim: archface('wall_drt',M@Matrix.Translation((0,-.05,0)),aw+.44,sp+aw/2+.2,aw,sp,.06,STONE,dens=dens,uv=2)
     for q in (-1,1): e=M@Vector((q*(w+aw)/4,depth/2,0)); box(e.x,e.y,z+h/2,(w-aw)/4,depth/2,h/2,r,'plaster')
-    e=M@Vector((0,depth/2,0)); box(e.x,e.y,z+(top+h)/2,aw/2+.02,depth/2,(h-top)/2,r,'plaster')
+    e=M@Vector((0,depth/2,0)); box(e.x,e.y,z+(top+h)/2,aw/2+.02,depth/2,(h-top)/2,r,'plaster'); spandrel(M,aw,sp,depth,top,z)
 # 面向广场的敞廊：八个石拱，拱间是宝瓶栏杆
 for i in range(8):
-    c=ay0+3*i+1.5; archface('wall_arc',T(ax1,c,UF,90),3.0,3.0,2.3,1.7,.45,OCP,dens=1,uv=2,ends=False); archface('wall_drt',T(ax1+.05,c,UF,90),2.66,3.0-.02,2.3,1.7,.06,STONE,dens=.9)
+    c=ay0+3*i+1.5; archface('wall_arc',T(ax1,c,UF,90),3.0,3.0,2.3,1.7,.45,OCP,dens=1,uv=2,ends=False); archface('wall_drt',T(ax1+.05,c,UF,90),2.66,3.0-.02,2.3,1.7,.06,STONE,dens=.9); spandrel(T(ax1,c,UF,90),2.3,1.7,.45,2.71,UF)
     balus(ax1-.22,c-1.02,ax1-.22,c+1.02,UF,ends=False)
 for i in range(9): q=ay0+3*i; hy=.35 if 0<i<8 else .4; y=q if 0<i<8 else (q+.3 if i==0 else q-.3); box(ax1-.22,y,UF+1.35,.24,hy,1.35,0,'stone'); cube('imp',ax1-.22,y,UF+1.68,.27,hy+.04,.06,STONE,dens=.5,uv=2,bev=.012)
 box(ax1-.22,21,UF+2.86,.24,12,.15,0,'stone')
@@ -178,11 +191,11 @@ SX,SN=2.7,24; stairs(SX,7.75,1,0,1.7,SN,UF/SN,.3,STONE); XT=SX+SN*.3
 cheek(SX,6.85,XT,6.85,.18,UF); cheek(SX,8.65,XT,8.65,.18,UF)
 XE=15.3; cube('dock',(XT+XE)/2,7.95,UF-.17,(XE-XT)/2,1.08,.15,OLD,dens=1,uv=2.4); box((XT+XE)/2,7.95,UF-.16,(XE-XT)/2,1.08,.16,0,'stone'); plane('g_up',XT,6.87,XE,9.05,UF+.002,SLAB,2.2)
 w_=(XE-XT)/2
-for i in range(2): archface('wall_arc',T(XT+w_*(i+.5),6.87,0),w_,UF-.32,w_-.7,2.1,.4,STONE,dens=1,ends=i==1)
-archface('wall_arc',T(XE,7.95,0,90),2.1,UF-.32,1.4,2.2,.4,STONE,dens=1,ends=False)
+for i in range(2): archface('wall_arc',T(XT+w_*(i+.5),6.87,0),w_,UF-.32,w_-.7,2.1,.4,STONE,dens=1,ends=False); spandrel(T(XT+w_*(i+.5),6.87,0),w_-.7,2.1,.4,3.2)
+archface('wall_arc',T(XE,7.96,0,90),2.18,UF-.32,1.4,2.2,.4,STONE,dens=1,ends=False); spandrel(T(XE,7.96,0,90),1.4,2.2,.4,3.2)
 for (x,h) in ((XT+.17,.18),(XT+w_,.35),(XE-.2,.2)): box(x,7.07,1.9,h,.2,1.9,0,'stone')
 box(XE-.2,8.85,1.9,.2,.17,1.9,0,'stone'); box((XT+XE)/2,7.07,3.6,(XE-XT)/2,.2,.4,0,'stone'); box(XE-.2,7.95,3.6,.2,1.05,.4,0,'stone')
-balus(XT+.3,7.0,XE-.2,7.0,UF); balus(XE-.17,7.2,XE-.17,8.8,UF); balus(XT+.3,8.75,13.0,8.75,UF)
+balus(XT+.3,7.0,XE-.2,7.0,UF); balus(XE-.2,7.0,XE-.2,8.8,UF,ends=(False,True)); balus(XT+.3,8.75,13.0,8.75,UF)
 # ----- 东侧街区（x 41-47，y 9-33）：实心楼 + 中间拱道 -----
 bx0,bx1=41.0,47.0
 def block(y0,rows,mat):
@@ -203,14 +216,14 @@ block(9,[['WL','D','W1'],['W2','WL','W2'],['W1','W2','W1']],'cream+teal'); block
 # 两楼之间 y18-24：石拱通道，上面架着过街楼
 for y,s in ((18.0,0),(21.0,0)): pass
 for x,r in ((bx0,-90),(bx1,90)):
-    for c in (19.5,22.5): archface('wall_arc',T(x,c,0,r),3.0,3.6,2.4,2.0,.5,OLD,dens=1,ends=False)
+    for c in (19.5,22.5): archface('wall_arc',T(x,c,0,r),3.0,3.6,2.4,2.0,.5,OLD,dens=1,ends=False); spandrel(T(x,c,0,r),2.4,2.0,.5,3.05)
 for x in (bx0+.25,bx1-.25):
     for (y,h) in ((18.13,.15),(21,.3),(23.87,.15)): box(x,y,1.5,.27,h,1.5,0,'stone')
     box(x,21,3.4,.25,3,.35,0,'stone')
 cube('roof_ceil',44,21,3.54,3.0,3.0,.06,WOOD,dens=.8,uv=1.4)
 for sd,ln,r_ in (('W',bx1,1),('E',bx0,1)):
     for i in range(2): bay(A,sd,ln,18+3*i,6.6,'crown_standard_standard_01',(),None,'rose',.3)
-roof(bx0,18.3,bx1,23.7,7.15,.4,1.2); box(44,21,3.42,3,3,.18,0,'plaster'); box(44,21,6.85,3,3,.3,0,'plaster')
+roof(bx0,18.3,bx1,23.7,7.15,.4,1.2); box(44,21,3.54,3,3,.06,0,'plaster'); box(44,21,6.85,3,3,.3,0,'plaster')
 BF=3.6; RSP=MATMAP['rose'][A+'_plaster']
 for c in (19.5,22.5): winface(T(bx0,c,BF,-90),RSP,z=BF)
 winface(T(bx1,19.5,BF,90),RSP,z=BF); doorface(T(bx1,22.5,BF,90),RSP,z=BF,w=3.0,aw=1.4)
@@ -225,8 +238,8 @@ cube('pier_l',48.55,21.6,(BF-.3)/2,.2,.2,(BF-.3)/2,STONE,dens=.8,uv=1.5,bev=.02)
 balus(48.66,21.6,48.66,24.0,BF); balus(47.2,21.5,48.5,21.5,BF)
 plane('g_tun',bx0-.2,18.05,bx1+.2,23.95,.012,SLAB,2.2)
 # ----- 南侧观景矮墙与海湾 -----
-balus(12.4,.25,24.6,.25,0); balus(25.0,.25,37.2,.25,0); balus(37.6,.25,41.8,.25,0); 
-box(27,.1,2.2,16,.12,2.2,0,'metal')
+balus(12.4,.25,24.8,.25,0,ends=(True,False)); balus(24.8,.25,37.4,.25,0,ends=(True,False)); balus(37.4,.25,41.8,.25,0)
+box(27,.1,2.2,16,.12,2.2,0,'rail')      # 海边只挡人，子弹照样飞出去
 facade(A,'S',0,0,[['W1','D','WL','S'],['W2','W1','W2','W2']],mat='white+teal',piers=2); roof(0,-5,12,0,6.62)
 facade(A,'S',0,42,[['WL','S','W1','D'],['W2','W2','WL','W1']],mat='ochre+teal',piers=2); roof(42,-5,54,0,6.62)
 cube('back_wall',27,-.1,-6,15.2,.12,6.0,OLD,dens=.1,uv=2.4)
@@ -261,8 +274,10 @@ FW=flat('fountain_water',(.03,.06,.07),.06); poly('fwater',[(FX+2.3*math.cos(k*m
 lathe('fount_ped',FX,FY,.3,[(.62,0),(.62,.5),(.42,.62),(.34,1.2),(.42,1.35),(.55,1.42)],STONE,20,.6); lathe('fount_bowl',FX,FY,1.62,[(.3,.0),(.9,.12),(1.32,.32),(1.42,.40),(1.34,.42),(.9,.30),(.0,.26)],STONE,28,.7)
 poly('fwater',[(FX+1.3*math.cos(k*math.pi/12),FY+1.3*math.sin(k*math.pi/12),2.0) for k in range(24)],[tuple(range(24))],FW,.2)
 lathe('fount_ped',FX,FY,1.85,[(.34,0),(.28,.3),(.40,.42),(.42,.5),(0,.5)],STONE,18,.5); prop('gothic_statue',FX,FY,2.33,-90,s=.62,col=False,dens=.4)
-for k in range(4): a=k*45; box(FX,FY,.43,2.62,1.085,.43,a+0,'stone')
-box(FX,FY,1.2,.6,.6,1.2,0,'stone'); box(FX,FY,2.0,1.1,1.1,.2,0,'stone'); box(FX,FY,.08,3.1,1.3,.08,0,'stone'); box(FX,FY,.08,1.3,3.1,.08,0,'stone'); box(FX,FY,.08,2.3,2.3,.08,0,'stone')
+for k in range(8): a=k*math.pi/4; box(FX+2.25*math.cos(a),FY+2.25*math.sin(a),.43,.29,1.03,.43,k*45,'stone')      # 池沿
+for k in range(4): box(FX,FY,.25,2.0,.83,.25,k*45,'stone'); box(FX,FY,.57,2.0,.83,.07,k*45,'water')      # 池底和水面：水只挡子弹，不托人
+box(FX,FY,.9,.42,.42,.9,0,'stone'); box(FX,FY,2.2,.3,.3,.2,0,'stone'); box(FX,FY,2.8,.14,.14,.4,0,'stone')
+for k in (0,45): box(FX,FY,1.76,.6,.6,.1,k,'stone'); box(FX,FY,1.94,.98,.98,.08,k,'stone'); box(FX,FY,.08,3.1,1.3,.08,0,'stone'); box(FX,FY,.08,1.3,3.1,.08,0,'stone'); box(FX,FY,.08,2.3,2.3,.08,0,'stone')
 # ----- 集市摊位（条纹雨棚） -----
 def stripes(name,a,b):
     from PIL import Image as I
@@ -273,6 +288,9 @@ def stripes(name,a,b):
 import numpy as np
 AW=[stripes('awning_red',(.52,.08,.06),(.82,.76,.66)),stripes('awning_green',(.07,.26,.19),(.82,.77,.67)),stripes('awning_blue',(.09,.17,.34),(.82,.77,.68))]
 def awning(M,w,d,mat,drop=.55,sag=.06,front=.24):
+    r=math.degrees(M.to_euler().z); n=3
+    for i in range(n): t=(i+.5)/n; c=M@Vector((0,-d*t,-drop*t-sag*math.sin(math.pi*t))); box(c.x,c.y,c.z,w/2,d/n/2,drop/n/2+.02,r,'awning')
+    c=M@Vector((0,-d,0)); hi=c.z-drop; lo=max(hi-front+.03,1.85); box(c.x,c.y,(hi+lo)/2,w/2,.025,(hi-lo)/2,r,'awning')      # 前沿的垂边
     V=[];Q=[];n=10
     for j in range(5):
         t=j/4
@@ -304,13 +322,15 @@ for (sd,ln,p,z,k,w) in (('E',W,34.5,2.75,0,2.8),('W',bx1,13.5,2.75,1,2.8),('E',b
 for (x,y,r) in ((37.6,30.6,10),(35.2,31.2,70),(38.4,27.2,-20),(21.4,40.4,5),(32.4,40.2,40)): prop('outdoor_table_chair_set_01',x,y,TZ-.03 if y>36 else 0,r,mat='wood',shrink=.12)
 def umbrella(x,y,z,k):
     pipe(x,y,z,x,y,z+2.75,.03,WOOD); V=[(0,0,2.72)]+[(1.55*math.cos(i*math.pi/4),1.55*math.sin(i*math.pi/4),2.2) for i in range(8)]+[(1.55*math.cos(i*math.pi/4),1.55*math.sin(i*math.pi/4),2.02) for i in range(8)]
-    poly('awn',V,[(0,1+i,1+(i+1)%8) for i in range(8)]+[(1+i,9+i,9+(i+1)%8,1+(i+1)%8) for i in range(8)],WP if k else AW[0],.4,2,M=T(x,y,z)); cube('foot',x,y,z+.05,.26,.26,.05,CON,dens=.4,bev=.02)
+    poly('awn',V,[(0,1+i,1+(i+1)%8) for i in range(8)]+[(1+i,9+i,9+(i+1)%8,1+(i+1)%8) for i in range(8)],WP if k else AW[0],.4,2,M=T(x,y,z)); cube('foot',x,y,z+.05,.26,.26,.05,CON,dens=.4,bev=.02); box(x,y,z+1.1,.03,.03,1.1,0,'wood')
+    for a,h in ((1.08,2.27),(.72,2.44),(.34,2.6)):
+        for r in (0,45): box(x,y,z+h,a,a,.085,r,'awning')
 umbrella(36.4,29.4,0,1); umbrella(21.4,41.6,TZ-.03,1); umbrella(32.6,41.4,TZ-.03,1)
 SH=load('shrub_03')
 def bush(x,y,z,s=1.5,n=3,spread=.25):
     for i in range(n): put('shrub_03',list(SH)[(i+int(x))%len(SH)],T(x+random.uniform(-spread,spread),y+random.uniform(-spread,spread),z,random.uniform(0,360),s*random.uniform(.8,1.2)),dens=.3)
 def bigpot(x,y,z=0,s=1):      # 石花坛
-    lathe('pot',x,y,z,[(.30*s,0),(.34*s,.06),(.26*s,.12),(.44*s,.50*s),(.52*s,.62*s),(.52*s,.70*s),(.44*s,.70*s),(.40*s,.6*s),(0,.6*s)],STONE,18,.6); bush(x,y,z+.55*s,1.9*s,4,.18); box(x,y,z+.45*s,.42*s,.42*s,.45*s,0,'stone')
+    lathe('pot',x,y,z,[(.30*s,0),(.34*s,.06),(.26*s,.12),(.44*s,.50*s),(.52*s,.62*s),(.52*s,.70*s),(.44*s,.70*s),(.40*s,.6*s),(0,.6*s)],STONE,18,.6); bush(x,y,z+.55*s,1.9*s,4,.18); box(x,y,z+.35*s,.42*s,.42*s,.35*s,0,'stone')
 for (x,y) in ((17.6,31.8),(36.4,31.9),(17.4,10.2),(17.4,26.0),(39.4,17.0),(39.4,25.0),(25.0,1.4),(37.4,1.4)): bigpot(x,y,0,1.1)
 for (x,y) in ((22.6,42.9),(31.4,42.9),(9.6,39.4),(45.4,37.4)): bigpot(x,y,TZ-.03,1.1)
 for (x,y,r) in ((6.9,45.4,0),(49.2,40.4,90),(1.0,12.6,90),(8.0,28.0,90),(53.1,22.2,90),(40.4,27.4,90),(47.6,11.4,90)):
@@ -348,23 +368,26 @@ def hut(x,y,r,w=3.4,d=2.4,h=2.5):
         P=[Vector(V[i]) for i in f]; u=(P[1]-P[0]).normalized(); n=u.cross(P[-1]-P[0]).normalized(); v=n.cross(u); me=bpy.data.meshes.new('roof_t'); me.from_pydata(P,[],[list(range(len(P)))]); l=me.uv_layers.new(name='UVMap')
         for i,p in enumerate(P): l.data[i].uv=((p-P[0]).dot(u)/2.2,(p-P[0]).dot(v)/2.2)
         me.materials.append(TILE); o=bpy.data.objects.new('roof_t',me); S.collection.objects.link(o); o.matrix_world=M; o['dens']=.4; INST.append(o)
-    q('roof_soffit',0,0,h-.03,a-.03,b-.03,.03,WOOD,.4); box(x,y,h/2+.2,w/2+.05,d/2+.05,h/2+.2,r,'wood')
+    q('roof_soffit',0,0,h-.03,a-.03,b-.03,.03,WOOD,.4); box(x,y,h/2-.03,w/2+.05,d/2+.05,h/2-.03,r,'wood')
+    for i in range(4): t=(i+.5)/4; lo=h+.95*i/4-(.06 if i==0 else 0); hi=h+.95*(i+1)/4; box(x,y,(lo+hi)/2,a-b*.9*t,b*(1-t),(hi-lo)/2,r,'stone')      # 四坡瓦顶
 for a in ((21.6,11.6,4),(32.6,12.4,-86),(22.0,28.6,92),(33.2,28.8,176),(5.0,37.9-26.6,3),(52.2,33.2,90),(14.6,2.5,0),(40.6,2.7,90)): hut(*a)
 def kiosk(x,y):      # 八角报亭
     lathe('wall_ki',x,y,0,[(1.42,0),(1.42,.5),(1.32,.56),(1.32,2.35),(1.45,2.42),(1.45,2.6)],GREEN,8,.9); lathe('roof_ki',x,y,2.58,[(1.85,0),(1.8,.08),(1.1,.55),(.42,.95),(.2,1.1),(.12,1.5),(0,1.75)],flat('copper',(.14,.27,.24),.55,.2),8,.5)
     for i in range(8): q=math.pi*(i+.5)/4+math.pi/8; c=cube('wall_kp',0,0,0,.36,.02,.72,[YP,WP][i%2],dens=.6,uv=1.6); c.matrix_world=T(x+1.25*math.cos(q),y+1.25*math.sin(q),1.45,math.degrees(q)+90)
-    for r in (0,45): box(x,y,1.5,1.38,.6,1.5,r,'wood'); box(x,y,1.5,.6,1.38,1.5,r,'wood')
+    for k in range(4): r=22.5+45*k; box(x,y,1.25,1.24,.515,1.25,r,'metal'); box(x,y,2.62,1.68,.7,.12,r,'metal')
+    for a,z0,z1 in ((1.0,2.74,3.0),(.6,3.0,3.3),(.3,3.3,3.6),(.12,3.6,4.2)): box(x,y,(z0+z1)/2,a,a,(z1-z0)/2,22.5,'metal')
 kiosk(27,6.2)
 def wall(x0,y0,x1,y1,h=3.3,z=0,arch=0):      # 石隔墙；arch 为拱门宽度
     L=math.hypot(x1-x0,y1-y0); r=math.degrees(math.atan2(y1-y0,x1-x0)); cx,cy=(x0+x1)/2,(y0+y1)/2; M=T(cx,cy,z,r)
     if arch:
         archface('wall_gt',M@Matrix.Translation((0,-.3,0)),L,h,arch,h-1.0-arch/2+.3,.6,STONE,dens=.9)
         for s in (-1,1): c=M@Vector((s*(arch/2+(L-arch)/4),0,0)); box(c.x,c.y,z+h/2,(L-arch)/4,.3,h/2,r,'stone')
-        c=M@Vector((0,0,0)); box(c.x,c.y,z+h-.35,arch/2,.3,.35,r,'stone')
+        c=M@Vector((0,0,0)); box(c.x,c.y,z+h-.35,arch/2,.3,.35,r,'stone'); spandrel(M@Matrix.Translation((0,-.3,0)),arch,h-.7-arch/2,.6,h-.7,z)
     else: o=cube('wall_gt',0,0,0,L/2,.28,h/2,OLD,dens=.9,uv=2.4); o.matrix_world=M@Matrix.Translation((0,0,h/2)); box(cx,cy,z+h/2,L/2,.28,h/2,r,'stone')
     o=cube('kerb_cp',0,0,0,L/2+.08,.38,.09,STONE,dens=.6,uv=2,bev=.025); o.matrix_world=M@Matrix.Translation((0,0,h+.07))
+    if not arch: box(cx,cy,z+h+.07,L/2+.08,.38,.09,r,'stone')
     for s in (-1,1):
-        if not arch: o=cube('pier_w',0,0,0,.34,.36,h/2+.12,STONE,dens=.8,uv=1.8,bev=.02); o.matrix_world=M@Matrix.Translation((s*(L/2-.2),0,h/2+.12)); p=M@Vector((s*(L/2-.2),0,0)); ball('ball',(p.x,p.y,z+h+.45),.24,STONE,.4,14)
+        if not arch: pc=M@Vector((s*(L/2-.2),0,0)); box(pc.x,pc.y,z+h/2+.12,.34,.36,h/2+.12,r,'stone'); o=cube('pier_w',0,0,0,.34,.36,h/2+.12,STONE,dens=.8,uv=1.8,bev=.02); o.matrix_world=M@Matrix.Translation((s*(L/2-.2),0,h/2+.12)); p=M@Vector((s*(L/2-.2),0,0)); ball('ball',(p.x,p.y,z+h+.45),.24,STONE,.4,14); box(p.x,p.y,z+h+.42,.17,.17,.24,r,'stone')
 wall(.0,17.2,4.6,17.2); wall(4.9,26.2,9.0,26.2); wall(47.0,15.4,50.3,15.4); wall(50.9,23.6,54.0,23.6)
 wall(15.6,36.5,15.6,40.0,3.9,TZ-.03); wall(15.6,40.3,15.6,46,3.9,TZ-.03,2.8); wall(38.6,36.5,38.6,42.4,3.9,TZ-.03,2.8); wall(38.6,42.7,38.6,46,3.9,TZ-.03)
 def low(x0,y0,x1,y1,h=1.12):      # 半身矮墙：站着能打，蹲下能躲
@@ -377,7 +400,7 @@ for (x,ys) in ((ax1-.25,(16.5,25.5)),(ax0+.25,(13.5,19.5,22.5,28.5))):      # �
 # 路灯与灯串
 LAMPS=[]
 def lamp(x,y,z=0):
-    prop('street_lamp_01',x,y,z,0,s=1,col=False); box(x,y,z+1.5,.11,.11,1.5,0,'metal'); LAMPS.append((x,y,z+3.3,55,(1,.62,.30)))
+    prop('street_lamp_01',x,y,z,0,s=1,col=False); box(x,y,z+1.6,.07,.07,1.6,0,'metal'); LAMPS.append((x,y,z+3.3,55,(1,.62,.30)))
 for (x,y) in ((18.2,17.6),(36.0,17.6),(18.2,29.4),(35.9,26.2),(30.6,5.0),(49.8,20.8),(5.4,17.0)): lamp(x,y)
 for (x,y) in ((16.0,38.4),(38.0,38.4)): lamp(x,y,TZ-.03)
 for y in (13,21,29): lathe('lamp',12.5,y,2.85,[(.05,.30),(.10,.24),(.16,.02),(.15,0)],STEEL,8,.3); ball('bulb',(12.5,y,2.92),.06,BULB,.05); pipe(12.5,y,3.1,12.5,y,3.8,.012,RUB); LAMPS.append((12.5,y,2.7,40,(1,.62,.30)))

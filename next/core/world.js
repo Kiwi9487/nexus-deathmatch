@@ -16,10 +16,10 @@ export function createWorld(layout) {
   const spawns = layout.spawns.map(([x, y, yaw]) => ({ x: x - ox, z: -(y - oy), yaw: yaw * Math.PI / 180 }))
   // 粗筛网格：大地图上每次查询只看附近的盒子
   const C = 3, G0x = -ox - 12, G0z = -oy - 12, GW = Math.ceil((sx + 24) / C), GH = Math.ceil((sz + 24) / C)
-  const grid = Array.from({ length: GW * GH }, () => []), mark = new Uint32Array(boxes.length); let stamp = 0
+  const grid = Array.from({ length: GW * GH }, () => []), solid = Array.from({ length: GW * GH }, () => []), mark = new Uint32Array(boxes.length); let stamp = 0
   const cx = (x) => Math.max(0, Math.min(GW - 1, Math.floor((x - G0x) / C))), cz = (z) => Math.max(0, Math.min(GH - 1, Math.floor((z - G0z) / C)))
-  boxes.forEach((b, i) => { b.i = i; for (let v = cz(b.z0 - 0.5); v <= cz(b.z1 + 0.5); v++) for (let u = cx(b.x0 - 0.5); u <= cx(b.x1 + 0.5); u++) grid[v * GW + u].push(b) })
-  const near = (x, z) => grid[cz(z) * GW + cx(x)]                                // 半径不超过 0.5 的查询只需要一格
+  boxes.forEach((b, i) => { b.i = i; for (let v = cz(b.z0 - 0.5); v <= cz(b.z1 + 0.5); v++) for (let u = cx(b.x0 - 0.5); u <= cx(b.x1 + 0.5); u++) { grid[v * GW + u].push(b); if (b.mat !== 'water') solid[v * GW + u].push(b) } })
+  const near = (x, z) => solid[cz(z) * GW + cx(x)]                               // 半径不超过 0.5 的查询只需要一格；水面只挡子弹，人会踩进去
   const w = { boxes, spawns, size: [sx, sz], navY: layout.navY || 0.8, climbY: layout.climbY || 99, start: layout.start || [-8, 1], raycast, groundAt, ceilAt, blocked, resolve }
   for (const s of spawns) {                                  // 朝向地图中部开阔处
     s.yaw = Math.atan2(s.x, s.z)

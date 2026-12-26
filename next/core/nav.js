@@ -10,7 +10,9 @@ export function createNav(world, cell = 0.5) {
     const x = cx(c), z = cz(c)
     for (let top = world.navY, k = 0; k < 8; k++) {
       const y = world.groundAt(x, z, top, 0.1); if (y < -1) break
-      if (!world.blocked(x, z, y + MOVE.stepH + 0.02, y + 1.75, 0.38)) { at.push(c); h.push(y) }
+      if (!world.blocked(x, z, y + MOVE.stepH + 0.02, y + 1.75, 0.38) && world.raycast([x, y + 0.05, z], [0, -1, 0], 0.1).mat !== 'awning') {      // 电脑对手不往布棚上爬
+        at.push(c); h.push(y)
+      }
       top = y - 1.75                                       // 再往下找被这一层盖住的地面
     }
     first[c + 1] = at.length

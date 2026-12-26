@@ -143,10 +143,11 @@ export function createSim(world, state) {
     const [x, y, z] = p.pos, r = BODY.radius, d = r + CLIMB.near, top = world.groundAt(x + wx * d, z + wz * d, y + CLIMB.reach, 0.06), up = top - y
     if (up < CLIMB.min || top > world.climbY) return null
     const t = d + CLIMB.over, tx = x + wx * t, tz = z + wz * t
-    if (Math.abs(world.groundAt(tx, tz, top + 0.3, r * 0.6) - top) > 0.3) return null                                        // 栏杆顶、墙头这种站不住的不算
-    if (world.blocked(tx, tz, top + 0.32, top + BODY.crouchHeight, r * 0.95) || world.blocked(x, z, y + BODY.height, top + BODY.crouchHeight, r * 0.9)) return null
-    if (world.blocked(x + wx * t * 0.5, z + wz * t * 0.5, top + 0.32, top + BODY.crouchHeight, r * 0.8)) return null
-    return [tx, world.groundAt(tx, tz, top + 0.3, r * 0.6), tz]
+    const g = world.groundAt(tx, tz, top + 0.55, r * 0.6), hi = Math.max(top, g)                                               // 坡屋顶往里会再高一点
+    if (g < top - 0.3 || g > world.climbY) return null                                                                         // 栏杆顶、墙头这种站不住的不算
+    if (world.blocked(tx, tz, hi + 0.32, hi + BODY.crouchHeight, r * 0.95) || world.blocked(x, z, y + BODY.height, hi + BODY.crouchHeight, r * 0.9)) return null
+    if (world.blocked(x + wx * t * 0.5, z + wz * t * 0.5, hi + 0.32, hi + BODY.crouchHeight, r * 0.8)) return null
+    return [tx, g, tz]
   }
 
   function move(p, b, ev) {
