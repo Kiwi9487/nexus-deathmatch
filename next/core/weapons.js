@@ -48,6 +48,8 @@ export const WEAPONS = Object.fromEntries([
 ].map((w) => [w.id, w]))
 
 export const CLASSES = ['rifle', 'smg', 'shotgun', 'sniper', 'heavy', 'sidearm']
+/* 按种类分组，供选枪界面用：CLASSES 决定先后，没列进去的新种类排在最后 */
+export const byClass = () => [...new Set([...CLASSES, ...Object.values(WEAPONS).map((w) => w.cls)])].map((cls) => ({ cls, guns: Object.keys(WEAPONS).filter((k) => WEAPONS[k].cls === cls) })).filter((g) => g.guns.length)
 export const DEFAULT_LOADOUT = ['nx4', 'p9']
 export const validLoadout = (l) => Array.isArray(l) && l.length === 2 && WEAPONS[l[0]]?.slot === 0 && WEAPONS[l[1]]?.slot === 1
 export const gunOf = (p) => WEAPONS[p.gun]
