@@ -126,7 +126,7 @@ input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; min-wid
 .show .go { position: absolute; right: 0; bottom: 2.2rem; }
 /* 大屏一行六把，24 把枪一屏放得下 */
 @media (min-height: 521px) and (min-aspect-ratio: 4/3) {
-  #arsenal { grid-template-columns: 39.7rem minmax(0, 1fr); } #arsenal .list { gap: 1.15rem .5rem; } #arsenal section { flex-basis: calc(var(--n) * 6.2rem + (var(--n) - 1) * .5rem); } #arsenal section div { gap: .5rem; } #arsenal section button { flex-basis: 6.2rem; padding: .8rem .5rem .55rem; } #arsenal section b { font-size: 1rem; }
+  #arsenal { grid-template-columns: 39.7rem minmax(0, 1fr); } #arsenal .list { gap: 1.15rem .5rem; } #arsenal section { flex-basis: calc(var(--n) * 6.2rem + (var(--n) - 1) * .5rem); } #arsenal section div { gap: .5rem; } #arsenal section button { flex-basis: 6.2rem; padding: .8rem .5rem .55rem; } #arsenal section b { font-size: 1rem; } #arsenal section .on::after { right: .45rem; top: .45rem; bottom: auto; width: .55rem; height: .55rem; }
   .about { padding: 0 0 2.2rem 2.4rem; } .about > p { padding-right: 10rem; } .show .go { bottom: 11.4rem; }
 }
 /* 结算 */
