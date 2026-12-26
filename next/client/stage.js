@@ -23,7 +23,7 @@ export class Stage {
       const sun = new THREE.DirectionalLight(0xffffff, 9); this.suns = [...(this.suns || []), sun]; s.add(sun, sun.target)
     }
     this.shadows = new Shadows(this.r, this.q.shadow)
-    this.eye = 1; this.scale = 1; this.hurt = 0; this.dead = 0
+    this.eye = 1; this.scale = 1; this.hurt = null; this.dead = 0
   }
   /* 换上一张地图：几何、天空、阳光、反射环境和静态阴影一起换，旧的释放显存 */
   setMap(m) {
@@ -82,8 +82,9 @@ export class Stage {
     }
     if (this.post) {
       const f = SUN_DIR.dot(this.camera.getWorldDirection(this._f ||= new THREE.Vector3())), p = (this._p ||= new THREE.Vector3()).copy(SUN_DIR).multiplyScalar(100).add(this.camera.position).project(this.camera)
-      this.post.finish(time, this.hurt, this.dead, p.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, Math.min(1, Math.max(0, (f - 0.25) / 0.35))), this.rayC)
+      this.post.finish(time, veil < 0.5 && this.hurt ? this.hurt.dull : 0, this.dead, p.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, Math.min(1, Math.max(0, (f - 0.25) / 0.35))), this.rayC)
     }
+    if (this.hurt && !show && veil < 0.5) { r.setRenderTarget(null); this.hurt.render(r, this.w / this.h) }
   }
   _veil(k, spot) {
     const r = this.r
