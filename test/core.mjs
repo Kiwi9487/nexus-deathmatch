@@ -116,6 +116,12 @@ test('连射散布：前三发紧，之后逐发变大到上限；轻机枪相�
 test('重狙：一直按着开镜，拉完栓能开枪时镜已经开全，没有散布', () => {
   for (const c of spray('x50', { n: 4, btn: BTN.ADS }).cone) assert.equal(c, 0)
 })
+test('移动精度按枪种分：滑着打冲锋枪、手枪比步枪准，机枪和狙击要停下来；步枪滑铲只比全速跑略准', () => {
+  const at = (id, slide) => { const { a } = fresh(); a.gun = id; a.vel = [WEAPONS[id].speed * (slide ? 1.5 : 1), 0, 0]; a.slide = slide ? 0.5 : 0; a.crouch = slide ? 1 : 0; return spreadDeg(a) }
+  for (const id of ['nx4', 'kv7', 'b5', 'd8']) assert.ok(at(id, true) < at(id, false) && at(id, true) > at(id, false) * 0.75 && at(id, true) > at('s9', true) * 1.8 && at(id, true) > at('p9', true) * 1.5, `${id} 滑铲 ${at(id, true).toFixed(2)} 全速 ${at(id, false).toFixed(2)}`)
+  for (const id of ['g12', 'a12']) assert.ok(at(id, true) > WEAPONS[id].spreadHip, `${id} 滑铲不该比站着还集中`)
+  for (const id of ['h6', 'l7', 'x50']) assert.ok(at(id, true) > at('kv7', true) * 1.3, id)
+})
 test('逐发装填：一发一发压，中途可以打断开枪', () => {
   const { sim, a, b } = fresh(); place(b, 13, -10); a.load = ['g12', 'p9']; a.gun = 'g12'; a.mag = 1
   const ev = run(sim, 100, (i) => ({ 1: { seq: i + 1, buttons: i ? 0 : BTN.RELOAD, yaw: 0, pitch: 0 } })), k = ev.filter((e) => e.t === 'shell').length; assert.ok(k >= 1 && a.mag === 1 + k && a.reloadT > 0)
