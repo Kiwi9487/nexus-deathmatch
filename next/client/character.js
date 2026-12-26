@@ -236,7 +236,7 @@ export class Character {
     R.setD('Spine1', wv(up(blade * 0.8 + this.dir * 0.12 + kn.y * 0.6, tilt - pitch * 0.35 + breath - fl, roll), Wh))
     R.setD('Spine2', wv(up(blade + kn.y, tilt - pitch * 0.6 - fl, roll), W))
     R.setD('Neck', wv(up(blade * 0.35 + kn.y * 0.4, 0.16 - pitch * 0.8 - fl * 0.5 + kn.p * 0.8), Wh))
-    R.setD('Head', wv(up(-0.05, 0.1 - pitch - fl * 2 - this.lo * 0.04 + sl * 0.10 + kn.p * 1.1, -0.14 - roll * 0.6 + kn.r * 0.9), We))
+    if (s.gaze) { R.setD('Neck', up(s.gaze[0] * 0.45, 0.10 + s.gaze[1] * 0.4)); R.setD('Head', up(s.gaze[0], s.gaze[1])) } else R.setD('Head', wv(up(-0.05, 0.1 - pitch - fl * 2 - this.lo * 0.04 + sl * 0.10 + kn.p * 1.1, -0.14 - roll * 0.6 + kn.r * 0.9), We))
     R.setD('LClavicle', wv(up(blade * 0.8, tilt - pitch * 0.6, 0.06), W)); R.setD('RClavicle', wv(up(blade * 0.9, tilt - pitch * 0.6, -0.04), W))
     R.fk()
     // 枪：瞄具贴着眼睛，奔跑时略微放低

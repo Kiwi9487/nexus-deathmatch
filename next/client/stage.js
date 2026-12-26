@@ -70,7 +70,7 @@ export class Stage {
     this.ocean?.update(r, time, this.camera)
     r.setRenderTarget(this.post ? this.post.main : null)
     r.clear()
-    if (focus && focus.k > 0.01 && this.post) this._focus(focus); else r.render(this.scene, this.camera)
+    if (focus) focus(); else r.render(this.scene, this.camera)
     if (this.q.ssr && U.nxWet.value > 0) { this.post.keep(this.camera); r.setRenderTarget(this.post.main) }
     if (veil > 0.01) this._veil(veil, spot)
     if (show) {                                       // 选枪展示：独立机位，放在屋顶上方，保证有阳光
@@ -84,13 +84,6 @@ export class Stage {
       const f = SUN_DIR.dot(this.camera.getWorldDirection(this._f ||= new THREE.Vector3())), p = (this._p ||= new THREE.Vector3()).copy(SUN_DIR).multiplyScalar(100).add(this.camera.position).project(this.camera)
       this.post.finish(time, this.hurt, this.dead, p.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, Math.min(1, Math.max(0, (f - 0.25) / 0.35))), this.rayC)
     }
-  }
-  /* 主菜单：world 是除人物外的一切，虚化后再单独画人物，轮廓才干净 */
-  _focus({ who, k, dist }) {
-    const r = this.r, rest = this.scene.children.filter((o) => o !== who && !o.isLight && o.visible)
-    who.visible = false; r.render(this.scene, this.camera); this.post.focus(this.camera, dist, k); r.setRenderTarget(this.post.main)
-    who.visible = true; for (const o of rest) o.visible = false
-    r.render(this.scene, this.camera); for (const o of rest) o.visible = true
   }
   _veil(k, spot) {
     const r = this.r

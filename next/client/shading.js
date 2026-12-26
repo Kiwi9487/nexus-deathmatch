@@ -16,6 +16,7 @@ export const U = {
   nxTime: { value: 0 }, nxSunW: { value: SUN_DIR }, nxSunK: { value: new THREE.Vector3(0.00085, 0.00098, 0.0002) },
   nxBlk: { value: null }, nxNoise: { value: null }, nxWet: { value: 0 }, nxLit: { value: 0 },
   nxPrev: { value: null }, nxPrevVP: { value: new THREE.Matrix4() }, nxPrevOn: { value: 0 },
+  nxStage: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, nxStageC: { value: [0, 1, 2].map(() => new THREE.Color()) },      // 主菜单给人物单独打的三盏灯，w 为 0 时关着
   nxAmb: { value: 1 }, nxFog: { value: new THREE.Vector4(0.6, 0.7, 0.8, 0) },
 }
 
@@ -101,7 +102,7 @@ varying vec3 nxIrrV;
 varying vec2 nxLm; uniform sampler2D nxLmMap;
 #endif
 #ifdef NX_PROBE
-uniform vec3 nxProbe[6];
+uniform vec3 nxProbe[6]; uniform vec4 nxStage[3]; uniform vec3 nxStageC[3];
 #endif
 #ifdef NX_AO
 varying float nxAo;
@@ -382,6 +383,17 @@ const END = `
 #ifdef NX_BODY
 ${BODY_END}
 #endif
+#ifdef NX_PROBE
+if (nxStage[0].w > 0.0) { float edge = 1.0 - smoothstep(0.16, 0.6, length(fwidth(nxGN)));      // 法线在一两个像素里急转的薄边不打，不然边上会有一串亮点
+ for (int i = 0; i < 3; i++) {
+  IncidentLight s; s.direction = normalize((viewMatrix * vec4(nxStage[i].xyz, 0.0)).xyz); s.color = nxStageC[i] * edge * smoothstep(-0.05, 0.22, dot(nxGN, nxStage[i].xyz));
+  #ifdef NX_AO
+  s.color *= smoothstep(0.25, 0.8, nxAo);      // 这几盏灯没有影子，缝隙里用遮蔽压住，不漏光
+  #endif
+  s.visible = true;
+  RE_Direct(s, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+} }
+#endif
 if (nxFlash.w > 0.0) {
   vec3 l = nxFlash.xyz - nxP; float d2 = dot(l, l);
   reflectedLight.directDiffuse += material.diffuseColor * vec3(1.0, 0.72, 0.42) * nxFlash.w * (0.25 + 0.75 * max(dot(nxWN, l * inversesqrt(d2)), 0.0)) / (d2 + 0.25);
@@ -422,7 +434,7 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
         vec3 nxGN = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
         ${DIR}`)
       .replace('#include <lights_fragment_maps>', MAPS)
-      .replace('#include <opaque_fragment>', (solo ? '' : HAZE) + 'if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) outgoingLight = vec3(0.0);\noutgoingLight = clamp(outgoingLight, vec3(0.0), vec3(' + (solo ? '6.0' : rim ? '12.0' : '40.0') + '));\n#include <opaque_fragment>')
+      .replace('#include <opaque_fragment>', (solo ? '' : HAZE) + 'if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) outgoingLight = vec3(0.0);\noutgoingLight = clamp(outgoingLight, vec3(0.0), vec3(' + (solo ? '6.0' : rim ? '12.0' : '40.0') + '));\n' + (mode === 'probe' ? 'if (nxStage[0].w > 0.0) outgoingLight *= min(1.0, 1.7 / max(max(outgoingLight.r, outgoingLight.g), max(outgoingLight.b, 0.001)));\n' : '') + '#include <opaque_fragment>')      // 棚灯下不留过亮的细边，否则抗锯齿后会断成一串亮点
       .replace('#include <lights_fragment_end>', END + (rim ? `
         { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * ${rimK.toFixed(2)} * f * clamp(dot(nxE, vec3(0.3, 0.5, 0.2)) * 2.2, 0.5, 1.0); }` : ''))      // 背光处描边跟着变弱，不然整个人泛红光
   }

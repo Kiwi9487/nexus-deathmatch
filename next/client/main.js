@@ -23,6 +23,7 @@ import { enemies, loadPrefs, pickTier, prefs, savePrefs } from './prefs.js'
 import { LocalSession } from './session.js'
 import { Probes, SUN_DIR, U, puddle } from './shading.js'
 import { Stage } from './stage.js'
+import { Lobby } from './lobby.js'
 import { s } from './strings.js'
 import { touch } from './touch.js'
 import { UI } from './ui.js'
@@ -36,7 +37,7 @@ for (const t of ['pointerup', 'touchend', 'keydown']) addEventListener(t, () => 
 const game = { state: 'load', pause }                       // touch.js 读取 state 与 pause()
 const avatar = { alive: false }
 const probes = new Probes()
-let stage, vm, fx, alive, ses, kit, mapId, chars = [], body, poser, arsenal, slot = -1, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, dcam = new DeathCam(), tally = {}, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0, low = 0
+let lobby, stage, vm, fx, alive, ses, kit, mapId, chars = [], body, poser, arsenal, slot = -1, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, dcam = new DeathCam(), tally = {}, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0, low = 0
 
 const ui = new UI(document.getElementById('ui'), {
   click: () => { audio.start(); audio.play('click', { bus: 'ui', gain: 0.6 }) },
@@ -97,7 +98,7 @@ async function skins() {
 
 /* 进入一张已下载的地图：换场景、碰撞与导航，补足敌人，预编译着色器并各画一帧，避免第一次开枪时卡顿 */
 async function enter(m, id) {
-  const map = MAPS[id]; mapId = id; stage.setMap(m); audio.scene(map.sound); ses.setMap(map); resize()
+  const map = MAPS[id]; mapId = id; stage.setMap(m); lobby ||= new Lobby(stage); lobby.set(map.menu); audio.scene(map.sound); ses.setMap(map); resize()
   while (chars.length < Math.max(...map.enemies)) { const c = new Character(kit, stage.q); stage.scene.add(c.root); chars.push(c) }
   for (const c of [...chars, body]) c.ground = (x, z, y) => ses.world.groundAt(x, z, y)                        // 上楼梯时脚踩在台阶上
   apply(); dress(); poser = chars[0]; IDLE.pos = [map.menu.at[0], 0, map.menu.at[1]]
@@ -373,18 +374,20 @@ function battle(dt, over) {
   stage.render(time, { showView: me.alive && !scoped && !over.veil, casters, near: new THREE.Vector3(m.pos[0], m.pos[1] + 0.6, m.pos[2]), far: new THREE.Vector3(m.pos[0], m.pos[1] + 1, m.pos[2]).addScaledVector(ahead, 9), ...over })
 }
 const IDLE = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, crouch: 0, ads: 0, ground: true, reloadT: 0 }
-/* 主菜单的镜头：人物站在右侧，膝盖以下藏进底栏；机位和站位每张地图单独选（core/maps 的 menu），左边要留出干净的背景放标题 */
+/* 主菜单的镜头：人物胯部以上占满右半边，侧身抱枪、看着镜头；机位和站位每张地图单独选（core/maps 的 menu），左边要留出干净的背景放标题。
+ * 鼠标移动时镜头和视线跟着轻轻偏一点 */
 function menuScene(dt, hand = false, peek = false) {
-  const cam = stage.camera, w = innerWidth / innerHeight, t = time * 0.07, tall = w < 1, M = MAPS[mapId].menu
-  const D = tall ? 5 : 3.9, yw = M.yaw + Math.sin(t) * 0.035, sx = -Math.sin(yw), sz = -Math.cos(yw)
-  cam.position.set(IDLE.pos[0] + sx * D, 1.22 + Math.sin(t * 0.7) * 0.03, IDLE.pos[2] + sz * D)
-  cam.fov = 30; const at = tall ? 0 : peek ? 0.6 : clamp(0.36 + w * 0.05, 0.42, 0.46), off = at * w * Math.tan(cam.fov * RAD / 2) * D      // at：人物偏离画面中心多少（半宽为 1）
-  cam.lookAt(IDLE.pos[0] - sz * off, tall ? 0.98 : 1.04, IDLE.pos[2] + sx * off); cam.updateProjectionMatrix(); cam.updateMatrixWorld()
-  IDLE.yaw = yw + 0.33; IDLE.pitch = -0.12; IDLE.gun = prefs.loadout[0]; poser.root.visible = true; poser.rimU.value.w = opt.rim === 'off' || !hand ? 0 : 0.5; poser.detail(3); poser.update(IDLE, dt, time)
+  const cam = stage.camera, w = innerWidth / innerHeight, t = time * 0.07, tall = w < 1, M = MAPS[mapId].menu, [mx, my] = lobby.update(dt, time)
+  const D = tall ? 4.6 : peek ? 3.4 : 2.75, yw = M.yaw + Math.sin(t) * 0.03 - mx * 0.035, sx = -Math.sin(yw), sz = -Math.cos(yw)
+  cam.position.set(IDLE.pos[0] + sx * D, (tall ? 1.24 : 1.36) + Math.sin(t * 0.7) * 0.02 + my * 0.03, IDLE.pos[2] + sz * D)
+  cam.fov = 28; const at = tall ? 0 : peek ? 0.6 : clamp(0.30 + w * 0.05, 0.36, 0.42), off = at * w * Math.tan(cam.fov * RAD / 2) * D      // at：人物偏离画面中心多少（半宽为 1）
+  cam.lookAt(IDLE.pos[0] - sz * off, tall ? 0.97 : 1.3, IDLE.pos[2] + sx * off); cam.updateProjectionMatrix(); cam.updateMatrixWorld()
+  const turn = 0.62; IDLE.yaw = M.yaw + turn; IDLE.gaze = [-turn + 0.10 - mx * 0.10 + Math.sin(time * 0.23) * 0.03, 0.06 + my * 0.05]; IDLE.low = 1; IDLE.pitch = 0; IDLE.gun = prefs.loadout[0]
+  poser.root.visible = true; poser.rimU.value.w = opt.rim === 'off' || !hand ? 0 : 0.5; poser.detail(3); poser.update(IDLE, dt, time)
   contacts([poser], cam.position); fx.update(dt); alive.update(dt); stage.look(probes, dt)
   // 调持枪位置时，在菜单里也把枪拿出来
   if (hand) { stage.vcam.fov = 54; stage.vcam.updateProjectionMatrix(); vm.update({ gun: prefs.loadout[0], mag: 1, pos: IDLE.pos, vel: [0, 0, 0], yaw: 0, crouch: 0, ads: 0, ground: true, reloadT: 0, equipT: 0 }, { dx: 0, dy: 0 }, cam, dt, time); vm.cues.length = 0 }
-  return { showView: hand, casters: [poser.root], near: new THREE.Vector3(IDLE.pos[0], 0.9, IDLE.pos[2]), focus: peek ? null : { who: poser.root, dist: D, k: 1 } }      // 调画面的设置页要看清背景，不虚化
+  return { showView: hand, casters: [poser.root], near: new THREE.Vector3(IDLE.pos[0], 0.9, IDLE.pos[2]), focus: peek ? null : () => lobby.render(poser.root, D, cam) }      // 调画面的设置页要看清背景，不打棚灯
 }
 function frame(now) {
   requestAnimationFrame(frame)
@@ -412,5 +415,5 @@ function step(dt, ms = 16) {
   if (ms < 250) stage.adapt(ms)
 }
 // 自动测试用的把手：冻结循环后可逐帧推进
-window.__nx = { frozen: false, step, game, look, input, rayPlayer, get ses() { return ses }, get stage() { return stage }, get vm() { return vm }, get chars() { return chars }, get body() { return body }, prefs, ui, start, audio }
+window.__nx = { frozen: false, step, game, look, input, rayPlayer, get ses() { return ses }, get stage() { return stage }, get vm() { return vm }, get chars() { return chars }, get body() { return body }, get lobby() { return lobby }, IDLE, prefs, ui, start, audio }
 boot()
