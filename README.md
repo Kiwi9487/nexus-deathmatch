@@ -21,7 +21,7 @@ Tú contra hasta nueve rivales controlados por IA, todos contra todos. Gana quie
 | Primera versión | NEXUS hoy |
 | :---: | :---: |
 | ![La primera versión: paredes lisas, cajas simples y un rival con pocos detalles](screenshots/compare-classic.jpg) | ![La versión actual: contenedores oxidados, una grúa y un rival de camuflaje](screenshots/compare-new.jpg) |
-| 1 mapa · 4 armas · 3 niveles de rival | 3 mapas · 12 armas · 4 niveles de rival |
+| 1 mapa · 4 armas · 3 niveles de rival | 3 mapas · 24 armas · 4 niveles de rival |
 
 La primera versión [sigue abierta](https://kiwi9487.github.io/nexus-deathmatch/classic/) para que compruebes la diferencia por ti mismo.
 
@@ -35,7 +35,7 @@ La primera versión [sigue abierta](https://kiwi9487.github.io/nexus-deathmatch/
 
 ## Lo que ofrece
 
-- **12 armas** con daño, cadencia y retroceso propios: fusiles, subfusil, escopetas, francotiradores, ametralladora y pistolas. Cámbialas con `B` en plena partida o al caer.
+- **24 armas** con daño, cadencia y retroceso propios: fusiles, subfusiles, escopetas, francotiradores, ametralladoras y pistolas. Cámbialas con `B` en plena partida o al caer.
 - **Movimiento ágil**: corre, esprinta, deslízate, encadena el deslizamiento con un salto y trepa a contenedores y muros.
 - **Precisión que se entrena**: el retroceso sigue un patrón fijo, el primer disparo va donde miras si apuntas quieto y la tecla contraria te frena en seco.
 - **Rivales con cuatro niveles**, de Fácil a Élite. Te oyen, se cubren, te rodean, suben a la planta alta cuando les conviene y también luchan entre ellos.
@@ -48,7 +48,7 @@ La primera versión [sigue abierta](https://kiwi9487.github.io/nexus-deathmatch/
 | | |
 | :---: | :---: |
 | ![Baja triple con el KV-7 y su emblema de racha](screenshots/kill.jpg) | ![Selección de armas, con el KV-7 en primer plano](screenshots/arsenal.jpg) |
-| Racha de tres | Las 12 armas |
+| Racha de tres | Las 24 armas |
 | ![Editor de la mira con vista previa en los tres mapas](screenshots/crosshair.jpg) | ![Menú principal con mapa, nivel y número de rivales](screenshots/menu.jpg) |
 | Editor de la mira | Menú principal |
 
@@ -129,7 +129,7 @@ Los recursos de terceros conservan su propia licencia: entornos de [Poly Haven](
 It is a free-for-all against up to nine AI enemies. The first to **40 kills** wins, or whoever leads after **8 minutes**. You are back in the fight within seconds, and every kill refills your health, armour and ammo.
 
 - **3 maps**: Freight Harbor and Old Town Square, both with upper floors and up to 9 enemies, and the small, fast Factory Yard with up to 4.
-- **12 weapons**, each with its own damage, fire rate and recoil: rifles, an SMG, shotguns, snipers, a machine gun and sidearms. Swap them with `B` mid-match or when you go down.
+- **24 weapons**, each with its own damage, fire rate and recoil: rifles, SMGs, shotguns, snipers, machine guns and sidearms. Swap them with `B` mid-match or when you go down.
 - **Fluid movement**: run, sprint, slide, jump out of a slide, and climb containers and walls.
 - **Aim you can practise**: recoil follows a fixed pattern, the first shot lands where you look when you aim standing still, and tapping the opposite key stops you dead.
 - **Four enemy skill levels**, from Easy to Elite. Enemies hear you, take cover, flank, head upstairs when it helps them, and fight each other too.
@@ -155,7 +155,7 @@ Licensed under **CC BY-NC-SA 4.0** (see [LICENSE](LICENSE)). Third-party assets 
 你和最多九名 AI 敌人各自为战，先拿到 **40 次击杀**者获胜，满 **8 分钟**则由领先者获胜。阵亡后几秒就能重生，每次击杀都会补满生命、护甲和弹药。
 
 - **3 张地图**：货运港口和老城广场都有二层，最多 9 名敌人；旧厂院小而快，最多 4 名。
-- **12 把武器**，伤害、射速和后坐力各不相同，包括步枪、冲锋枪、霰弹枪、狙击枪、机枪和手枪。对局中按 `B` 或阵亡后都能更换。
+- **24 把武器**，伤害、射速和后坐力各不相同，包括步枪、冲锋枪、霰弹枪、狙击枪、机枪和手枪。对局中按 `B` 或阵亡后都能更换。
 - **灵活的移动**：奔跑、冲刺、滑铲，滑铲中可以接跳跃，还能攀上集装箱和矮墙。
 - **枪法可以练**：后坐力有固定轨迹，站稳开镜时首发精准，按反方向键可以急停。
 - **敌人分四档水平**，从入门到顶尖。他们会听声辨位、找掩体、绕后，觉得有利时会上楼，也会互相交火。

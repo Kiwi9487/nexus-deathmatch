@@ -194,7 +194,7 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
     const load = { A: 0, B: 0 }; for (const i of known()) { const a = D2(i.pos, heart.A), b = D2(i.pos, heart.B); if (Math.min(a, b) < 34) load[a < b ? 'A' : 'B'] += i.bomb ? 2 : 1 }
     for (const s of ['A', 'B']) {
       const n = calls[s] || 0, gap = now - (said['go' + s] ?? -99); if (load[s] < 2 || load[other(s)] >= load[s] || gap < 5 || n >= (load[s] >= 4 ? 3 : load[s] >= 3 ? 2 : 1)) continue
-      said['go' + s] = now; if (rand(r) > S.plan * 0.75) continue                                  // 有时候会判断错，不理会
+      said['go' + s] = now; if (rand(r) > 0.35 + S.plan * 0.55) continue                                  // 有时候会判断错，不理会
       const keep = men.filter((p) => jobs[p.id]?.site === other(s)).length, m = shift(s, keep + men.filter((p) => jobs[p.id]?.site === 'mid').length > 1 ? 1 : 0); calls[s] = n + m; if (m) say(men.find((p) => jobs[p.id]?.site === s) || men[0], 'help', { at: s })
     }
     // 包点已经被冲垮：附近的人先退到两个口子外面，凑够人再从不同方向打回来
@@ -266,16 +266,17 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   }
 
   /* ---------- 买枪 ---------- */
-  const GUN = { easy: ['nx4', 's9', 'b5', 'kv7', 'a12'], normal: ['nx4', 'kv7', 'kv7', 'nx4', 'b5'], hard: ['kv7', 'nx4', 'kv7', 'nx4', 'nx4'], elite: ['kv7', 'kv7', 'nx4', 'kv7', 'nx4'] }[level]
+  const GUN = { easy: ['nx4', 'p90', 's9', 'b5', 'kv7', 'a12', 'h2', 'f7', 'm91', 'h6'], normal: ['nx4', 'kv7', 'f7', 'kv7', 'nx4', 'g5', 'b5', 'p90'], hard: ['kv7', 'nx4', 'kv7', 'nx4', 'g5'], elite: ['kv7', 'kv7', 'nx4', 'kv7', 'nx4'] }[level], CHEAP = ['f7', 'b5', 's9', 'u45', 'm11', 'h2', 'g12'], SIDE = ['r44', 'm8', 'f18', 'e50', 's2']
+  const fav = {}      // 每个人有自己顺手的枪，不会全队买一样的
   /* 返回要买的东西，一次一样；没什么可买就是 null */
   function shop(p) {
-    const T = total(rd.first), last = rd.n === T / 2 || rd.n === T || rd.score.some((s) => s === rd.first - 1), pistol = rd.n === 1 || rd.n === T / 2 + 1, m = p.money, gun = p.load[0], has = gun ? PRICE[gun] : 0, taste = GUN[(p.id + rd.n) % GUN.length]
-    if (pistol) return p.armor < ARMOR.light ? 'light' : null
+    const T = total(rd.first), last = rd.n === T / 2 || rd.n === T || rd.score.some((s) => s === rd.first - 1), pistol = rd.n === 1 || rd.n === T / 2 + 1, m = p.money, gun = p.load[0], has = gun ? PRICE[gun] : 0, mine = fav[p.id] ||= pick(GUN), taste = rand(r) < 0.7 ? mine : pick(GUN)
+    if (pistol) { if (p.bag.length) return null; const g = pick(SIDE); return rand(r) < 0.55 || PRICE[g] > m ? (p.armor < ARMOR.light ? 'light' : null) : g }
     if (has >= 2000) return p.armor < 40 && m >= PRICE.heavy ? 'heavy' : p.armor < 20 && m >= PRICE.light ? 'light' : null
     const next = m + RULES.loss[Math.min(rd.loss[team], 2)]
     if (m >= 5900 && (p.id * 7 + rd.n) % 9 === 0 && level !== 'easy') return 'x50'
     if (m >= PRICE[taste] + PRICE.light) return taste
-    if (last || (rd.loss[team] === 0 && m >= 1900) || next < 3300 || rand(r) > S.plan) { if (gun) return p.armor < 20 && m >= PRICE.light ? 'light' : null; for (const g of ['b5', 's9', 'g12']) if (m >= PRICE[g] + PRICE.light) return g; return p.armor < 20 && m >= PRICE.light && last ? 'light' : p.load[1] === 'p9' && last && m >= 800 ? 'r44' : null }
+    if (last || (rd.loss[team] === 0 && m >= 1900) || next < 3300 || rand(r) > S.plan) { if (gun) return p.armor < 20 && m >= PRICE.light ? 'light' : null; for (const g of shuffle(CHEAP)) if (m >= PRICE[g] + PRICE.light) return g; return p.armor < 20 && m >= PRICE.light && last ? 'light' : p.load[1] === 'p9' && last && m >= 800 ? 'r44' : null }
     return null
   }
   /* 追一个跑掉的敌人时，最多两个人去，其余的人守住自己的位置 */

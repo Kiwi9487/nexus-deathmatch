@@ -3,6 +3,7 @@ NEXUS sample: third-party assets and licences
 
 1. Poly Haven (https://polyhaven.com), CC0 1.0 (public domain dedication)
    Environment models, surface textures and the sky HDRIs (including "Pizzo Pernice (Pure Sky)" on the snow map). Modified: decimated, recoloured, recompressed, lighting baked.
+   Guns M8 RELIC (from "Service Pistol") and M91 VETERAN (from "Bolt Action Rifle 7.62"). Modified: rescaled, split into moving parts, extra parts added, textures rebaked.
 
 2. Microsoft Rocketbox Avatar Library (https://github.com/microsoft/Microsoft-Rocketbox), MIT License
    Character mesh, textures and movement clips. Modified: recoloured, lettering removed, bones merged, first-person arms cut out, clips resampled.

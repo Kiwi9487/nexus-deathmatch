@@ -10,7 +10,12 @@ export const RULES = {
   start: 800, cap: 9000, win: 3000, loss: [1900, 2400, 2900], kill: 200, planted: 300, extra: 5000,      // 钱；extra 是加时每回合的钱
   reach: 1.5, grab: 1.6, blast: [9, 24],                                              // 拆弹、捡东西的距离；爆炸在 9 米内必死，24 米外没事
 }
-export const PRICE = { p9: 0, r44: 800, g12: 850, l7: 950, s9: 1600, a12: 1850, b5: 2050, d8: 2250, nx4: 2900, kv7: 2900, h6: 3200, x50: 4700, light: 400, heavy: 1000 }
+export const PRICE = {
+  p9: 0, s2: 300, f18: 450, m8: 500, e50: 700, r44: 800,
+  m11: 1100, u45: 1300, s9: 1600, p90: 2350, g12: 850, a12: 1850,
+  b5: 2050, f7: 2050, d8: 2250, nx4: 2900, kv7: 2900, g5: 3100,
+  l7: 950, m91: 2400, x50: 4700, s20: 5000, h2: 1600, h6: 3200, light: 400, heavy: 1000,
+}
 export const ARMOR = { light: 25, heavy: 50 }
 export const NAKED = [null, 'p9']
 export const sideOf = (state, team) => (state.rd.atk === team ? 'atk' : 'def')

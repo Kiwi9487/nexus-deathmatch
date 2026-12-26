@@ -6,9 +6,11 @@ import { settings } from '../../src/config.js'
 import { fetchAsset } from './assets.js'
 
 const rnd = (a, b) => a + Math.random() * (b - a)
-const SUP = { s9: 1, p9: 1 }                                             // 带消音器的枪：没有户外回声
+const SUP = { s9: 1, p9: 1, m11: 1 }                                    // 带消音器的枪：没有户外回声
+/* 没有单独录音的枪，借口径和枪管长短最接近的那一把，再调音高和响度：[借谁, 快慢, 响度] */
+const AKIN = { m8: ['r44', 1.24, 0.72], e50: ['r44', 0.86, 1.08], f18: ['b5', 1.34, 0.7], s2: ['g12', 0.9, 1.05], m11: ['s9', 1.14, 1.15], u45: ['d8', 1.26, 0.72], p90: ['nx4', 1.24, 0.78], g5: ['b5', 0.92, 1], f7: ['kv7', 1.1, 0.92], m91: ['l7', 0.84, 1.1], s20: ['d8', 0.84, 1.05], h2: ['h6', 1.1, 0.95] }
 /* 机械声按供弹方式分：没写的用通用的一套 */
-const KIT = { kv7: 'ak', h6: 'big', x50: 'big', p9: 'pistol', r44: 'pistol', a12: 'auto' }
+const KIT = { kv7: 'ak', f7: 'ak', h6: 'big', x50: 'big', h2: 'big', s20: 'big', p9: 'pistol', r44: 'pistol', m8: 'pistol', e50: 'pistol', f18: 'pistol', m11: 'pistol', a12: 'auto' }
 const BEDS = { wind: 0.9, birds: 0.8, sea: 1.3, surf: 0.8, fountain: 1.1, city: 0.8 }, REF = { sea: 9, fountain: 2.4 }
 const STREAK = 6
 /* 同时发声的上限：交火最密时每秒有上百个声音，手机的音频线程算不过来就会断断续续 */
@@ -135,14 +137,13 @@ export class Audio {
   }
   /* 枪声按距离在“近”和“远”两套缓冲之间过渡，远处只剩闷响和回声 */
   shot(id, o = {}) {
-    if (!this.buf['shot_' + id]) id = 'nx4'
-    const open = this.open ?? 1, sup = SUP[id]
+    const open = this.open ?? 1, sup = SUP[id], [as, rate, vol] = this.buf['shot_' + id] ? [id, 1, 1] : AKIN[id] || ['nx4', 1, 1]; id = as
     if (!o.pos) {
       // 连射时上一发的回声让位给新的一发，否则叠成一片轰鸣
       const t = this.ctx.currentTime; if (this.echo && t - this.echo.t < 0.4) this.echo.g.gain.setTargetAtTime(this.echo.v * 0.3, t, 0.03)
-      const v = 0.62 * open, g = this.play('tail_' + id, { gain: v }); this.echo = g && { g, v, t }
-      return this.play('shot_' + id, { gain: 0.95, wet: sup ? 0.15 : 0.22, ...o }) }
-    const d = this.at ? Math.hypot(o.pos[0] - this.at[0], o.pos[2] - this.at[2]) : 0, f = Math.min(1, Math.max(0, (d - 6) / 26)), lag = Math.min(0.12, d / 343), q = sup ? 0.55 : 1
+      const v = 0.62 * open * vol, g = this.play('tail_' + id, { gain: v, rate }); this.echo = g && { g, v, t }
+      return this.play('shot_' + id, { gain: 0.95 * vol, rate, wet: sup ? 0.15 : 0.22, ...o }) }
+    const d = this.at ? Math.hypot(o.pos[0] - this.at[0], o.pos[2] - this.at[2]) : 0, f = Math.min(1, Math.max(0, (d - 6) / 26)), lag = Math.min(0.12, d / 343), q = (sup ? 0.55 : 1) * vol; o = { ...o, rate }
     if (f < 1) this.play('tail_' + id, { ...o, gain: (1 - f) * open, delay: lag }); if (f < 1) this.play('shot_' + id, { ...o, gain: 1.5 * q * (1 - f), wet: 0.3, delay: lag }); if (f > 0) this.play('far_' + id, { ...o, gain: 1.5 * q * f, wet: 0.3, delay: lag })
   }
   /* 机械声：同一个动作，不同的枪用各自的录音 */
