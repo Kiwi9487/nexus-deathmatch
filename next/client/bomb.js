@@ -22,7 +22,7 @@ export class Bomb {
     this.world = new THREE.Group(); this.world.visible = false; stage.scene.add(this.world); this.guns = new Map(); this._model(); this._blast()
   }
   /* back 为真时是接回一局 */
-  start(ses, layout) { this.ses = ses; this.on = this.world.visible = true; this.layout = layout; this.eyeId = ses.me.id; this.wait = 0; this.send = null; this.boomT = 0; this.shake = 0; this.ui.siteAt = (p) => ses.sim.rules.siteAt(p); this.ui.show(true, layout); this.clear() }
+  start(ses, layout) { this.ses = ses; this.on = this.world.visible = true; this.layout = layout; this.eyeId = ses.me.id; this.wait = 0; this.send = null; this.boomT = 0; this.shake = 0; this.tapped = 0; this.ui.siteAt = (p) => ses.sim.rules.siteAt(p); this.ui.show(true, layout); this.clear() }
   stop() { if (!this.on) return; this.on = this.world.visible = false; this.ui.show(false); this.clear() }
   clear() { for (const g of this.guns.values()) this.world.remove(g.root); this.guns.clear(); this.box.visible = false; this.ball.visible = false; this.boomT = 0 }
 
@@ -49,6 +49,7 @@ export class Bomb {
   /* 每帧一次，在转视角之前；返回 true 表示鼠标归商店用 */
   sense(input) {
     const U = this.ui; if (U.shopOn && !this.buyable()) U.open(false)
+    if (keys.hit('use')) this.tapped |= BTN.USE; if (keys.hit('drop')) this.tapped |= BTN.DROP      // 按得再快也算数：先记着，等下一条指令带走
     if (keys.hit('order') && this.ses.me.alive) { U.orders(!U.orderOn, this.last); if (U.orderOn) U.open(false) }
     if (touch.enabled && keys.hit('arms')) this.toggleShop()
     if (!this.ses.me.alive) { U.orders(false); if (keys.hit('fire') || keys.hit('jump')) this.skip = true }
@@ -60,7 +61,7 @@ export class Bomb {
   /* 指令菜单开着时，数字键选指令 */
   digit(code) { if (!this.on || !this.ui.orderOn) return false; const i = +code.slice(5) - 1; if (/^Digit[1-5]$/.test(code)) { this.order(i); this.swallow = performance.now(); return true } return false }
   get busy() { return performance.now() - (this.swallow || -999) < 120 }
-  command(c) { if (this.ui.shopOn) c.buttons &= BTN.USE; if (keys.on('use')) c.buttons |= BTN.USE; if (keys.on('drop')) c.buttons |= BTN.DROP; delete c.load; if (this.send) { Object.assign(c, this.send); this.send = null } }
+  command(c) { if (this.ui.shopOn) c.buttons &= BTN.USE; if (keys.on('use')) c.buttons |= BTN.USE; if (keys.on('drop')) c.buttons |= BTN.DROP; c.buttons |= this.tapped; this.tapped = 0; delete c.load; if (this.send) { Object.assign(c, this.send); this.send = null } }
 
   /* ---------- 事件 ---------- */
   /* 返回 true 表示不用再走死斗那套 */

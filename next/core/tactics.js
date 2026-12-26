@@ -6,8 +6,8 @@ import { ARMOR, PRICE, RULES, isAtk, total } from './rounds.js'
 import { clamp, rand } from './math.js'
 
 const D2 = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), dist = (a, b) => D2(a, b) + Math.abs(a[1] - b[1]) * 2
-/* 各档水平：plan 会不会配合（等人、分两路、回防），eye 报点记多久，save 会不会保枪 */
-const SKILL = { easy: { plan: 0.25, eye: 3, save: 0 }, normal: { plan: 0.7, eye: 5, save: 0.5 }, hard: { plan: 0.95, eye: 7, save: 0.9 }, elite: { plan: 1, eye: 9, save: 1 } }
+/* 各档水平：plan 会不会配合（等人、分两路、回防），eye 报点记多久，save 会不会保枪，slow 听到呼叫到动身的秒数 */
+const SKILL = { easy: { plan: 0.4, eye: 3, save: 0, slow: 2.4 }, normal: { plan: 0.75, eye: 4.5, save: 0.5, slow: 1.5 }, hard: { plan: 0.92, eye: 6, save: 0.9, slow: 0.8 }, elite: { plan: 1, eye: 8, save: 1, slow: 0.4 } }
 
 export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   const { state, world } = sim, rd = state.rd, tac = layout.tac, S = SKILL[level], r = { seed }, R = (a, b) => a + rand(r) * (b - a), pick = (l) => l[Math.floor(rand(r) * l.length)], [sx, sz] = layout.size
@@ -20,7 +20,14 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   const posts = Object.fromEntries(Object.entries(tac.post).map(([k, l]) => [k, l.map((h) => ({ p: W(h.p), from: W(h.look) }))])), plants = Object.fromEntries(Object.entries(tac.plant).map(([k, l]) => [k, l.map(W)])), back = Object.fromEntries(Object.entries(tac.retake).map(([k, l]) => [k, l.map(W)]))
   const heart = Object.fromEntries(Object.entries(layout.sites).map(([k, [a, b, c, d]]) => [k, W([(a + c) / 2, (b + d) / 2])])), other = (s) => (s === 'A' ? 'B' : 'A'), zoneOf = (p) => { const x = p[0] + sx / 2, y = sz / 2 - p[2]; let best = null; for (const z of layout.zones) if (x >= z.r[0] - 0.6 && x <= z.r[2] + 0.6 && y >= z.r[1] - 0.6 && y <= z.r[3] + 0.6 && (!best || Math.abs(z.z - p[1]) < Math.abs(best.z - p[1]))) best = z; return best?.id }
 
-  let round = 0, N = 0, now = 0, site = 'A', style = 'default', stage = 'go', since = 0, jobs = {}, intel = {}, wins = { A: 1, B: 1 }, quiet = 0, said = {}, armed = false, seenBomb = null, noisy = 0
+  /* 往前压的位置：架住对面过来的那条路 */
+  const fronts = Object.fromEntries(['A', 'B'].map((k) => [k, posts[k].filter((q) => !sim.rules.siteAt(q.p)).slice(0, 2).map((q) => { const l = Object.values(routes).filter((v) => v.site === k).sort((a, b) => dist(a.wait[0], q.p) - dist(b.wait[0], q.p))[0]; return { p: q.p, look: angle(q.p, l.via.at(-2) || l.via.at(-1)) } })]))
+  fronts.mid = holds.mid.slice(-1)
+  /* 点里要清的角落 */
+  const clear = Object.fromEntries(['A', 'B'].map((k) => [k, [...Object.values(routes).filter((v) => v.site === k).flatMap((v) => v.in), ...holds[k].map((h) => h.p)]]))
+
+  let round = 0, N = 0, now = 0, site = 'A', style = 'default', stage = 'go', since = 0, jobs = {}, intel = {}, wins = { A: 1, B: 1 }, quiet = 0, said = {}, armed = false, seenBomb = null, noisy = 0, planAt = 0, decided = false, lost = 0, won = null, setup = '', calls = {}
+  const mood = {}
   const talk = []
   const mates = () => state.players.filter((p) => p.team === team && p.alive), bots = () => mates().filter((p) => p.isBot), foes = () => state.players.filter((p) => p.team !== team && p.alive)
   const say = (p, k, v = {}, gap = 6) => { if (!p || now < quiet || now - (said[k + (v.at || '')] ?? -99) < gap) return; said[k + (v.at || '')] = now; quiet = now + 1.1; talk.push({ id: p.id, k, ...v }) }
@@ -30,26 +37,51 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
 
   /* ---------- 开局安排 ---------- */
   function start() {
-    round = rd.n; jobs = {}; intel = {}; said = {}; quiet = 0; armed = false; seenBomb = null; noisy = 0; go('go')
-    const o = rd.order[team]; site = o?.k === 'A' || o?.k === 'B' ? o.k : rand(r) < wins.A / (wins.A + wins.B) ? 'A' : 'B'
+    round = rd.n; jobs = {}; intel = {}; said = {}; quiet = 0; armed = false; seenBomb = null; noisy = 0; lost = 0; won = null; calls = {}; decided = false; go('go')
+    for (const p of state.players) if (p.team === team && !mood[p.id]) mood[p.id] = { nerve: rand(r), lone: rand(r) }      // 每个人有自己的脾气，一整局不变
+    const o = rd.order[team]; site = o?.k === 'A' || o?.k === 'B' ? o.k : rand(r) < clamp(wins.A / (wins.A + wins.B), 0.38, 0.62) ? 'A' : 'B'
     isAtk(state, { team }) ? attack() : defend()
   }
-  function attack() {
-    const men = bots(), poor = men.reduce((a, p) => a + p.money, 0) / Math.max(1, men.length) < 1500, k = rand(r)
-    style = rand(r) > S.plan ? 'loose' : poor ? (k < 0.6 ? 'rush' : 'split') : k < 0.24 ? 'rush' : k < 0.58 ? 'split' : 'default'
-    const mine = shuffle(site === 'A' ? ['cliff', 'pipe'] : ['tunnel', 'shaft']), side = site === 'A' ? 'window' : 'boiler', away = pick(site === 'A' ? ['tunnel', 'shaft'] : ['cliff', 'pipe'])
-    const plan = { rush: [0, 0, 0, 0, 0], split: [0, 1, 0, 1, 2], default: [0, 1, 0, 3, 1], loose: [0, 1, 0, 1, 2] }[style], list = [mine[0], mine[1], side, away]
-    // 带包的人走人多的那一路，不走在最前面
-    const order = shuffle(men).sort((a, b) => (rd.bomb.id === a.id ? 1 : 0) - (rd.bomb.id === b.id ? 1 : 0)), slots = [...plan]; if (order.length && rd.bomb.id === order.at(-1)?.id) { slots.length = order.length; const i = slots.indexOf(0); if (i >= 0) { slots.splice(i, 1); slots.push(0) } }
-    const used = {}
-    order.forEach((p, i) => { const name = list[slots[i] ?? 0]; route(p, name, used[name] = (used[name] ?? -1) + 1, i) })
+  const LANES = { A: ['cliff', 'pipe', 'window'], B: ['tunnel', 'shaft', 'boiler'] }
+  /* 按权重抽一个，上回合用过的少抽到 */
+  const draw = (table, prev) => { const l = Object.entries(table).map(([k, v]) => [k, k === prev ? v * 0.25 : v]); let x = rand(r) * l.reduce((a, q) => a + q[1], 0); for (const [k, v] of l) if ((x -= v) <= 0) return k; return l[0][0] }
+  /* 进攻的几种打法。每项是 [走哪条线, 任务]：main 主攻，fake 佯攻，lurk 单摸，info 先占地盘再定打哪边。
+   * 线路写 0、1、2 是主攻点的三条路，写 3、4、5 是另一个点的三条路，顺序每回合打乱 */
+  const PLAYS = {
+    spread: [[0, 'info'], [3, 'info'], [1, 'info'], [4, 'info'], [2, 'info']],
+    split: [[0, 'main'], [1, 'main'], [0, 'main'], [3, 'lurk'], [1, 'main']],
+    trio: [[0, 'main'], [2, 'main'], [0, 'main'], [4, 'lurk'], [1, 'main']],
+    fake: [[0, 'main'], [3, 'fake'], [1, 'main'], [4, 'fake'], [0, 'main']],
+    rush: [[0, 'main'], [0, 'main'], [1, 'main'], [0, 'main'], [3, 'lurk']],
+    loose: [[0, 'info'], [1, 'info'], [3, 'info'], [2, 'info'], [4, 'info']],
   }
-  function route(p, name, i, wait = 0) { const q = routes[name]; set(p, 'route', q.wait[i % q.wait.length], { name, i, via: [...q.via], lag: style === 'rush' ? 0 : wait * 0.35, look: q.in[i % q.in.length], run: true }) }
+  function attack() {
+    const men = bots(), poor = men.reduce((a, p) => a + p.money, 0) / Math.max(1, men.length) < 1500, forced = ['A', 'B'].includes(rd.order[team]?.k)
+    style = rand(r) > S.plan ? 'loose' : draw(forced ? { split: 4, trio: 3, rush: 2 } : poor ? { rush: 3, split: 3, spread: 3, fake: 1 } : { spread: 5, split: 3, trio: 2.5, fake: 2.5, rush: 1.2 }, style)
+    const lanes = [...shuffle(LANES[site]), ...shuffle(LANES[other(site)])]
+    // 爱单走的人去单摸；带包的人跟着主攻，不走最前面
+    const order = shuffle(men).sort((a, b) => (rd.bomb.id === a.id ? 1 : 0) - (rd.bomb.id === b.id ? 1 : 0)), slots = PLAYS[style].slice(0, Math.max(order.length, 1)), used = {}
+    const solo = slots.findIndex((q) => q[1] === 'lurk'); if (solo >= 0) { const k = order.reduce((a, p, i) => (rd.bomb.id !== p.id && mood[p.id].lone > mood[order[a].id].lone ? i : a), 0), p = order.splice(k, 1)[0]; order.splice(Math.min(solo, order.length), 0, p) }
+    const c = order.findIndex((p) => p.id === rd.bomb.id); if (c >= 0 && slots[c] && ['lurk', 'fake'].includes(slots[c][1])) { const m = slots.findLastIndex((q) => q[1] === 'main'); if (m >= 0) [slots[c], slots[m]] = [slots[m], slots[c]] }
+    order.forEach((p, i) => { const [l, part] = slots[i], name = lanes[l], n = used[name] = (used[name] ?? -1) + 1; route(p, name, n, part) })
+    planAt = { rush: 0, split: R(9, 26), trio: R(9, 24), fake: R(14, 26), spread: R(20, 42), loose: R(16, 34) }[style]
+  }
+  /* n 是这条路上的第几个人：后面的人隔开几步再走；via 每次都偏一点，路上可能停下来架一会儿 */
+  function route(p, name, n, part = 'main', soon = false) {
+    const q = routes[name], fast = style === 'rush' && part === 'main', m = mood[p.id]
+    set(p, 'route', q.wait[(n + (p.id % 2)) % q.wait.length], { name, i: n, part, via: q.via.map((v) => sway(v, 2)), lag: fast ? n * R(0.3, 0.8) : (soon ? 0 : R(0, 2.4)) + n * R(1.1, 2.6), stop: fast ? 0 : R(0.1, 0.55) + (part === 'lurk' ? 0.3 : 0) - m.nerve * 0.2, look: q.in[n % q.in.length], run: fast || part !== 'lurk', sneak: part === 'lurk' })
+  }
+  const sway = (v, l) => { for (let i = 0; i < 4; i++) { const n = nav.nearest(v[0] + R(-l, l), v[2] + R(-l, l), v[1]); if (n < 0) continue; const q = [nav.X(n), nav.h[n], nav.Z(n)]; if (Math.abs(q[1] - v[1]) < 0.7 && sees(v, q, 1.2, 1.2)) return q } return v }
   function defend() {
     const men = shuffle(bots()), o = rd.order[team]?.k
-    const plan = o === 'A' ? ['A', 'A', 'A', 'mid', 'B'] : o === 'B' ? ['B', 'B', 'B', 'mid', 'A'] : pick([['A', 'B', 'A', 'B', 'mid'], ['A', 'B', 'mid', 'B', 'A'], ['A', 'B', 'A', 'B', 'B'], ['A', 'B', 'A', 'B', 'A']]);
-    const used = {}, pool = Object.fromEntries(Object.entries(holds).map(([k, l]) => [k, shuffle(l)]))
-    men.forEach((p, i) => { const s = plan[i], h = pool[s][used[s] = (used[s] ?? -1) + 1] || pool[s][0]; set(p, 'hold', h.p, { look: h.look, site: s, run: true, until: R(16, 34) }) })
+    setup = o === 'A' || o === 'B' ? o : draw({ '2-1-2': 4, '1-2-2': 2.4, '2-2-1': 2.4, '3-0-2': 1.2, '2-0-3': 1.2, '1-1-3': 0.9, '3-1-1': 0.9 }, setup)
+    const plan = { A: ['A', 'A', 'mid', 'B', 'A'], B: ['B', 'B', 'mid', 'A', 'B'], '2-1-2': ['A', 'B', 'mid', 'B', 'A'], '1-2-2': ['A', 'B', 'mid', 'mid', 'B'], '2-2-1': ['B', 'A', 'mid', 'mid', 'A'], '3-0-2': ['A', 'B', 'A', 'B', 'A'], '2-0-3': ['B', 'A', 'B', 'A', 'B'], '1-1-3': ['B', 'A', 'B', 'mid', 'B'], '3-1-1': ['A', 'B', 'A', 'mid', 'A'] }[setup]
+    const used = {}, pool = Object.fromEntries(Object.entries(holds).map(([k, l]) => [k, shuffle(l)])), front = Object.fromEntries(Object.entries(fronts).map(([k, l]) => [k, shuffle(l)])); let bold = 0
+    men.forEach((p, i) => {
+      const s = plan[i], h = pool[s][used[s] = (used[s] ?? -1) + 1] || pool[s][0], out = front[s]?.length && bold < 2 && rand(r) < S.plan * (0.12 + mood[p.id].nerve * 0.38)
+      if (out) { const f = front[s].pop(); bold++; set(p, 'hold', f.p, { look: f.look, site: s, run: true, until: R(7, 24), front: true, lag: R(0, 1.5) }) }      // 胆子大的先往前压，抢个信息再退回来
+      else set(p, 'hold', h.p, { look: h.look, site: s, run: true, until: R(12, 38), lag: R(0, 2.2) })
+    })
   }
 
   /* ---------- 每 1/8 秒想一次 ---------- */
@@ -67,95 +99,138 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   }
   function obey(o) {
     const men = bots(), who = state.players.find((p) => p.id === o.by), first = men[0]
-    if (o.k === 'A' || o.k === 'B') { site = o.k; if (rd.bomb.st === 'live') return; if (state.phase === 'buy') { isAtk(state, { team }) ? attack() : defend() } else if (isAtk(state, { team })) { go('go'); const l = site === 'A' ? ['cliff', 'pipe'] : ['tunnel', 'shaft'], used = {}; for (const p of men) { const n = l.reduce((a, b) => (dist(p.pos, routes[a].wait[0]) <= dist(p.pos, routes[b].wait[0]) ? a : b)); set(p, 'route', routes[n].wait[(used[n] = (used[n] ?? -1) + 1) % routes[n].wait.length], { name: n, i: used[n], via: [], lag: 0, look: routes[n].in[0], run: true }) } } else shift(site, 0) }
-    else if (o.k === 'follow') men.forEach((p, i) => set(p, 'follow', who.pos, { who: who.id, i, run: true }))
+    if (o.k === 'A' || o.k === 'B') {
+      site = o.k; if (rd.bomb.st === 'live') return
+      if (state.phase === 'buy') { isAtk(state, { team }) ? attack() : defend() }
+      else if (isAtk(state, { team })) { go('go'); planAt = R(6, 14); const used = {}; for (const p of men) join(p, used) }
+      else shift(site, men.length - 1)
+    } else if (o.k === 'follow') men.forEach((p, i) => set(p, 'follow', who.pos, { who: who.id, i, run: true, lag: i * 0.4 }))
     else if (o.k === 'stay') men.forEach((p) => set(p, 'stay', [...p.pos], { look: null }))
     if (o.k) say(first, 'roger', {}, 0)
   }
   const ordered = (k) => rd.order[team]?.k === k
-
-  /* 进攻：到位、等齐、一起进点、装包 */
-  function push() {
-    const men = bots(), B = rd.bomb, left = state.timeLeft, carrier = state.players.find((p) => p.id === B.id && B.st === 'held')
-    if (B.st === 'loose') {                                                  // 包掉了：离得最近的去捡
-      const p = men.filter((p) => jobs[p.id]?.k !== 'grab').concat(men.filter((p) => jobs[p.id]?.k === 'grab')).sort((a, b) => dist(a.pos, B.pos) - dist(b.pos, B.pos))[0], on = men.find((p) => jobs[p.id]?.k === 'grab')
-      if (p && !on && !mates().some((q) => !q.isBot && dist(q.pos, B.pos) < 5)) { set(p, 'grab', B.pos, { run: true }); say(p, 'grab') }
-    } else for (const p of men) if (jobs[p.id]?.k === 'grab') into(p, stage === 'hit' ? site : null)
-    if (ordered('follow') || ordered('stay')) { if (carrier?.isBot) tryPlant(carrier, men); return }
-    if (carrier && !carrier.isBot) { const s = sim.rules.siteAt(carrier.pos); if (s && s !== site) { site = s; go('hit'); for (const p of men) into(p, s) } }      // 玩家带着包进了另一个点，大家跟过去
-    const strike = men.filter((p) => { const j = jobs[p.id]; return j?.k === 'route' && routes[j.name].site === site }), ready = strike.filter((p) => jobs[p.id].there).length
-    if (stage === 'go') {
-      const hot = known(4).filter((i) => D2(i.pos, heart[site]) < 22).length
-      if (hot >= 3 && !said.switch && rand(r) < S.plan * 0.5 && left > 45) { said.switch = now; site = other(site); say(men[0], 'switch', { at: site }); const l = site === 'A' ? ['cliff', 'pipe'] : ['tunnel', 'shaft'], used = {}; for (const p of men) if (jobs[p.id]?.k === 'route' && routes[jobs[p.id].name].site !== site) { const n = pick(l); route(p, n, used[n] = (used[n] ?? -1) + 1); jobs[p.id].via = jobs[p.id].via.slice(-1) } return }
-      if (hot >= 3) said.switch = now
-      const t = now - since, wait = { rush: 0, loose: 0, split: 14, default: 26 }[style] * S.plan
-      if (left < 42 || (strike.length ? ready >= Math.ceil(strike.length * 0.75) && t > wait : t > 20)) { go('hit'); say(men[0], 'hit', { at: site }); for (const p of men) if (jobs[p.id]?.k === 'route' && (routes[jobs[p.id].name].site === site || left < 60 || rand(r) < 0.6)) into(p, site) }
-    } else {
-      for (const p of men) if (jobs[p.id]?.k === 'route' && (left < 45 || now - since > 14)) into(p, site)
-      if (carrier?.isBot) tryPlant(carrier, men)
-    }
+  /* 半路改去 site：挑一条走过去近的路，已经有人走的路没那么想走 */
+  const walkTo = nav.lanes ||= Object.fromEntries(Object.entries(routes).map(([k, v]) => [k, nav.field(v.wait[0])]))
+  function join(p, used, lag = 0) {
+    const old = jobs[p.id]; if (old?.k === 'route' && routes[old.name].site === site) { old.part = 'main'; used[old.name] = (used[old.name] ?? -1) + 1; return }
+    const n = LANES[site].map((k) => [k, walkTo[k](p.pos) + (used[k] ?? 0) * 12 + R(0, 8)]).sort((a, b) => a[1] - b[1])[0][0]
+    route(p, n, used[n] = (used[n] ?? -1) + 1, 'main', true); jobs[p.id].via = []; jobs[p.id].lag = lag
   }
-  function into(p, s) {
-    if (!s) { const n = pick(site === 'A' ? ['cliff', 'pipe'] : ['tunnel', 'shaft']); route(p, n, 0); jobs[p.id].via = []; return }
-    const j = jobs[p.id], q = j?.name && routes[j.name].site === s ? routes[j.name] : null, spots = q ? q.in : Object.values(routes).filter((v) => v.site === s).flatMap((v) => v.in), g = q ? spots[(j.i || 0) % spots.length] : pick(spots)
-    set(p, 'site', g, { look: back[s][0], name: j?.name, i: j?.i, run: false, hunt: true })
+
+  /* 进攻：先占地盘、摸情况，再决定打哪边；进点时一个接一个，不挤在一起 */
+  function push() {
+    const men = bots(), B = rd.bomb, left = state.timeLeft, t = now - since, carrier = state.players.find((p) => p.id === B.id && B.st === 'held')
+    if (B.st === 'loose') {                                                  // 包掉了：离得最近的去捡
+      const p = [...men].sort((a, b) => dist(a.pos, B.pos) - dist(b.pos, B.pos))[0], on = men.find((p) => jobs[p.id]?.k === 'grab')
+      if (p && !on && !mates().some((q) => !q.isBot && dist(q.pos, B.pos) < 5)) { set(p, 'grab', B.pos, { run: true }); say(p, 'grab') }
+    } else for (const p of men) if (jobs[p.id]?.k === 'grab') stage === 'hit' ? into(p, site) : join(p, {})
+    if (ordered('follow') || ordered('stay')) { if (carrier?.isBot) tryPlant(carrier, men); return }
+    if (carrier && !carrier.isBot) { const s = sim.rules.siteAt(carrier.pos); if (s && (s !== site || stage === 'go')) { site = s; hit(men) } }      // 玩家带着包进了点，大家陆续跟过去
+    if (stage === 'go') {
+      const heat = (s) => known(7).filter((i) => D2(i.pos, heart[s]) < 24).length, part = (k) => men.filter((p) => jobs[p.id]?.part === k)
+      if (!decided && (style === 'spread' || style === 'loose')) {
+        // 谁那边先开张就趁势打谁那边；否则到点了挑人少的一边
+        if (won && rand(r) < 0.5 * S.plan) { site = D2(won, heart.A) < D2(won, heart.B) ? 'A' : 'B'; settle(men); planAt = Math.min(planAt, t + R(2, 7)) } else if ((t > planAt * 0.7 && men.filter((p) => jobs[p.id]?.there).length >= men.length / 2) || t > planAt + 6 || left < 50) { const trip = (s) => men.reduce((v, p) => v + Math.min(...LANES[s].map((k) => walkTo[k](p.pos))), 0) / men.length / 22, held = state.players.find((p) => p.id === B.id)?.pos || men[0].pos, bag = (s) => Math.min(...LANES[s].map((k) => walkTo[k](held))) / 45, a = heat('A') + trip('A') + bag('A') + R(0, 1.6), b = heat('B') + trip('B') + bag('B') + R(0, 1.6); if (!['A', 'B'].includes(rd.order[team]?.k)) site = a < b ? 'A' : 'B'; settle(men) }
+        won = null
+      }
+      // 佯攻的人先动手，主攻等对面调走
+      if (style === 'fake' && t > planAt * 0.55 && !said.fake) { said.fake = now; part('fake').forEach((p, i) => { into(p, other(site), i * R(0.6, 1.6)); jobs[p.id].part = 'fake'; jobs[p.id].quit = now + R(5, 10) }) }
+      if (heat(site) >= 3 && now - (said.switch ?? -99) > 20 && left > 50) { const was = said.switch; said.switch = now; if (was === undefined && rand(r) < S.plan * 0.4) { site = other(site); say(men[0], 'switch', { at: site }); settle(men); planAt = t + R(8, 16); return } }
+      const main = part('main'), ready = main.filter((p) => jobs[p.id].there).length
+      if (left < 40 || (t > planAt && (!main.length || ready >= Math.ceil(main.length * 0.6))) || t > planAt + 16) hit(men)
+    } else {
+      for (const p of men) { const j = jobs[p.id]; if (j?.k === 'route' && now > (j.enter ?? 0)) into(p, site) }
+      if (carrier?.isBot) tryPlant(carrier, men)
+      // 打不进去：剩下的人退出来换一边
+      if (lost >= 2 && men.length >= 2 && left > 48 && !said.back && t > 5 && !men.some((p) => jobs[p.id]?.k === 'plant')) { said.back = now; if (rand(r) < S.plan * 0.45) { site = other(site); go('go'); decided = true; planAt = R(8, 15); lost = 0; settle(men); say(men[0], 'switch', { at: site }) } }
+    }
+    for (const p of men) { const j = jobs[p.id]; if (j?.quit && now > j.quit) { if (rand(r) < 0.6) join(p, {}, R(0, 1.5)); else j.quit = 0 } }
+  }
+  /* 定下打哪边：顺路的人主攻，远处的人里留一个单摸，其余分批过来 */
+  function settle(men) {
+    decided = true; const used = {}, far = [], near = []; for (const p of men) { const j = jobs[p.id]; (j?.name && routes[j.name].site === site ? near : far).push(p) }
+    for (const p of near) if (jobs[p.id].k === 'route') { jobs[p.id].part = 'main'; used[jobs[p.id].name] = (used[jobs[p.id].name] ?? 0) + 1 }
+    let alone = 0; const back = (p) => Math.min(...LANES[site].map((k) => walkTo[k](p.pos)))      // 已经走远了的人不折回来，就在那边牵制
+    far.sort((a, b) => back(b) + mood[b.id].lone * 15 - back(a) - mood[a.id].lone * 15).forEach((p, i) => { if (rd.bomb.id !== p.id && men.length - alone > 2 && alone < 2 && rand(r) < (back(p) > 45 ? 0.9 : alone ? 0.1 : 0.6)) { alone++; if (jobs[p.id]) jobs[p.id].part = 'lurk'; return } join(p, used, R(0, 1.2) + i * R(0.6, 2.2)) })
+  }
+  /* 进点：每个人进去的时间错开，单摸的人晚一点从别的方向来 */
+  function hit(men) {
+    go('hit'); lost = 0; say(men[0], 'hit', { at: site }); let i = 0
+    const c = rd.bomb.id, line = men.filter((p) => jobs[p.id]?.k === 'route').sort((a, b) => (a.id === c) - (b.id === c) || dist(a.pos, heart[site]) - dist(b.pos, heart[site]))
+    for (const p of line) { const j = jobs[p.id], fast = style === 'rush'; if (j.part === 'lurk') j.enter = now + R(5, 16); else if (routes[j.name].site === site || state.timeLeft < 45) j.enter = now + (i++) * (fast ? R(0.2, 0.7) : R(0.6, 1.9)); else { join(p, {}, R(0, 2)); jobs[p.id].enter = now + R(4, 9) } }
+  }
+  /* 进到点里后，每个人清不同的角落 */
+  function into(p, s, lag = 0) {
+    const j = jobs[p.id], q = j?.name && routes[j.name].site === s ? routes[j.name] : null, taken = bots().filter((m) => m !== p && jobs[m.id]?.k === 'site').map((m) => jobs[m.id].goal)
+    const g = [...(q ? q.in : []), ...clear[s]].map((c) => [c, dist(p.pos, c) * 0.5 + taken.filter((m) => D2(m, c) < 6).length * 14 + R(0, 9)]).sort((a, b) => a[1] - b[1])[0][0]
+    set(p, 'site', g, { look: pick(back[s]), name: j?.name, i: j?.i, part: j?.part, lag, run: rand(r) < 0.35 + mood[p.id].nerve * 0.4, hunt: true })
   }
   function tryPlant(p, men) {
     const s = sim.rules.siteAt(p.pos) || (dist(p.pos, heart[site]) < 16 || stage === 'hit' ? site : null); if (!s || jobs[p.id]?.k === 'plant') return
     const close = known(1.6).filter((i) => D2(i.pos, p.pos) < 20).length, rush = state.timeLeft < 22
-    if (D2(p.pos, heart[s]) < 20 && (!close || rush)) { const g = plants[s].reduce((a, b) => (dist(p.pos, a) + (men.some((m) => m !== p && D2(m.pos, a) < 9) ? 0 : 2) <= dist(p.pos, b) + (men.some((m) => m !== p && D2(m.pos, b) < 9) ? 0 : 2) ? a : b)); set(p, 'plant', g, { use: true, run: rush }); say(p, 'plant') }
+    if (D2(p.pos, heart[s]) < 20 && (!close || rush)) { const g = plants[s].map((c) => [c, dist(p.pos, c) + (men.some((m) => m !== p && D2(m.pos, c) < 9) ? 0 : 2) + R(0, 5)]).sort((a, b) => a[1] - b[1])[0][0]; set(p, 'plant', g, { use: true, run: rush }); say(p, 'plant') }
   }
 
   /* 装好以后：找几个看得见包的位置架着，听到拆包就压过去 */
   function guard() {
     const B = rd.bomb, men = bots()
     if (stage !== 'post') {
-      go('post'); site = B.site; wins[site] = Math.min(3, wins[site] + 0.4); const src = back[site], pool = [...posts[site], ...plants[site].map((p) => ({ p })), ...routes[site === 'A' ? 'pipe' : 'shaft'].in.map((p) => ({ p }))].map((q) => ({ ...q, ok: sees(q.p, B.pos, 1.5, 0.3) })), used = new Set()
-      for (const p of men) { const q = pool.filter((c) => !used.has(c)).sort((a, b) => dist(p.pos, a.p) - (a.ok ? 9 : 0) - dist(p.pos, b.p) + (b.ok ? 9 : 0))[0]; if (!q) continue; used.add(q); const f = src[used.size % src.length]; set(p, ordered('follow') ? 'follow' : 'post', ordered('follow') ? jobs[p.id].goal : q.p, { ...(ordered('follow') ? jobs[p.id] : {}), look: angle(q.p, f), run: true }) }
+      go('post'); site = B.site; wins[site] = Math.min(1.6, wins[site] + 0.15); wins[other(site)] = Math.max(0.8, wins[other(site)] - 0.05); const src = back[site], pool = [...posts[site], ...plants[site].map((p) => ({ p })), ...LANES[site].flatMap((k) => routes[k].in.slice(0, 1)).map((p) => ({ p }))].map((q) => ({ ...q, ok: sees(q.p, B.pos, 1.5, 0.3) })), took = []
+      for (const p of men) { const q = pool.filter((c) => !took.includes(c)).map((c) => [c, dist(p.pos, c.p) - (c.ok ? 9 : 0) + took.filter((m) => D2(m.p, c.p) < 7).length * 8 + R(0, 8)]).sort((a, b) => a[1] - b[1])[0]?.[0]; if (!q) continue; took.push(q); const f = src[took.length % src.length]; set(p, ordered('follow') ? 'follow' : 'post', ordered('follow') ? jobs[p.id].goal : q.p, { ...(ordered('follow') ? jobs[p.id] : {}), look: angle(q.p, f), run: true, lag: R(0, 0.8) }) }
       say(men[0], 'planted', { at: site })
     }
     const thief = state.players.find((p) => p.use?.k === 'defuse')
-    if (thief && !noisy) { noisy = 1; for (const p of men) if (jobs[p.id].k !== 'stay' || dist(p.pos, B.pos) < 12) set(p, 'peek', B.pos, { look: B.pos, run: true, hunt: true }); say(men[0], 'defusing', {}, 4) }
+    if (thief && !noisy) { noisy = 1; const near = [...men].sort((a, b) => dist(a.pos, B.pos) - dist(b.pos, B.pos)); near.forEach((p, i) => { if (jobs[p.id].k === 'stay' && dist(p.pos, B.pos) > 12) return; if (i < 2 || !sees(p.pos, B.pos, 1.5, 0.5)) set(p, 'peek', B.pos, { look: B.pos, run: true, hunt: true, lag: S.slow * R(0.2, 1) + i * 0.4 }); else jobs[p.id].look = B.pos }); say(men[0], 'defusing', {}, 4) }
     if (!thief) noisy = 0
   }
 
-  /* 防守：各看一路；哪边压力大就往哪边调人 */
-  function shift(s, keep = 1) {
-    const men = bots(), away = men.filter((p) => { const j = jobs[p.id]; return j && j.site !== s && j.k !== 'follow' }).sort((a, b) => dist(a.pos, heart[s]) - dist(b.pos, heart[s])), n = Math.max(0, away.length - keep), pool = shuffle(holds[s])
-    away.slice(0, n).forEach((p, i) => { const h = pool[(i + 1) % pool.length]; set(p, 'hold', h.p, { look: h.look, site: s, run: true, until: 1e9 }) }); return n
+  /* 防守：各看一路；哪边压力大就调人过去，但是一个一个来，另一个点总留人 */
+  function shift(s, most = 1) {
+    const men = bots(), away = men.filter((p) => { const j = jobs[p.id]; return j && j.site !== s && j.k !== 'follow' }).sort((a, b) => (jobs[b.id].site === 'mid') - (jobs[a.id].site === 'mid') || dist(a.pos, heart[s]) - dist(b.pos, heart[s])), taken = men.map((p) => jobs[p.id]?.goal), pool = shuffle(holds[s]).filter((h) => !taken.includes(h.p)), list = away.slice(0, most)
+    list.forEach((p, i) => { const h = pool[i] || pick(holds[s]); set(p, 'hold', h.p, { look: h.look, site: s, run: true, until: R(18, 40), lag: S.slow * R(0.4, 1.4) + i * R(0.8, 2.4) }) }); return list.length
   }
   function watch() {
     const men = bots(); if (ordered('follow') || ordered('stay')) return
     const load = { A: 0, B: 0 }; for (const i of known()) { const a = D2(i.pos, heart.A), b = D2(i.pos, heart.B); if (Math.min(a, b) < 34) load[a < b ? 'A' : 'B'] += i.bomb ? 2 : 1 }
-    for (const s of ['A', 'B']) if (load[s] >= 3 && load[other(s)] < 2 && now - (said['go' + s] ?? -99) > 9 && rand(r) < S.plan) { said['go' + s] = now; const n = shift(s, load[s] > 3 || men.length < 4 ? 0 : 1); if (n) say(men.find((p) => jobs[p.id]?.site === s) || men[0], 'help', { at: s }) }
-    // 中路的人先补过去：看见两个人往同一个点来就动，不用等到确认是主攻
-    for (const s of ['A', 'B']) if (load[s] >= 2 && load[other(s)] < 2) { const p = men.find((p) => jobs[p.id]?.site === 'mid'); if (p && rand(r) < S.plan * 0.3) { const h = pick(holds[s]); set(p, 'hold', h.p, { look: h.look, site: s, run: true, until: R(14, 30) }) } }
-    // 包点已经被冲垮：别一个个送，先在外面会合再一起打回来
     for (const s of ['A', 'B']) {
+      const n = calls[s] || 0, gap = now - (said['go' + s] ?? -99); if (load[s] < 2 || load[other(s)] >= load[s] || gap < 5 || n >= (load[s] >= 4 ? 3 : load[s] >= 3 ? 2 : 1)) continue
+      said['go' + s] = now; if (rand(r) > S.plan * 0.75) continue                                  // 有时候会判断错，不理会
+      const keep = men.filter((p) => jobs[p.id]?.site === other(s)).length, m = shift(s, keep + men.filter((p) => jobs[p.id]?.site === 'mid').length > 1 ? 1 : 0); calls[s] = n + m; if (m) say(men.find((p) => jobs[p.id]?.site === s) || men[0], 'help', { at: s })
+    }
+    // 包点已经被冲垮：附近的人先退到两个口子外面，凑够人再从不同方向打回来
+    if (stage === 'go') for (const s of ['A', 'B']) {
       const on = men.filter((p) => D2(p.pos, heart[s]) < 17).length, in2 = known(4).filter((i) => D2(i.pos, heart[s]) < 17).length
-      if (stage === 'go' && in2 >= 2 && in2 > on + 1 && rand(r) < S.plan) { go('regroup'); site = s; men.forEach((p, i) => { if (D2(p.pos, heart[s]) > 12) { const g = back[s].reduce((a, b) => (dist(p.pos, a) <= dist(p.pos, b) ? a : b)); set(p, 'back', near(g, i), { look: heart[s], site: s, run: true }) } }) }
+      if (in2 >= 2 && in2 > on + 1 && rand(r) < S.plan) { go('regroup'); site = s; men.forEach((p, i) => { if (D2(p.pos, heart[s]) > 12) flank(p, s, i, S.slow * R(0.2, 1.2) + (jobs[p.id]?.site === other(s) ? R(0.5, 3) : 0)) }); break }
     }
     if (stage === 'regroup') {
-      if ((men.every((p) => jobs[p.id]?.k !== 'back' || jobs[p.id].there) && now - since > 6) || state.timeLeft < 22 || now - since > 16) { go('push'); men.forEach((p, i) => set(p, 'take', near(plants[site][i % plants[site].length], i), { look: heart[site], hunt: true, run: true, site })) }
+      const wait = men.filter((p) => jobs[p.id]?.k === 'back')
+      if ((wait.filter((p) => jobs[p.id].there).length >= Math.min(2, wait.length) && now - since > 5) || state.timeLeft < 22 || now - since > 14) { go('push'); sweep(men, heart[site], R(0, 0.6)) }
       return
     }
-    // 站久了换个位置，免得每回合都在同一处被预瞄
-    for (const p of men) { const j = jobs[p.id]; if (j?.k === 'hold' && j.there && now - j.there > j.until) { const h = pick(holds[j.site]); if (men.some((q) => q !== p && jobs[q.id]?.goal === h.p)) { j.until += 6; continue } set(p, 'hold', h.p, { look: h.look, site: j.site, run: false, until: R(14, 30) }) } }
+    // 站久了换个位置，免得每回合都在同一处被预瞄；往前压的人到时间就退回来
+    for (const p of men) { const j = jobs[p.id]; if (j?.k === 'hold' && j.there && now - j.there > j.until) { const pool = (!j.front && rand(r) < 0.12 + mood[p.id].nerve * 0.2 && fronts[j.site]) || holds[j.site], h = pick(pool); if (men.some((q) => q !== p && jobs[q.id]?.goal === h.p)) { j.until += 4; continue } set(p, 'hold', h.p, { look: h.look, site: j.site, front: pool !== holds[j.site], run: j.front, until: R(9, 28) }) } }
   }
-  /* 回防：先会合再一起进，留够拆包的时间；没希望就保枪 */
+  /* 从哪个口子进：近的优先，但大家分开走 */
+  function flank(p, s, i, lag = 0) { const g = back[s].map((q, k) => [q, dist(p.pos, q) + bots().filter((m) => m !== p && jobs[m.id]?.k === 'back' && D2(jobs[m.id].goal, q) < 6).length * 13 + R(0, 7)]).sort((a, b) => a[1] - b[1])[0][0]; set(p, 'back', near(g, i), { look: heart[s], site: s, run: true, lag }) }
+  /* 打回来：一个人直奔目标，其余人各占一个能看到那里的角 */
+  function sweep(men, at, lag = 0) {
+    const pool = [...clear[site]].map((c) => ({ c, ok: D2(c, at) < 16 })), took = []
+    ;[...men].sort((a, b) => dist(a.pos, at) - dist(b.pos, at)).forEach((p, i) => { const q = pool.filter((k) => !took.includes(k)).map((k) => [k, dist(p.pos, k.c) - (k.ok ? 5 : 0) + took.filter((m) => D2(m.c, k.c) < 5).length * 9 + R(0, 7)]).sort((a, b) => a[1] - b[1])[0]?.[0]; if (q) took.push(q); set(p, 'take', i && q ? q.c : near(at, i), { look: at, hunt: true, run: mood[p.id].nerve > 0.3, site, lag: lag + i * R(0.4, 1.5) }) })
+  }
+  /* 回防：分头到位再一起进，留够拆包的时间；没希望就保枪 */
   function retake() {
     const B = rd.bomb, men = bots(), enemy = foes().length, all = mates().length
     if (stage !== 'back' && stage !== 'take' && stage !== 'save') {
-      go('back'); site = B.site; wins[site] += 0
-      men.forEach((p, i) => { if (ordered('follow')) return; if (dist(p.pos, B.pos) < 15) set(p, 'take', near(B.pos, i), { look: B.pos, hunt: true, run: false }); else { const q = back[site]; const g = q.reduce((a, b) => (dist(p.pos, a) <= dist(p.pos, b) ? a : b)); set(p, 'back', near(g, i), { look: heart[site], run: true }) } }); say(men[0], 'retake', { at: site })
+      go('back'); site = B.site
+      men.forEach((p, i) => { if (ordered('follow')) return; if (dist(p.pos, B.pos) < 15) set(p, 'take', near(B.pos, i), { look: B.pos, hunt: true, run: false }); else flank(p, site, i, S.slow * R(0, 1)) }); say(men[0], 'retake', { at: site })
     }
-    const need = (p) => D2(p.pos, B.pos) / 5 + (B.half ? RULES.defuse / 2 : RULES.defuse) + 0.5, run = men.filter((p) => jobs[p.id]?.k !== 'defuse')
+    const need = (p) => D2(p.pos, B.pos) / 5 + (B.half ? RULES.defuse / 2 : RULES.defuse) + 0.5
     if (stage !== 'save' && all === men.length && S.save && men.every((p) => need(p) > B.t || (enemy - all >= 3 && B.t < 22 && p.load[0])) && enemy && rand(r) < S.save * 0.2) { go('save'); say(men[0], 'save'); const far = holds[other(site)]; men.forEach((p, i) => set(p, 'save', far[i % far.length].p, { look: heart[site], run: true })) }
     if (stage === 'save') return
-    if (stage === 'back' && (men.every((p) => jobs[p.id]?.k !== 'back' || jobs[p.id].there) || B.t < 24 || now - since > 9)) { go('take'); run.forEach((p, i) => { if (!ordered('follow')) set(p, 'take', near(B.pos, i), { look: B.pos, hunt: true, run: true }) }) }
+    if (stage === 'back' && (men.every((p) => jobs[p.id]?.k !== 'back' || jobs[p.id].there) || B.t < 24 || now - since > 10)) { go('take'); if (!ordered('follow')) sweep(men.filter((p) => jobs[p.id]?.k !== 'defuse'), B.pos) }
     if (stage === 'take' && !men.some((p) => jobs[p.id]?.k === 'defuse') && !mates().some((p) => p.use)) {
       const quietNow = !known(2.5).some((i) => D2(i.pos, B.pos) < 22), p = [...men].sort((a, b) => dist(a.pos, B.pos) - dist(b.pos, B.pos))[0]
-      if (p && (D2(p.pos, B.pos) < 7 || !enemy) && (quietNow || !enemy || B.t < need(p) + 2.5)) { set(p, 'defuse', B.pos, { use: true, run: !enemy, stick: B.t < need(p) + 2 }); say(p, 'defuse') }
+      if (p && (D2(p.pos, B.pos) < 7 || !enemy) && (quietNow || !enemy || B.t < need(p) + 2.5)) { set(p, 'defuse', B.pos, { use: true, run: !enemy, stick: B.t < need(p) + 2 }); say(p, 'defuse') } else if (p && B.t < need(p) + 6 && jobs[p.id].there) set(p, 'defuse', B.pos, { use: true, run: true, stick: B.t < need(p) + 2 })
     }
     for (const p of men) if (jobs[p.id]?.k === 'defuse' && !jobs[p.id].stick && B.t < need(p) + 1) jobs[p.id].stick = true
   }
@@ -167,8 +242,9 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
     const j = jobs[p.id]; if (!j) return null
     if (j.k === 'grab') j.goal = rd.bomb.pos
     if (j.k === 'follow') { const w = state.players.find((q) => q.id === j.who); if (!w?.alive) { rd.order[team] = null; delete jobs[p.id]; isAtk(state, p) ? into(p, site) : set(p, 'hold', holds[site][0].p, { look: holds[site][0].look, site, run: true, until: 20 }); return jobs[p.id] } if (!j.at || D2(j.at, w.pos) > 2.4) { j.at = [...w.pos]; const a = w.yaw + Math.PI + (j.i - 1.5) * 0.7, l = 2.2 + (j.i % 2) * 1.4, n = nav.nearest(w.pos[0] - Math.sin(a) * -l, w.pos[2] - Math.cos(a) * -l, w.pos[1]); j.goal = n < 0 ? j.at : [nav.X(n), nav.h[n], nav.Z(n)]; j.there = 0; j.key++ } j.yaw = w.yaw + (j.i - 1.5) * 0.5 }
-    if (j.via?.length && D2(p.pos, j.via[0]) < 2.6) { j.via.shift(); j.key++ }
-    if (j.lag > 0) { j.lag -= DT; return { ...j, wait: true } }
+    if (j.via?.length && D2(p.pos, j.via[0]) < 2.6) { const at = j.via.shift(); j.key++; if (j.stop && rand(r) < j.stop && stage === 'go') { j.dwell = R(0.8, 4.2); j.eyes = j.via[0] || j.goal } void at }
+    if (j.lag > 0) { if (state.phase === 'live') j.lag -= DT; return { ...j, wait: true, look: j.k === 'route' ? j.via?.[0] || j.look : j.look } }
+    if (j.dwell > 0) { j.dwell -= DT; return { ...j, wait: true, look: j.eyes } }      // 路上停下来架一会儿
     if (!j.via?.length && D2(p.pos, j.goal) < 1.1 && Math.abs(p.pos[1] - j.goal[1]) < 1.3) j.there ||= now
     return j
   }
@@ -185,6 +261,7 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   /* 队友倒下：凶手的大概位置全队都知道 */
   function event(e) {
     if (e.t !== 'kill') return
+    { const d = state.players.find((p) => p.id === e.id); if (d?.team === team) lost++; else if (d) won = [...d.pos] }
     const v = state.players.find((p) => p.id === e.id), k = state.players.find((p) => p.id === e.by); if (v?.team === team && k && k.team !== team) { intel[k.id] = { pos: [...k.pos], t: now }; say(bots()[0], 'down', { at: zoneOf(v.pos) }, 7) }
   }
 
@@ -201,5 +278,7 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
     if (last || (rd.loss[team] === 0 && m >= 1900) || next < 3300 || rand(r) > S.plan) { if (gun) return p.armor < 20 && m >= PRICE.light ? 'light' : null; for (const g of ['b5', 's9', 'g12']) if (m >= PRICE[g] + PRICE.light) return g; return p.armor < 20 && m >= PRICE.light && last ? 'light' : p.load[1] === 'p9' && last && m >= 800 ? 'r44' : null }
     return null
   }
-  return { tick, job, loot, seen, spot, event, shop, talk, get plan() { return { site, style, stage, jobs, intel } }, skill: S }
+  /* 追一个跑掉的敌人时，最多两个人去，其余的人守住自己的位置 */
+  const chase = (p, at) => bots().filter((q) => q !== p && dist(q.pos, at) < dist(p.pos, at)).length < 2
+  return { tick, job, chase, loot, seen, spot, event, shop, talk, get plan() { return { site, style, stage, jobs, intel } }, skill: S }
 }

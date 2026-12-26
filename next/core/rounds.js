@@ -3,12 +3,12 @@
  * team 是固定的两队（0 是玩家这边），rd.atk 是本回合进攻的那一队，换边只改这个数。 */
 import { BODY, BTN, DT } from './constants.js'
 import { WEAPONS } from './weapons.js'
-import { clamp, rand } from './math.js'
+import { clamp, lerp, rand } from './math.js'
 
 export const RULES = {
   buy: 15, ready: 2, round: 100, fuse: 40, plant: 4, defuse: 7, after: 5,              // 秒；ready：真人都准备好以后还剩几秒
   start: 800, cap: 9000, win: 3000, loss: [1900, 2400, 2900], kill: 200, planted: 300, extra: 5000,      // 钱；extra 是加时每回合的钱
-  reach: 1.5, grab: 1.1, blast: [9, 24],                                              // 拆弹、捡东西的距离；爆炸在 9 米内必死，24 米外没事
+  reach: 1.5, grab: 1.6, blast: [9, 24],                                              // 拆弹、捡东西的距离；爆炸在 9 米内必死，24 米外没事
 }
 export const PRICE = { p9: 0, r44: 800, g12: 850, l7: 950, s9: 1600, a12: 1850, b5: 2050, d8: 2250, nx4: 2900, kv7: 2900, h6: 3200, x50: 4700, light: 400, heavy: 1000 }
 export const ARMOR = { light: 25, heavy: 50 }
@@ -111,14 +111,29 @@ export function createRounds(world, state, { place, draw, hurt }) {
     if (p.cur === 1) p.mags[1] = p.mag; p.load[0] = g.gun; p.mags[0] = g.mag; p.cur = 0; draw(p); ev.push({ t: 'take', id: p.id, gun: g.gun })
   }
 
+  /* 够得着的枪：脚边的，或者两米多以内正看着的 */
+  function reachable(p) {
+    const e = [p.pos[0], p.pos[1] + lerp(BODY.eyeStand, BODY.eyeCrouch, p.crouch), p.pos[2]], f = [-Math.sin(p.yaw) * Math.cos(p.pitch), Math.sin(p.pitch), -Math.cos(p.yaw) * Math.cos(p.pitch)]; let g = null, bs = 9
+    for (const q of rd.drops) {
+      if (q.wait > 0) continue
+      const d = [q.pos[0] - e[0], q.pos[1] + 0.12 - e[1], q.pos[2] - e[2]], l = Math.hypot(...d) || 1, c = (d[0] * f[0] + d[1] * f[1] + d[2] * f[2]) / l, foot = near(p, q.pos, RULES.grab), aim = c > 0.94 && l < 3.1
+      if (!foot && !aim) continue
+      const v = far(p, q) - (aim ? 2.5 * (c - 0.6) : 0); if (v >= bs) continue
+      if (!foot || far(p, q) > 1) { const u = d.map((k) => k / l); if (world.raycast(e, u, l).t < l - 0.25) continue }      // 隔着墙的不算
+      bs = v; g = q
+    }
+    return g
+  }
+
   /* 每个活着的玩家每个 tick 一次；返回 true 表示正忙着装弹或拆弹，不能走也不能开枪 */
   function act(p, c, ev) {
     if (c.order !== undefined) { rd.order[p.team] = c.order ? { k: c.order, by: p.id, at: state.tick, pos: [...p.pos] } : null; ev.push({ t: 'order', id: p.id, k: c.order }) }
     if (c.buy) buy(p, c.buy, ev)
-    const b = c.buttons, use = !!(b & BTN.USE), press = use && !p.useHeld, B = rd.bomb; p.useHeld = use
+    const b = c.buttons, use = !!(b & BTN.USE), press = use && !p.useHeld, tap = !use && p.useHeld && p.useT < 0.25, B = rd.bomb; p.useT = use ? (press ? 0 : p.useT + DT) : p.useT || 0; p.useHeld = use
     if (b & BTN.DROP && !p.dropHeld) drop(p, ev); p.dropHeld = !!(b & BTN.DROP)
-    if (state.phase === 'buy') { if (press) p.ready = true; return false }
-    if (state.phase !== 'live') { p.use = null; return false }
+    const g = reachable(p), grab = () => { p.near = g ? g.uid : 0; if (!g || !(press || tap || (!p.load[0] && g.from !== p.id && near(p, g.pos, RULES.grab)))) return false; const i = p.bag.findIndex((b) => b.slot === 0); if (i >= 0) p.bag.splice(i, 1); take(p, g, ev); return true }
+    if (state.phase === 'buy') { if (!grab() && press) p.ready = true; return false }
+    if (state.phase !== 'live') { p.use = null; if (state.phase === 'after') grab(); return false }
     const plant = B.st === 'held' && B.id === p.id && siteAt(p.pos), defuse = B.st === 'live' && !isAtk(state, p) && near(p, B.pos, RULES.reach)
     if (use && p.ground && !p.climb && (plant || defuse)) {
       const k = plant ? 'plant' : 'defuse'
@@ -136,8 +151,7 @@ export function createRounds(world, state, { place, draw, hurt }) {
     }
     if (p.use) { ev.push({ t: 'stop', id: p.id }); p.use = null }
     if (B.st === 'loose' && isAtk(state, p) && near(p, B.pos, RULES.grab) && !(B.wait > 0 && B.from === p.id)) { Object.assign(B, { st: 'held', id: p.id }); ev.push({ t: 'bombtake', id: p.id }) }
-    let g = null; for (const q of rd.drops) if (near(p, q.pos, RULES.grab) && !(q.wait > 0) && (!g || far(p, q) < far(p, g))) g = q
-    p.near = g ? g.uid : 0; if (g && (press || (!p.load[0] && g.from !== p.id))) take(p, g, ev)
+    grab()
     return false
   }
 

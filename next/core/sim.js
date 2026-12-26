@@ -86,7 +86,7 @@ export function createSim(world, state) {
       pos: [best.x, best.y, best.z], vel: [0, 0, 0], yaw: best.yaw, pitch: 0, ground: true, crouch: 0,
       hp: BODY.hp, armor: BODY.armor, alive: true, invuln: MATCH.invuln, reloadT: 0, cool: 0, want: 0, burst: 0,
       ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, holdP: 0, holdY: 0, stepD: 0, killer: null,
-      run: 0, low: 0, dash: RUN.dashT, slide: 0, lie: 0, slideCd: 0, duckHeld: true, leap: false, climb: null,
+      run: 0, low: 0, dash: RUN.dashT, slide: 0, lie: 0, slideCd: 0, duckHeld: true, leap: false, climb: null, safe: null,
     })
     refill(p)
   }
@@ -254,6 +254,8 @@ export function createSim(world, state) {
         pos[1] = g2; vel[1] = 0; p.ground = true
       } else pos[1] = y
     }
+    // 兜底：万一从哪条缝掉到地面以下，送回刚才站稳的地方
+    if (pos[1] < -3 && p.safe) { pos[0] = p.safe[0]; pos[1] = p.safe[1]; pos[2] = p.safe[2]; vel[0] = vel[1] = vel[2] = 0; p.ground = true; p.slide = 0 } else if (p.ground) p.safe = [...pos]
     if (p.ground && !p.slide) {
       p.stepD += Math.hypot(pos[0] - ox, pos[2] - oz)
       const now = Math.hypot(vel[0], vel[2]), loud = now > full * 0.62
