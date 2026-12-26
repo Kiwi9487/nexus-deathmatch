@@ -42,7 +42,7 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
     const o = rd.order[team]; site = o?.k === 'A' || o?.k === 'B' ? o.k : rand(r) < clamp(wins.A / (wins.A + wins.B), 0.38, 0.62) ? 'A' : 'B'
     isAtk(state, { team }) ? attack() : defend()
   }
-  const LANES = { A: ['cliff', 'pipe', 'window'], B: ['tunnel', 'shaft', 'boiler'] }
+  const LANES = { A: [], B: [] }; for (const k in tac.routes) LANES[tac.routes[k].site].push(k)
   /* 按权重抽一个，上回合用过的少抽到 */
   const draw = (table, prev) => { const l = Object.entries(table).map(([k, v]) => [k, k === prev ? v * 0.25 : v]); let x = rand(r) * l.reduce((a, q) => a + q[1], 0); for (const [k, v] of l) if ((x -= v) <= 0) return k; return l[0][0] }
   /* 进攻的几种打法。每项是 [走哪条线, 任务]：main 主攻，fake 佯攻，lurk 单摸，info 先占地盘再定打哪边。
