@@ -10,7 +10,7 @@
 流水线顺序：
 
 1. `fetch.py`、`hero2k.py` 从 Poly Haven 下载模型、贴图、天空。
-2. 大地图：`map_harbor.py`、`map_oldtown.py` 用 `mapkit.py` 的部件库摆场景，每个脚本就是一张地图；`bakemap.py <地图> 3072 24 <步骤>` 依次跑 `uv`、`probe`、`vc`、`lm:b_ind`、`lm:b_sky`（4 核共约 15 分钟）；`exportmap.py <地图>` 输出 `next/core/maps/<地图>.js`（碰撞、出生点）、天空、探针和光照贴图；`mapx.mjs <地图>` 压缩几何和贴图，贴图放进各地图共用的 `public/next/map/{hi,lo}`；最后 `capture` 重拍反射，再在 `next/core/maps/index.js` 登记。
+2. 大地图：`map_harbor.py`、`map_oldtown.py` 用 `mapkit.py` 的部件库摆场景，每个脚本就是一张地图；`bakemap.py <地图> 3072 24 <步骤>` 依次跑 `uv`、`probe`、`vc`、`lm:b_ind`、`lm:b_sky`（4 核共约 15 分钟）；`exportmap.py <地图>` 输出 `next/core/maps/<地图>.js`（碰撞、出生点）、天空、探针和光照贴图；`mapx.mjs <地图>` 压缩几何和贴图，贴图放进各地图共用的 `public/next/map/{hi,lo}`；最后 `capture` 重拍反射，再在 `next/core/maps/index.js` 登记（`menu` 是主菜单里人物的站位和朝向，左侧七米内别有东西挡镜头），并从高处拍一张 768×432 的 `thumb.webp` 给选图用。
 3. 旧厂院是最早的一张，用的是单独一套脚本：`build_map.py`、`bake.py 2048 48`、`export_map.py`、`export_light.py`、`sky.py`。
 4. `guns.py`（用 `gunkit.py` 的零件库，一把枪一个函数）加 `gunfin.py` 建模并烘焙 11 把枪，`rifle.py`、`rifle_bake.py` 是最早的 NX-4，`packguns.mjs` 压缩成 `public/next/gun/<枪>.{hi,lo,tp}.glb`；`lab.html` 控制台的 `icon('枪')` 渲染菜单图标；`chartex.py`、`char.py` 处理 Rocketbox 的 `Police_Male_02` 角色与动作。
    外观（`next/client/assets.js` 的 `CAST`）由 `cast.py` 处理 Rocketbox 的其他角色，`packcast.mjs` 压缩成 `public/next/cast/`。

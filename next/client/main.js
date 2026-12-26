@@ -100,7 +100,7 @@ async function enter(m, id) {
   const map = MAPS[id]; mapId = id; stage.setMap(m); audio.scene(map.sound); ses.setMap(map); resize()
   while (chars.length < Math.max(...map.enemies)) { const c = new Character(kit, stage.q); stage.scene.add(c.root); chars.push(c) }
   for (const c of [...chars, body]) c.ground = (x, z, y) => ses.world.groundAt(x, z, y)                        // 上楼梯时脚踩在台阶上
-  apply(); dress(); poser = chars[0]; IDLE.pos = [map.pose[0] - map.size[0] / 2, 0, map.size[1] / 2 - map.pose[1]]
+  apply(); dress(); poser = chars[0]; IDLE.pos = [map.menu.at[0], 0, map.menu.at[1]]
   for (const c of [...chars, body]) c.root.visible = true
   // 贴图在载入时就分批传进显存：打起来不会边走边传，内存里的副本也能马上释放
   for (let i = 0; i < m.textures.length; i++) { stage.r.initTexture(m.textures[i]); if (i % 12 === 11) await new Promise((r) => setTimeout(r)) }
@@ -373,16 +373,18 @@ function battle(dt, over) {
   stage.render(time, { showView: me.alive && !scoped && !over.veil, casters, near: new THREE.Vector3(m.pos[0], m.pos[1] + 0.6, m.pos[2]), far: new THREE.Vector3(m.pos[0], m.pos[1] + 1, m.pos[2]).addScaledVector(ahead, 9), ...over })
 }
 const IDLE = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, crouch: 0, ads: 0, ground: true, reloadT: 0 }
-function menuScene(dt, hand = false) {
-  const cam = stage.camera, w = innerWidth / innerHeight, t = time * 0.07, tall = w < 1
-  const yw = MAPS[mapId].menuYaw + Math.sin(t) * 0.05, sx = -Math.sin(yw), sz = -Math.cos(yw)                 // 镜头在人物正前偏侧
-  cam.position.set(IDLE.pos[0] + sx * 3.5, 1.38 + Math.sin(t * 0.7) * 0.05, IDLE.pos[2] + sz * 3.5)
-  cam.fov = tall ? 58 : 40; const off = tall ? 0 : 1.05; cam.lookAt(IDLE.pos[0] - sz * off, tall ? 0.7 : 1.2, IDLE.pos[2] + sx * off); cam.updateProjectionMatrix(); cam.updateMatrixWorld()
+/* 主菜单的镜头：人物站在右侧，膝盖以下藏进底栏；机位和站位每张地图单独选（core/maps 的 menu），左边要留出干净的背景放标题 */
+function menuScene(dt, hand = false, peek = false) {
+  const cam = stage.camera, w = innerWidth / innerHeight, t = time * 0.07, tall = w < 1, M = MAPS[mapId].menu
+  const D = tall ? 5 : 3.9, yw = M.yaw + Math.sin(t) * 0.035, sx = -Math.sin(yw), sz = -Math.cos(yw)
+  cam.position.set(IDLE.pos[0] + sx * D, 1.22 + Math.sin(t * 0.7) * 0.03, IDLE.pos[2] + sz * D)
+  cam.fov = 30; const at = tall ? 0 : peek ? 0.6 : clamp(0.36 + w * 0.05, 0.42, 0.46), off = at * w * Math.tan(cam.fov * RAD / 2) * D      // at：人物偏离画面中心多少（半宽为 1）
+  cam.lookAt(IDLE.pos[0] - sz * off, tall ? 0.98 : 1.04, IDLE.pos[2] + sx * off); cam.updateProjectionMatrix(); cam.updateMatrixWorld()
   IDLE.yaw = yw + 0.33; IDLE.pitch = -0.12; IDLE.gun = prefs.loadout[0]; poser.root.visible = true; poser.rimU.value.w = opt.rim === 'off' || !hand ? 0 : 0.5; poser.detail(3); poser.update(IDLE, dt, time)
   contacts([poser], cam.position); fx.update(dt); alive.update(dt); stage.look(probes, dt)
   // 调持枪位置时，在菜单里也把枪拿出来
   if (hand) { stage.vcam.fov = 54; stage.vcam.updateProjectionMatrix(); vm.update({ gun: prefs.loadout[0], mag: 1, pos: IDLE.pos, vel: [0, 0, 0], yaw: 0, crouch: 0, ads: 0, ground: true, reloadT: 0, equipT: 0 }, { dx: 0, dy: 0 }, cam, dt, time); vm.cues.length = 0 }
-  return { showView: hand, casters: [poser.root], near: new THREE.Vector3(IDLE.pos[0], 0.9, IDLE.pos[2]) }
+  return { showView: hand, casters: [poser.root], near: new THREE.Vector3(IDLE.pos[0], 0.9, IDLE.pos[2]), focus: peek ? null : { who: poser.root, dist: D, k: 1 } }      // 调画面的设置页要看清背景，不虚化
 }
 function frame(now) {
   requestAnimationFrame(frame)
@@ -397,14 +399,14 @@ function overlay(dt) {
   document.body.classList.toggle('open', on); document.body.classList.toggle('hudon', v === 'settings' && ui.tab === 'show')      // 面板打开时收起战斗界面，只有调界面大小时留着看
   // 调持枪位置时把枪挪到面板右边，别被选项挡住
   if (peek && ui.tab === 'show' && innerWidth > innerHeight) stage.vcam.setViewOffset(innerWidth, innerHeight, -innerWidth * (opt.side === 'left' ? 0.5 : 0.1), 0, innerWidth, innerHeight); else if (stage.vcam.view?.enabled) stage.vcam.clearViewOffset()
-  veil = on && !peek ? Math.min(1, veil + dt * 6) : Math.max(0, veil - dt * 7); if (v !== 'arsenal') return { veil, hand: peek && ui.tab === 'show' }
+  veil = on && !peek ? Math.min(1, veil + dt * 6) : Math.max(0, veil - dt * 7); if (v !== 'arsenal') return { veil, peek, hand: peek && ui.tab === 'show' }
   const r = ui.stand(); const w = innerWidth, h = innerHeight; return { veil, spot: [(r.left + r.width / 2) / w, 1 - (r.top + r.height * 0.5) / h, h / w, Math.min(1, veil)], show: (cam) => vm.show(ui.shown, r, ui.spin, cam, SUN_DIR, studio(), dt) }
 }
 /* 展示台的环境光取地图里人物站位的那一份 */
 const studio = () => { const o = Array.from({ length: 6 }, () => new THREE.Vector3()); probes.sample(IDLE.pos[0], IDLE.pos[2], o); for (const v of o) v.multiplyScalar(1.7); return o }
 function step(dt, ms = 16) {
   time += dt; touch.update(); const over = overlay(dt)
-  if (game.state === 'menu') stage.render(time, { ...menuScene(dt, over.hand), ...over }); else battle(dt, over)
+  if (game.state === 'menu') stage.render(time, { ...menuScene(dt, over.hand, over.peek), ...over }); else battle(dt, over)
   input.endFrame(); keys.end(); ui.demo(time); if (inMatch()) keep.tick(dt, record)
   fpsN++; fpsT += ms; if (fpsT > 500) { ui.fps(Math.round(fpsN * 1000 / fpsT)); fpsN = fpsT = 0 }
   if (ms < 250) stage.adapt(ms)

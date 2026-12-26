@@ -49,6 +49,7 @@ export class UI {
     root.addEventListener('click', (e) => {
       const b = e.target.closest('[data-do]'); if (performance.now() - (this.swallow || -999) < 400) { this.swallow = 0; return }
       if (!b) return      // 改键时按下的左键不算点击
+      if (e.detail) b.blur()      // 用鼠标点的不留焦点框，键盘操作的保留
       on.click(); const [a, v] = b.dataset.do.split(':'); this[a] ? this[a](v, b) : on[a]?.(v)
     })
     root.addEventListener('input', (e) => this.typed(e, false)); root.addEventListener('change', (e) => this.typed(e, true))
@@ -68,21 +69,23 @@ export class UI {
 
   _full() { return touchy() || !document.fullscreenEnabled ? '' : `<button class="fs" data-do="full"><span>${s('fullOn')}</span><span>${s('fullOff')}</span></button>` }
   _seg(act, list, cur) { return `<div class="seg">${list.map(([v, l]) => `<button data-do="${act}:${v}" class="${String(v) === String(cur) ? 'on' : ''}" aria-pressed="${String(v) === String(cur)}">${l}</button>`).join('')}</div>` }
+  /* 主菜单：上面一条是模式和次要入口，左下是地图，底栏从左到右是对手、武器、开始 */
   menu(show = true) {
-    this.view = show ? 'menu' : null; this.el.menu.hidden = !show; if (!show) return
+    const E = this.el.menu, fresh = E.hidden, was = E.contains(document.activeElement) && document.activeElement.dataset.do
+    this.view = show ? 'menu' : null; E.hidden = !show; if (!show) return
     document.documentElement.lang = settings.lang
-    const m = MAPS[prefs.map]
-    this.el.menu.innerHTML = `
-      <header><h1>NEXUS</h1><nav>${this._full()}<button data-do="settings:menu">${s('settings')}</button><button data-do="credits">${s('credits')}</button>${globalThis.__nxFiles ? '' : `<a href="./classic/">${s('classic')}</a>`}${this._seg('lang', LANGUAGES.map((l) => [l.code, l.label]), settings.lang)}</nav></header>
-      <main>
-        <h2>${s('maps')[prefs.map][0]}</h2><p class="sub">${s('maps')[prefs.map][1]}</p>
-        <div class="maps" role="group" aria-label="${s('map')}">${Object.keys(MAPS).map((k) => `<button data-do="map:${k}" class="${k === prefs.map ? 'on' : ''}" aria-pressed="${k === prefs.map}"><img src="${imageUrl(`map/${k}/thumb.webp`)}" alt=""><b>${s('maps')[k][0]}</b></button>`).join('')}</div>
-        <div class="opt"><span>${s('diff')}</span>${this._seg('level', ['easy', 'normal', 'hard', 'elite'].map((k) => [k, s(k)]), prefs.level)}<small>${s('d' + prefs.level[0].toUpperCase() + prefs.level.slice(1))}</small></div>
-        <div class="opt"><span>${s('enemies')}</span>${this._seg('count', m.enemies.map((k) => [k, k]), enemies())}</div>
-        <button class="arms" data-do="arsenal:menu" aria-label="${s('arms')}">${prefs.loadout.map((g) => `<i>${icon(g)}<b>${WEAPONS[g].name}</b></i>`).join('')}<em>${s('change')}</em></button>
-        <p class="rotate">${s('rotateHint')}</p>
-        <div class="start"><button class="go" data-do="play">${s('play')}</button><p>${s('sub')}<br>${s('first', { n: MATCH.firstTo })}</p></div>
-      </main>`
+    const m = MAPS[prefs.map], [name, about] = s('maps')[prefs.map], cap = (k) => k[0].toUpperCase() + k.slice(1)
+    E.innerHTML = `
+      <header><h1>NEXUS</h1><div class="mode"><b>${s('sub')}</b></div>
+        <nav>${globalThis.__nxFiles ? '' : `<a class="minor" href="./classic/">${s('classic')}</a>`}<button class="minor" data-do="credits">${s('credits')}</button><button data-do="settings:menu">${s('settings')}</button>${this._full()}<div class="langs">${LANGUAGES.map((l) => `<button data-do="lang:${l.code}" class="${l.code === settings.lang ? 'on' : ''}" aria-pressed="${l.code === settings.lang}" aria-label="${l.label}" lang="${l.code}">${l.code === 'zh' ? '中文' : l.code.toUpperCase()}</button>`).join('')}</div></nav></header>
+      <main><h2>${name}</h2><p class="sub">${about}</p>
+        <div class="maps" role="group" aria-label="${s('map')}">${Object.keys(MAPS).map((k) => `<button data-do="map:${k}" class="${k === prefs.map ? 'on' : ''}" aria-pressed="${k === prefs.map}"><img src="${imageUrl(`map/${k}/thumb.webp`)}" alt="" draggable="false"><b>${s('maps')[k][0]}</b></button>`).join('')}</div></main>
+      <div class="deck"><p class="rotate">${s('rotateHint')}</p>
+        <div class="cell"><p>${s('diff')}</p>${this._seg('level', ['easy', 'normal', 'hard', 'elite'].map((k) => [k, s(k)]), prefs.level)}<small>${s('d' + cap(prefs.level))}</small></div>
+        <div class="cell"><p>${s('enemies')}</p>${this._seg('count', m.enemies.map((k) => [k, k]), enemies())}<small>${s('goal', { n: MATCH.firstTo })}</small></div>
+        <button class="cell arms" data-do="arsenal:menu" aria-label="${s('arms')}: ${prefs.loadout.map((g) => WEAPONS[g].name).join(', ')}. ${s('change')}">${prefs.loadout.map((g) => `<i><span>${s(WEAPONS[g].cls)}</span>${icon(g)}<b>${WEAPONS[g].name}</b></i>`).join('')}<em>${s('change')}</em></button>
+        <button class="go" data-do="play">${s('play')}</button></div>`
+    E.classList.toggle('in', fresh); if (was) $(`[data-do="${was}"]`, E)?.focus({ preventScroll: true })      // 改选项时整页重排，不重播进场动画，键盘焦点留在原处
   }
   /* 选枪：点一把立即生效；战斗中打开时另有“继续” */
   arsenal(from) {
