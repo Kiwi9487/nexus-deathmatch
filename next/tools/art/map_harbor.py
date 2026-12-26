@@ -10,7 +10,7 @@ P=[RED,BLUE,TEALP,OCH,GREY]
 plane('g_yard',-9,8.2,W+9,D,0,ASP,4); plane('g_quay',0,.6,W,7.6,0,QUAY,3)
 cube('kerb_rail',W/2,7.9,-.02,W/2,.32,.02,CWL,uv=2)
 for y in (7.75,8.05): cube('kerb_r2',W/2,y,-.004,W/2,.035,.012,STEEL,dens=.4)
-cube('kerb_edge',W/2,.3,-.35,W/2,.32,.40,CWL,uv=2,bev=.03,dens=.8); cube('back_quay',W/2,.02,-2.4,W/2,.05,1.8,CWL,uv=2,dens=.4); box(W/2,D/2-.0,-.5,W/2+4,D/2+4,.5,0,'concrete')
+cube('kerb_edge',W/2,.3,-.35,W/2,.32,.40,CWL,uv=2,bev=.03,dens=.8); cube('back_quay',W/2,.02,-2.4,W/2,.05,1.8,CWL,uv=2,dens=.4); box(W/2,D/2+2,-.5,W/2+4,D/2+2,.5,0,'concrete')      # 南边齐着岸线，朝海里打的子弹不会停在水面上空
 WAT=flat('water',(.02,.05,.06),.08); w=poly('water',[(-160,-220,-2.4),(220,-220,-2.4),(220,.05,-2.4),(-160,.05,-2.4)],[(0,1,2,3)],WAT,.01,8)
 for x in range(4,60,7):       # 系船柱与轮胎护舷
     lathe('bollard',x,.75,0,[(.24,0),(.24,.06),(.15,.10),(.14,.32),(.24,.40),(.25,.47),(.17,.53),(0,.54)],YEL if x%2 else STEEL,16,.5); box(x,.75,.27,.17,.17,.27,0,'metal')

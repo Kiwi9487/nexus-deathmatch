@@ -55,6 +55,10 @@ def put(kit,part,M,mat=None,dens=1.0,raw=True):
     o.matrix_world=M@L; o['dens']=dens; INST.append(o); return o
 
 def T(x,y,z=0,r=0,s=1): return Matrix.Translation((x,y,z))@Matrix.Rotation(math.radians(r),4,'Z')@Matrix.Scale(s,4)
+LAYERS={      # 异形道具按轮廓分层：(中心 x, y, z, 半长, 半宽, 半高)，由 mapkit.slabs 量出
+ 'covered_car':[(-0.007,0.049,0.054,0.801,1.521,0.054),(-0.004,-0.081,0.163,0.804,1.826,0.054),(0.005,0.017,0.543,0.897,2.186,0.326),(-0.007,0.228,0.924,0.818,1.905,0.054),(-0.003,0.5,1.196,0.773,1.496,0.217)],
+ 'concrete_road_barrier':[(0,0.001,0.104,0.772,0.318,0.104),(0,-0.005,0.26,0.772,0.236,0.052),(-0.001,-0.003,0.572,0.771,0.167,0.26)],
+ 'concrete_road_barrier_02':[(-0.005,-0.001,0.222,0.779,0.22,0.222),(0.006,-0.029,0.665,0.775,0.164,0.222),(0.017,-0.056,0.944,0.764,0.097,0.055),(-0.059,-0.062,1.055,0.682,0.078,0.055)]}
 def prop(kit,x,y,z=0,r=0,s=1,parts=None,col=True,mat='wood',dens=.6,shrink=.0,wall=None):
     """整件道具：以底面中心为锚点"""
     d=load(kit); ps=parts or list(d)
@@ -64,7 +68,9 @@ def prop(kit,x,y,z=0,r=0,s=1,parts=None,col=True,mat='wood',dens=.6,shrink=.0,wa
     if wall: c=((lo[0]+hi[0])/2,hi[1],lo[2])       # 背面贴墙
     M=T(x,y,z,r,s)@Matrix.Translation([-v for v in c])
     for n in ps: put(kit,n,M,dens=dens,raw=False)
-    if col:
+    if col and kit in LAYERS:
+        for (a,b,c,hx,hy,hz) in LAYERS[kit]: v=Matrix.Rotation(math.radians(r),4,'Z')@Vector((a*s,b*s,0)); box(x+v.x,y+v.y,z+c*s,hx*s-shrink,hy*s-shrink,hz*s,r,mat)
+    elif col:
         h=[(hi[k]-lo[k])/2*s for k in range(3)]
         cy=0 if not wall else -h[1]
         q=Matrix.Rotation(math.radians(r),4,'Z')@Vector((0,cy,0))
@@ -270,13 +276,12 @@ plane('pavfloor',X0+.05,Y0+.05,X1-.05,Y1-.05,.015,HAN,3)
 # 屋顶：四块板围出 1.8x1.8 天窗
 sx0,sx1,sy0,sy1=14.1,15.9,11.1,12.9
 for (a,b,c,e) in ((X0,Y0,X1,sy0),(X0,sy1,X1,Y1),(X0,sy0,sx0,sy1),(sx1,sy0,X1,sy1)):
-    cube('roof',(a+c)/2,(b+e)/2,3.12,(c-a)/2,(e-b)/2,.12,CWL,dens=.6,uv=2)
+    cube('roof',(a+c)/2,(b+e)/2,3.12,(c-a)/2,(e-b)/2,.12,CWL,dens=.6,uv=2); box((a+c)/2,(b+e)/2,3.12,(c-a)/2,(e-b)/2,.12,0,'concrete')
 for i in range(4): cube('bar',sx0+.36*(i+1),12,3.2,.014,.92,.02,STEEL,dens=.3)
 for x in (13.3,16.7): cube('beam',x,12,2.94,.07,2.62,.09,STEEL,dens=.5)
 for (cx,cy,hx,hy) in ((X1-.2,Y0+.25,.2,.25),(X1-.2,12,.2,.5),(X1-.2,Y1-.25,.2,.25),(X0+.2,Y0+.25,.2,.25),(X0+.2,12,.2,.5),(X0+.2,Y1-.25,.2,.25),(X0+.25,Y1-.2,.25,.2),(16.25,Y1-.2,1.75,.2),(15,Y0+.2,3,.2)):
     box(cx,cy,1.6,hx,hy,1.6,0,'brick')
 for (cx,cy,hx,hy) in ((X1-.2,12,.2,3),(X0+.2,12,.2,3),(15,Y1-.2,3,.2)): box(cx,cy,2.95,hx,hy,.35,0,'brick')
-box(15,12,3.6,3,3,.4,0,'brick')
 
 # ===== 青绿色隔墙（西南） =====
 def lowwall(x,y,hx,hy,h):
