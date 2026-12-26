@@ -50,7 +50,7 @@ export class Hurt {
   }
   beat() { this.beatK = 1 }
   /* 镜头离开身体（阵亡）或重生时，血点很快退掉 */
-  wipe(now) { if (now) { this.d = []; this.i = 0; this.flash = this.low = this.x = this.vx = this.beatK = 0 } else for (const o of this.d) o.life = Math.min(o.life, o.t + 0.3) }
+  wipe(now) { if (now) { this.d = []; this.lens.visible = false; this.i = 0; this.flash = this.low = this.x = this.vx = this.beatK = 0 } else for (const o of this.d) o.life = Math.min(o.life, o.t + 0.3) }
   /* hp：0 到 100；返回镜头侧倾的弧度 */
   update(dt, hp, alive, time) {
     this.now += dt; const h = Math.min(dt, 0.033), want = alive ? clamp((52 - hp) / 42, 0, 1) : 0
