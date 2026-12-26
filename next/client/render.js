@@ -72,7 +72,7 @@ export class Post {
         for (int i = 0; i < 9; i++) { float f = float(i) / 8.0, k = 1.0 - f * 0.55; vec2 q = v + d * f; vec4 c = texture2D(t, clamp(q, 0.001, 0.999)); vec2 e = (q - sun.xy) * vec2(sun.z, 1.0);
           a += k * (first > 0.5 ? (1.0 - c.a) * exp(-dot(e, e) * 5.0) : c.r); w += k; }
         vec2 h = (v - sun.xy) * vec2(sun.z, 1.0); gl_FragColor = vec4(a / w * (first > 0.5 ? 1.0 : exp(-dot(h, h) * 2.6)), 0.0, 0.0, 1.0); }`, { t: { value: null }, sun: { value: new THREE.Vector3() }, len: { value: 1 }, first: { value: 1 } })
-    this.fm = mk(`varying vec2 v; uniform sampler2D t; uniform sampler2D b; uniform sampler2D ray; uniform vec3 rayC; uniform vec2 px; uniform float time, hurt, dead, sharp, eye, glow, grain;
+    this.fm = mk(`varying vec2 v; uniform sampler2D t; uniform sampler2D b; uniform sampler2D ray; uniform vec3 rayC; uniform vec2 px; uniform float time, low, dead, sharp, eye, glow, grain;
       ${TONE}
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233)) + time) * 43758.5453); }
       vec3 g(vec2 u){ return nxTone((texture2D(t, u).rgb + texture2D(b, u).rgb * glow) * eye + texture2D(ray, u).r * rayC); }
@@ -80,13 +80,17 @@ export class Post {
         vec3 c = g(v);
         if (sharp > 0.0) { vec3 n = (g(v + vec2(px.x, 0.0)) + g(v - vec2(px.x, 0.0)) + g(v + vec2(0.0, px.y)) + g(v - vec2(0.0, px.y))) * 0.25; c = clamp(c + clamp(c - n, -0.12, 0.12) * sharp, 0.0, 1.0); }
         vec2 q = v - 0.5; float r2 = dot(q, q);
+        if (low > 0.01) {                                  // 血量低：四周发虚、褪色，中间保持原样
+          float k = low * smoothstep(0.045, 0.40, r2); vec2 o = q * 0.013 * k, p = vec2(-o.y, o.x) * 0.7;
+          vec3 b = (g(v - o) + g(v + o) + g(v - o * 2.0) + g(v + p) + g(v - p)) * 0.2; c = mix(c, b, min(1.0, k * 2.2));
+          c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.95, 0.93), k * 0.85);
+        }
         c *= 1.0 - r2 * 0.42;
         c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(0.92, 0.95, 1.0) * 0.8, dead);
-        c = mix(c, vec3(0.45, 0.02, 0.01), clamp(hurt * smoothstep(0.08, 0.5, r2), 0.0, 0.6));
         c = pow(c, vec3(1.0 / 2.2));
         c += (h(gl_FragCoord.xy) - 0.5) * grain;
         gl_FragColor = vec4(c, 1.0);
-      }`, { t: { value: null }, b: { value: null }, ray: { value: null }, rayC: { value: new THREE.Vector3() }, px: { value: new THREE.Vector2() }, time: { value: 0 }, hurt: { value: 0 }, dead: { value: 0 }, sharp: { value: 0.45 }, eye: { value: 1 }, glow: { value: 0 }, grain: { value: 0 } })
+      }`, { t: { value: null }, b: { value: null }, ray: { value: null }, rayC: { value: new THREE.Vector3() }, px: { value: new THREE.Vector2() }, time: { value: 0 }, low: { value: 0 }, dead: { value: 0 }, sharp: { value: 0.45 }, eye: { value: 1 }, glow: { value: 0 }, grain: { value: 0 } })
   }
   /* 主菜单的景深：先画世界，按离对焦点的远近虚化，再把人物清清楚楚地画在上面。第一次用到时才建缓冲 */
   focus(cam, dist, k) {
@@ -116,7 +120,7 @@ export class Post {
     this._shrink(0)
     const u = this.vm.uniforms, s = this.down[3]; u.t.value = s.texture; u.px.value.set(1 / s.width, 1 / s.height); u.k.value = k; u.spot.value.set(...(spot || [0, 0, 1, 0])); this._pass(this.vm, this.main)
   }
-  finish(time, hurt, dead, sun, sunC) {
+  finish(time, low, dead, sun, sunC) {
     let src = this._shrink(1)
     for (let i = 3; i >= 0; i--) { const u = this.um.uniforms; u.t.value = src.texture; u.b.value = this.down[i].texture; u.px.value.set(1 / src.width, 1 / src.height); this._pass(this.um, this.up[i]); src = this.up[i] }
     const f = this.fm.uniforms, R = this.rm.uniforms
@@ -127,7 +131,7 @@ export class Post {
     }
     f.ray.value = this.rays[1].texture; f.rayC.value.copy(sunC).multiplyScalar(opt.rays ? Math.max(0, sun.z) : 0)
     f.sharp.value = opt.sharp; f.glow.value = opt.bloom ? 0.055 : 0; f.grain.value = opt.grain ? 0.016 : 0.004
-    f.t.value = this.main.texture; f.b.value = src.texture; f.time.value = time % 10; f.hurt.value = hurt; f.dead.value = dead
+    f.t.value = this.main.texture; f.b.value = src.texture; f.time.value = time % 10; f.low.value = low; f.dead.value = dead
     this._pass(this.fm, null)
   }
 }

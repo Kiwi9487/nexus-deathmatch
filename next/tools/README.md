@@ -11,6 +11,7 @@
 
 1. `fetch.py`、`hero2k.py` 从 Poly Haven 下载模型、贴图、天空。
 2. 大地图：`map_harbor.py`、`map_oldtown.py` 用 `mapkit.py` 的部件库摆场景，每个脚本就是一张地图；`bakemap.py <地图> 3072 24 <步骤>` 依次跑 `uv`、`probe`、`vc`、`lm:b_ind`、`lm:b_sky`（4 核共约 15 分钟）；`exportmap.py <地图>` 输出 `next/core/maps/<地图>.js`（碰撞、出生点）、天空、探针和光照贴图；`mapx.mjs <地图>` 压缩几何和贴图，贴图放进各地图共用的 `public/next/map/{hi,lo}`；最后 `capture` 重拍反射，再在 `next/core/maps/index.js` 登记（`menu` 是主菜单里人物的站位和朝向，左侧七米内别有东西挡镜头），并从高处拍一张 768×432 的 `thumb.webp` 给选图用。
+   导出后跑 `mapfix.mjs <地图>`：删掉部件叠在一起时烘黑的面，并写出 `open.bin`（地面哪里露天，水花靠它和画面上的水洼对上），再跑 `maplo.mjs`。
 3. 旧厂院是最早的一张，用的是单独一套脚本：`build_map.py`、`bake.py 2048 48`、`export_map.py`、`export_light.py`、`sky.py`。
 4. 枪：`python3 guns.py <枪> 2048 16` 建模并烘焙一把，`python3 guns.py <枪> 0 48 side,top` 只出预览图。一把枪一个函数，零件库在 `gunkit.py`，材质、磨损和烘焙在 `gunfin.py`；4 核同时跑 3 把，每把约 5 分钟。M8 RELIC、M91 VETERAN 的主体取自 Poly Haven 的 `service_pistol`、`bolt_action_rifle_7_62`，脚本从 `src/ph/m/<模型>/` 读它们的 glTF。`node packguns.mjs <枪>` 压缩成 `public/next/gun/<枪>.{hi,lo,tp}.glb`；`lab.html` 控制台的 `icon('枪')` 渲染菜单图标。加新枪还要改：`next/core/weapons.js`（数值）、`next/client/arsenal.js` 的 `LOOK`（瞄准高度、枪口、手的位置）、`strings.js`（说明）、`audio.js`（枪声）、`next/core/bot.js`（敌人用枪表）。`chartex.py`、`char.py` 处理 Rocketbox 的 `Police_Male_02` 角色与动作。
    外观（`next/client/assets.js` 的 `CAST`）由 `cast.py` 处理 Rocketbox 的其他角色，`packcast.mjs` 压缩成 `public/next/cast/`。

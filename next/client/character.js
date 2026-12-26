@@ -5,9 +5,9 @@ import { LOOK } from './arsenal.js'
 import { POSES, Rig, basisQuat, mixPose, supportPose } from './rig.js'
 import { Legs, SIDES, footTable } from './legs.js'
 import { refine } from './skin.js'
-import { patch, probeUniform } from './shading.js'
+import { WOUNDS, patch, probeUniform, woundUniform } from './shading.js'
 import { clamp, damp, lerp, wrap } from '../core/math.js'
-import { SLIDE } from '../core/constants.js'
+import { BODY, SLIDE } from '../core/constants.js'
 import { WEAPONS } from '../core/weapons.js'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion()
@@ -32,7 +32,7 @@ export class Character {
   constructor(assets, q, self = false) {
     this.arsenal = assets.arsenal; this.q = q; this.self = self; this.clips = assets.clips; this.probes = assets.probes; this.legs = new Legs(); this.join = { p: null, q: Q(), dq: Q(), dp: V() }; this.pole = { L: V(), R: V() }
     this.root = new THREE.Group()
-    this.probe = probeUniform()
+    this.probe = probeUniform(); this.wounds = woundUniform(); this.hurts = []
     this.rimU = { value: new THREE.Vector4(1, 0.10, 0.06, 0.4) }
     this.gun = new THREE.Group()
     this.guns = {}; this.hold('nx4')
@@ -49,11 +49,13 @@ export class Character {
     if (this.body) { this.root.remove(this.body); this.body.traverse((o) => { if (o.isMesh) { o.material.dispose(); o.skeleton?.dispose() } }) }
     this.skin = skin; this.body = clone(skin.scene)
     this.fine = []; const list = []; this.body.traverse((o) => { if (o.isMesh) list.push(o) })
+    this.body.updateMatrixWorld(true); const flat = this.body.matrixWorld.clone().invert(); this.rest0 = {}; this.body.traverse((o) => { if (o.isBone) this.rest0[o.name] = flat.clone().multiply(o.matrixWorld) })
     for (const o of list) {
       const g = o.geometry, fine = this.q.fine && !this.self && o.isSkinnedMesh && !o.material.transparent
       if (g.attributes.color) { g.setAttribute('ao', g.attributes.color); g.deleteAttribute('color') }
       o.frustumCulled = false
-      o.material = patch(o.material.clone(), 'probe', { taps: Math.min(this.q.taps, 5), probe: this.probe, rim: this.self ? null : this.rimU, rimK: /head|hood/.test(o.material.name) ? 0.12 : 1, spec: o.material.transparent ? 0.3 : 1.6, ao: g.attributes.ao ? 0.8 : 0, body: !this.q.post || !o.material.normalMap || o.material.transparent ? '' : /head/.test(o.material.name) ? 'skin' : /gear/.test(o.material.name) ? 'gear' : /hood/.test(o.material.name) ? 'wrap' : skin.side === 't' ? 'street' : skin.bare ? 'bare' : 'cloth' })
+      const k = o.skeleton, rest = { value: k ? flat.clone().multiply(k.bones[0].matrixWorld).multiply(k.boneInverses[0]).multiply(o.bindMatrix) : flat.clone().multiply(o.matrixWorld) }      // 顶点 → 绑定姿势下的真实尺寸
+      o.material = patch(o.material.clone(), 'probe', { wound: { ...this.wounds, rest }, taps: Math.min(this.q.taps, 5), probe: this.probe, rim: this.self ? null : this.rimU, rimK: /head|hood/.test(o.material.name) ? 0.12 : 1, spec: o.material.transparent ? 0.3 : 1.6, ao: g.attributes.ao ? 0.8 : 0, body: !this.q.post || !o.material.normalMap || o.material.transparent ? '' : /head/.test(o.material.name) ? 'skin' : /gear/.test(o.material.name) ? 'gear' : /hood/.test(o.material.name) ? 'wrap' : skin.side === 't' ? 'street' : skin.bare ? 'bare' : 'cloth' })
       if (/hood/.test(o.material.name)) for (const t of [o.material.map, o.material.normalMap]) if (t) t.anisotropy = this.q.aniso || 4
       o.material.metalnessMap = null; o.material.metalness = 0; o.material.vertexColors = false; o.material.color.multiplyScalar(1.12)
       if (fine) { const c = o.clone(); c.geometry = g.userData.fine ||= refine(g); c.skeleton = o.skeleton; c.material = o.material; c.visible = false; o.parent.add(c); this.fine.push([o, c]) }
@@ -132,7 +134,7 @@ export class Character {
     if (s.gun && !this.dead) { if (!this.root.visible || this.swapT > 0.16 || s.gun === this.gunId) { if (s.gun !== this.gunId) this.hold(s.gun) } this.swapT = s.gun === this.gunId ? Math.max(0, this.swapT - dt * 0.7) : this.swapT + dt }
     const w = this.w
     this.probes.sample(s.pos[0], s.pos[2], this.probe.value, s.pos[1])
-    this.root.position.set(...s.pos)
+    this.root.position.set(...s.pos); this._bleed(dt, s.hp >= BODY.hp && s.armor >= BODY.armor)
     if (this.dead) return this._ragdoll(dt)
     this.root.rotation.set(0, s.yaw + Math.PI, 0)
     const fwd = -Math.sin(s.yaw) * s.vel[0] - Math.cos(s.yaw) * s.vel[2], right = Math.cos(s.yaw) * s.vel[0] - Math.sin(s.yaw) * s.vel[2]
@@ -171,6 +173,7 @@ export class Character {
     // 奔跑放低枪、冲刺竖枪甩臂、滑铲、攀爬各占几成
     this.lo = damp(this.lo || 0, clamp(s.low || 0, 0, 1), 16, dt); this.up = damp(this.up || 0, clamp((s.low || 0) - 1, 0, 1) * (s.climb ? 0 : 1), 13, dt); this.sl = damp(this.sl || 0, s.slide ? 1 : 0, s.slide ? 13 : 9, dt); this.cl = damp(this.cl || 0, s.climb ? 1 : 0, s.climb ? 18 : 9, dt)
     const sl = this.sl, cl = this.cl, ck = s.climb ? clamp(s.climb.t / s.climb.T, 0, 1) : 1, low1 = this.lo * (1 - this.up) * (1 - cl), dash = this.up
+    const hp = s.climb?.hop ? cl * Math.sin(ck * Math.PI) ** 0.6 : 0                       // 翻栏杆、窗台：压低身子，手才撑得到栏杆顶，腿从上面收过去
     const vy = clamp(s.vel[1] / 5, -1, 1), slideU = s.slide > 0 ? 1 - s.slide / SLIDE.time : 1, late = this.late = damp(this.late, s.slide > 0 ? clamp((slideU - 0.6) / 0.4, 0, 1) : sl > 0.05 ? 1 : 0, 12, dt)
     const R = this.rig, rem = this.trav - this.dir, side = clamp(Math.abs(rem), 0, 1.2) / 1.2 * (moving ? 1 : 0), amp = lerp(1, 0.74, side) * this.legK, rot = this.root.rotation.y
     const splice = moving && !L.moving
@@ -208,7 +211,7 @@ export class Character {
         const tilt = turn.clone().multiply(Q().setFromAxisAngle(X, front ? -0.62 + late * 0.3 : 0.9)).multiply(Q().setFromAxisAngle(Z, sx * (front ? 0.12 : 0.5))); g.D.slerp(tilt, sl); g.T.slerp(tilt, sl)
       }
       if (cl > 0.01) {                                       // 攀爬：一条腿先跨上去，另一条腿蹬墙
-        const lead = sx < 0, c = Math.sin(clamp(lead ? ck * 1.25 : ck * 1.25 - 0.35, 0, 1) * Math.PI), p = V(sx * 0.12, 0.12 + c * (lead ? 0.52 : 0.34), 0.02 + c * (lead ? 0.30 : 0.05)).applyQuaternion(turn); a.lerp(p, cl); g.D.slerp(turn.clone().multiply(Q().setFromAxisAngle(X, 0.45 * (1 - c))), cl); g.T.slerp(g.D, cl)
+        const lead = sx < 0, c = Math.sin(clamp(lead ? ck * 1.25 : ck * 1.25 - 0.35, 0, 1) * Math.PI), p = V(sx * 0.12, 0.12 + c * (lead ? lerp(0.52, 0.32, hp) : lerp(0.34, 0.26, hp)), 0.02 + c * (lead ? lerp(0.30, 0.52, hp) : lerp(0.05, 0.22, hp))).applyQuaternion(turn); a.lerp(p, cl); g.D.slerp(turn.clone().multiply(Q().setFromAxisAngle(X, 0.45 * (1 - c))), cl); g.T.slerp(g.D, cl)
       }
       const pole = this.pole[k]; if (pole.lengthSq()) pole.lerp(knee, 1 - Math.exp(-22 * dt)); else pole.copy(knee)
       legsAt[k] = { a, g, knee: pole }
@@ -222,14 +225,14 @@ export class Character {
       need = Math.max(need, j.y - a.y - Math.sqrt(Math.max(0.01, l * l - flat * flat)))
     }
     if (moving) need = Math.min(need, clamp(-Math.min(feet.L.h, feet.R.h) * 0.6, 0.03, 0.14))
-    this.drop = damp(this.drop, clamp(need, 0, 0.45), need > this.drop ? 30 : 12, dt); pos.y -= Math.max(this.drop, Math.min(need, 0.5) * 0.7)
+    this.drop = damp(this.drop, clamp(need, 0, 0.45), need > this.drop ? 30 : 12, dt); pos.y -= Math.max(this.drop, Math.min(need, 0.5) * 0.7) + hp * 0.46
     R.begin(pos); R.setD('Pelvis', pel); R.setD('Spine', tq.clone().multiply(D.Spine)); R.fk()
     for (const k of SIDES) { const { a, g, knee } = legsAt[k]; R.ik(R.leg[k], a, knee); R.setD(k + 'Foot', g.D); R.setD(k + 'Toe0', g.T) }
     this.beat = damp(this.beat, clamp((feet.L.b.z - feet.R.b.z) / 0.9, -1, 1) * this.lean, 24, dt)
     // 上半身：侧身据枪，跟随俯仰
     const pitch = s.pitch + this.kick * 0.03, blade = -0.52 * (1 - dash * 0.75 - cl * 0.5)
     const up = (y, p, r = 0) => Q().setFromAxisAngle(Y, y).multiply(Q().setFromAxisAngle(X, p)).multiply(Q().setFromAxisAngle(Z, r))
-    const kn = this.knock, breath = Math.sin(time * 1.7) * 0.012, tilt = 0.1 + this.lean * 0.12 + cr * 0.2 + this.sway.z * 0.8 + this.lo * 0.14 * (1 - cl) + dash * 0.10 - sl * (0.56 - late * 0.30) + kn.p + cl * Math.sin(ck * Math.PI) * 0.45, fl = this.flinch * 0.10, roll = this.sway.x * 0.9 + Math.sin(this.t * 0.55 + this.idleK) * 0.012 * (1 - this.lean) - sl * 0.10 + kn.r
+    const kn = this.knock, breath = Math.sin(time * 1.7) * 0.012, tilt = 0.1 + this.lean * 0.12 + cr * 0.2 + this.sway.z * 0.8 + this.lo * 0.14 * (1 - cl) + dash * 0.10 - sl * (0.56 - late * 0.30) + kn.p + cl * Math.sin(ck * Math.PI) * 0.45 + hp * 0.5, fl = this.flinch * 0.10, roll = this.sway.x * 0.9 + Math.sin(this.t * 0.55 + this.idleK) * 0.012 * (1 - this.lean) - sl * 0.10 + kn.r
     // 肩膀跟着步子摆：据枪时只留一点，跑起来放开；头尽量保持稳定
     const swing = (moving ? 1 : 0.4) * this.lean * lerp(0.30, 1, Math.max(this.lo, dash)) * (1 - sl) * (1 - cl), W = ONE.clone().slerp(tq.clone().multiply(wave).multiply(yq(-this.dir)), swing), Wh = ONE.clone().slerp(W, 0.55), We = ONE.clone().slerp(W, 0.18), wv = (q, e) => e.clone().multiply(q)
     R.setD('Spine', Q().copy(R.by.Spine.D).slerp(up(blade * 0.4 + this.dir * 0.35, tilt * 0.6, roll * 0.5), 0.6))
@@ -280,12 +283,24 @@ export class Character {
     const y = this.root.rotation.y, d = dir || [0, 0, 0], x = d[0] * Math.cos(y) - d[2] * Math.sin(y), z = d[0] * Math.sin(y) + d[2] * Math.cos(y), k = zone === 'legs' ? 2 : zone === 'head' ? 5 : 4.4, n = this.knock
     n.vp += z * k; n.vr -= x * k; n.vy += (Math.random() < 0.5 ? -1 : 1) * k * 0.55
   }
+  /* 衣服上留下血迹：把世界里的弹道换算到绑定姿势，之后怎么动都贴在原处。at 弹着点，size 半径（米） */
+  wound(at, dir, zone, size) {
+    const R = this.rig.by, p = V(...at), near = zone === 'head' ? ['Head'] : zone === 'legs' ? ['LThigh', 'RThigh', 'LCalf', 'RCalf'] : ['Pelvis', 'Spine1', 'Spine2']; this.root.updateMatrixWorld(true); this.body.updateMatrixWorld(true)
+    const c = V(), b = near.map((n) => R[n].o).sort((x, y) => c.setFromMatrixPosition(x.matrixWorld).distanceToSquared(p) - c.setFromMatrixPosition(y.matrixWorld).distanceToSquared(p))[0], M = b.matrixWorld.clone().invert().premultiply(this.rest0[b.name])
+    const d = V(...dir).transformDirection(M); p.applyMatrix4(M); p.addScaledVector(d, zone === 'head' ? 0.13 : 0.2)      // 线段的中点放在身体里
+    if (this.hurts.length >= WOUNDS) this.hurts.shift(); this.hurts.push({ p, d, r: size, t: 0 })
+  }
+  /* 血慢慢洇开；血量回满（击杀回血、重生）后褪掉 */
+  _bleed(dt, full) {
+    const { a, b } = this.wounds; if (full && !this.dead) this.hurts = this.hurts.filter((h) => (h.off = (h.off || 0) + dt) < 1.2)
+    for (let i = 0; i < WOUNDS; i++) { const h = this.hurts[i]; if (!h) { a.value[i].w = 0; continue } h.t += dt; a.value[i].set(h.p.x, h.p.y, h.p.z, h.r * (0.5 + 0.5 * (1 - Math.exp(-h.t * 1.1)))); b.value[i].set(h.d.x, h.d.y, h.d.z, Math.min(1, h.t * 12) * (1 - (h.off || 0) / 1.2)) }
+  }
   fire() { this.kick = Math.min(2.2, this.L.kick ** 0.7) }
   muzzle(out) { return out.set(...this.L.muzzle).applyMatrix4(this.gun.matrix).applyMatrix4(this.root.matrixWorld) }
   setVisible(v) { this.root.visible = v }
   /* 自己阵亡时镜头退到身外：把平时只投影的完整身体和枪显示出来 */
   ghost(on) { this.root.traverse((o) => { if (!o.isMesh) return; if (o.userData.full ??= !!o.userData.shadowOnly) { o.visible = on; o.userData.shadowOnly = !on } else if (o.userData.noShadow) o.visible = !on }) }
-  revive() { if (this.next) this._dress(this.next); this.dead = false; this.face = null; this.swapT = this.dip = this.wasAir = 0; this.sway = { x: 0, z: 0, vx: 0, vz: 0 }; this.pv = [0, 0]; this.turnT = 9; this.speed = this.dir = this.trav = this.drop = this.beat = this.kick = this.flinch = this.lean = 0; this.lo = this.up = this.sl = this.cl = this.air = 0; this.knock = { p: 0, r: 0, y: 0, vp: 0, vr: 0, vy: 0 }; this.legs.reset(); this.join.p = null; this.join.dq.identity(); this.join.dp.set(0, 0, 0); this.pole.L.set(0, 0, 0); this.pole.R.set(0, 0, 0); this.gun.visible = true }
+  revive() { this.hurts = []; if (this.next) this._dress(this.next); this.dead = false; this.face = null; this.swapT = this.dip = this.wasAir = 0; this.sway = { x: 0, z: 0, vx: 0, vz: 0 }; this.pv = [0, 0]; this.turnT = 9; this.speed = this.dir = this.trav = this.drop = this.beat = this.kick = this.flinch = this.lean = 0; this.lo = this.up = this.sl = this.cl = this.air = 0; this.knock = { p: 0, r: 0, y: 0, vp: 0, vr: 0, vy: 0 }; this.legs.reset(); this.join.p = null; this.join.dq.identity(); this.join.dp.set(0, 0, 0); this.pole.L.set(0, 0, 0); this.pole.R.set(0, 0, 0); this.gun.visible = true }
 
   /* ---------- 布娃娃：关节点 + 距离约束 ---------- */
   die(world, s, dir, zone) {

@@ -9,11 +9,11 @@ const MAX = 260, HOLES = 160, TRACERS = 48
 
 const DUST = {
   stone: { c: [0.62, 0.56, 0.48], n: 9, sparks: 3 }, brick: { c: [0.58, 0.44, 0.34], n: 9, sparks: 2 }, plaster: { c: [0.78, 0.72, 0.62], n: 11, sparks: 1 },
-  concrete: { c: [0.56, 0.54, 0.50], n: 9, sparks: 3 }, metal: { c: [0.35, 0.33, 0.31], n: 3, sparks: 14 }, wood: { c: [0.42, 0.28, 0.17], n: 8, sparks: 0 }, cloth: { c: [0.35, 0.34, 0.32], n: 7, sparks: 0 },
+  concrete: { c: [0.56, 0.54, 0.50], n: 9, sparks: 3 }, metal: { c: [0.35, 0.33, 0.31], n: 3, sparks: 14 }, wood: { c: [0.42, 0.28, 0.17], n: 8, sparks: 0 }, cloth: { c: [0.35, 0.34, 0.32], n: 7, sparks: 0 }, awning: { c: [0.5, 0.45, 0.38], n: 5, sparks: 0 },
 }
 
 /* 弹孔图集，四格：砖石崩开浅色的茬口，金属翻出一圈亮边，木头顺着纹理劈裂，布料只有一个小洞 */
-const CELL = { metal: 1, wood: 2, cloth: 3 }, CHIP = { brick: [0.98, 0.80, 0.66], plaster: [1.05, 1, 0.92], concrete: [0.92, 0.91, 0.88], wood: [1.5, 1.4, 1.25] }
+const CELL = { metal: 1, wood: 2, cloth: 3, awning: 3 }, CHIP = { brick: [0.98, 0.80, 0.66], plaster: [1.05, 1, 0.92], concrete: [0.92, 0.91, 0.88], wood: [1.5, 1.4, 1.25] }
 function holeTexture() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128
   const g = c.getContext('2d')
@@ -126,7 +126,7 @@ export class Effects {
   }
   _add(o) { if (this.p.length >= MAX) this.p.shift(); this.p.push(o) }
   light(pos, power = 9) { U.nxFlash.value.set(pos.x, pos.y, pos.z, power); this.flashA = 0.05 }
-  enemyFlash(pos, k = 1) { this.fl.position.copy(pos); this.fl.material.rotation = Math.random() * 6.28; this.fl.scale.setScalar(rnd(0.34, 0.5) * k); this.fl.visible = true; this.flashT = 0.045; this.light(pos, 7 * k) }
+  enemyFlash(pos, k = 1) { this.fl.position.copy(pos); this.fl.material.rotation = Math.random() * 6.28; this.fl.scale.setScalar(rnd(0.34, 0.5) * k); this.fl.visible = true; this.flashT = 0.045; this.light(pos, 3.5 * k) }
   /* 枪口的烟：k 是这把枪的火药量，开镜时淡一些免得挡住目标；连射时（heat 越大）越来越薄，并往枪的外侧（side）散开，不在准星前聚成一团 */
   smoke(at, dir, k, amb, ads = 0, heat = 0, side = null) {
     const L = 0.35 + (amb || 0.5) * 1.1, c = [0.62 * L, 0.61 * L, 0.6 * L], n = k > 1.6 ? 4 : heat > 2 ? 1 : 2, thin = 1 / (1 + heat * 0.18)
@@ -163,9 +163,10 @@ export class Effects {
     for (let i = 0; i < 12 * k + 3; i++) { const a = rnd(0, 6.28), r = rnd(0.3, 1.5) * (0.6 + k * 0.4); this._add({ p: V(at[0], at[1] + 0.02, at[2]), v: V(Math.cos(a) * r, rnd(1, 3.4) * (0.45 + k * 0.55), Math.sin(a) * r), drag: 0.6, g: 10, s: rnd(0.005, 0.013), grow: 0, c, a: 0.75, life: rnd(0.3, 0.6), t: 0, r: 0, rv: 0 }) }
     for (let i = 0; i < 3 * k; i++) this._add({ p: V(at[0], at[1] + 0.03, at[2]), v: V(rnd(-0.4, 0.4), rnd(0.8, 2), rnd(-0.4, 0.4)), drag: 4, g: 5, s: 0.04, grow: rnd(0.12, 0.3), c, a: 0.22, life: rnd(0.25, 0.45), t: 0, r: rnd(0, 6.28), rv: 0 })
   }
+  /* 子弹打在衣服和护甲上扬起的一点灰；血在 blood.js */
   body(at, dir, zone, amb) {
-    const P = V(...at), D = V(...dir), L = (amb || 0.5) * 1.3, n = zone === 'head' ? 9 : 6
-    for (let i = 0; i < n; i++) this._add({ p: P.clone(), v: D.clone().multiplyScalar(rnd(-1.2, 2.4)).add(V(rnd(-0.8, 0.8), rnd(-0.2, 1), rnd(-0.8, 0.8))), drag: 5, g: 1.5, s: rnd(0.02, 0.05), grow: rnd(0.15, 0.4), c: i % 3 ? [0.24 * L, 0.03 * L, 0.02 * L] : [0.5 * L, 0.42 * L, 0.32 * L], a: rnd(0.3, 0.55), life: rnd(0.2, 0.5), t: 0, r: rnd(0, 6.28), rv: rnd(-1, 1) })
+    const P = V(...at), D = V(...dir), L = (amb || 0.5) * 1.3, n = zone === 'head' ? 1 : 3
+    for (let i = 0; i < n; i++) this._add({ p: P.clone(), v: D.clone().multiplyScalar(rnd(-1.2, 2.4)).add(V(rnd(-0.8, 0.8), rnd(-0.2, 1), rnd(-0.8, 0.8))), drag: 5, g: 1.5, s: rnd(0.02, 0.05), grow: rnd(0.15, 0.4), c: [0.42 * L, 0.36 * L, 0.29 * L], a: rnd(0.12, 0.26), life: rnd(0.2, 0.5), t: 0, r: rnd(0, 6.28), rv: rnd(-1, 1) })
   }
   /* muzzle：自己枪口现在的位置 */
   update(dt, muzzle = null) {

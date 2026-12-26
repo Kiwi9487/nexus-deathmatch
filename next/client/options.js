@@ -12,7 +12,7 @@ export const opt = {
   // 武器位置
   side: 'right', gunX: 0, gunY: 0, gunZ: 0, bob: 1,
   // 界面
-  hud: 1, feed: true, marker: true, dmg: false, rim: 'red',
+  hud: 1, feed: true, marker: true, dmg: false, rim: 'red', blood: true, pain: 1,
   // 声音
   hrtf: true,
 }
@@ -22,7 +22,7 @@ export const RANGE = {
   sens: [0.05, 5, 0.01], touchSens: [0.2, 3, 0.05], fov: [80, 115, 1], volume: [0, 1, 0.01], volSfx: [0, 1, 0.01], volUI: [0, 1, 0.01], volMusic: [0, 1, 0.01],
   dpi: [100, 6400, 50], sensAds: [0.3, 2, 0.01], sensScope: [0.3, 2, 0.01], btnSize: [0.75, 1.4, 0.05], btnAlpha: [0.3, 1.6, 0.05],
   xLen: [0, 20, 1], xWide: [1, 6, 1], xGap: [0, 14, 1], xAlpha: [0.2, 1, 0.05], xDot: [0, 6, 1], xEdge: [0, 3, 1], xEdgeA: [0.1, 1, 0.05],
-  res: [50, 150, 5], bright: [0.7, 1.5, 0.02], sharp: [0, 1, 0.05], gunX: [-3, 3, 0.25], gunY: [-3, 3, 0.25], gunZ: [-3, 3, 0.25], bob: [0, 1.5, 0.05], hud: [0.75, 1.3, 0.05],
+  res: [50, 150, 5], bright: [0.7, 1.5, 0.02], sharp: [0, 1, 0.05], gunX: [-3, 3, 0.25], gunY: [-3, 3, 0.25], gunZ: [-3, 3, 0.25], bob: [0, 1.5, 0.05], hud: [0.75, 1.3, 0.05], pain: [0, 1, 0.05],
 }
 export const ENUM = {
   adsMode: ['hold', 'tap'], adsTouch: ['hold', 'tap'], crouchMode: ['hold', 'tap'], walkMode: ['hold', 'tap'], runMode: ['tap', 'hold', 'auto'], cap: [0, 60, 90, 120, 144, 240], shadow: ['auto', 'high', 'medium', 'low'], mirror: ['auto', 'on', 'off'], aa: ['auto', '4', '2', '0'], side: ['right', 'left'], rim: ['red', 'purple', 'yellow', 'off'],
@@ -85,5 +85,5 @@ export const PAGES = [
   { id: 'video', groups: [['picture', [['quality', 'x'], ['res', 'r'], ['adapt', 'b'], ['cap', 'e'], ['full', 'b', 'mouse'], ['showFps', 'b']]], ['view', [['fov', 'r'], ['bright', 'r'], ['sharp', 'r', 'post']]],
     ['detail', [['shadow', 'e'], ['mirror', 'e', 'post'], ['aa', 'e', 'post'], ['bloom', 'b', 'post'], ['rays', 'b', 'post'], ['grain', 'b', 'post']]]] },
   { id: 'sound', groups: [['mix', [['volume', 'r'], ['volSfx', 'r'], ['volUI', 'r'], ['volMusic', 'r'], ['hrtf', 'b']]]] },
-  { id: 'show', groups: [['hands', [['side', 'e'], ['gunX', 'r'], ['gunY', 'r'], ['gunZ', 'r'], ['bob', 'r']]], ['info', [['lang', 'x'], ['rim', 'e'], ['hud', 'r'], ['feed', 'b'], ['marker', 'b'], ['dmg', 'b']]]] },
+  { id: 'show', groups: [['hands', [['side', 'e'], ['gunX', 'r'], ['gunY', 'r'], ['gunZ', 'r'], ['bob', 'r']]], ['harm', [['blood', 'b'], ['pain', 'r']]], ['info', [['lang', 'x'], ['rim', 'e'], ['hud', 'r'], ['feed', 'b'], ['marker', 'b'], ['dmg', 'b']]]] },
 ]

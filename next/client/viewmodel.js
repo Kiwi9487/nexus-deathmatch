@@ -237,10 +237,11 @@ export class ViewModel {
         const tilt = seg(t, 0, 0.28) * (1 - seg(t, 1.8, 2.25)), tap = Math.sin(seg(t, 1.42, 1.72) * Math.PI), dump = Math.sin(seg(t, 0.35, 0.95) * Math.PI)
         p.x += tilt * -0.035; p.y += tilt * 0.095 + tap * 0.014; p.z += tilt * 0.025; e[0] += tilt * 0.30 + tap * 0.05 + dump * 0.75; e[1] += tilt * 0.22; e[2] += (tilt * -0.30 - tap * 0.07) * -0.6
         mag = seg(t, 0.34, 0.5) * (1 - seg(t, 1.5, 1.62)) * L.mag.pull
-        // 左手：推开弹巢，按退壳杆倒掉空壳，摸出快速装弹器对准后膛一次压进六发，再用手掌合上
-        const cy = V(...L.mag.p).addScaledVector(this.magAxis, mag), open = { ...POSES.push, p: cy.clone().add(V(-0.048, -0.012 - dump * 0.02, 0.065)).toArray() }, down = 1 - seg(t, 1.02, 1.36), feed = { ...POSES.feed, p: cy.clone().add(V(-0.012 - down * 0.10, -0.008 - down * 0.27, 0.150 + down * 0.06 - seg(t, 1.36, 1.46) * 0.030)).toArray() }
-        const hold = t < 0.98 ? arcPose(open, feed, seg(t, 0.62, 0.96), [-0.05, -0.12, 0.03]) : t > 1.48 ? arcPose(feed, open, seg(t, 1.48, 1.60), [-0.05, 0, 0.02]) : feed
-        this.six = t > 0.86 && t < 1.47 ? V(...feed.p).add(V(0.012, 0.008, -0.092)) : null
+        // 左手始终在枪的左下方：从下面托住弹巢往外推，按退壳杆倒掉空壳，摸出快速装弹器从后面一次压进六发，再从左边合上
+        const cy = V(...L.mag.p).addScaledVector(this.magAxis, mag), down = 1 - seg(t, 1.02, 1.36), ld = cy.clone().add(V(-down * 0.10, -down * 0.27, 0.058 + down * 0.06 - seg(t, 1.36, 1.46) * 0.030))
+        const open = { ...POSES.mag, p: cy.clone().add(V(-0.042, -0.088 - dump * 0.012, 0.072)).toArray(), f: [0.30, 0.48, -0.82], n: [0.74, 0.58, 0.34] }, feed = { ...POSES.load, p: ld.clone().add(V(-0.018, -0.072, 0.088)).toArray() }
+        const hold = t < 0.98 ? arcPose(open, feed, seg(t, 0.70, 0.98), [-0.03, -0.05, 0.02]) : t > 1.48 ? arcPose(feed, open, seg(t, 1.48, 1.62), [-0.03, -0.02, 0.01]) : feed
+        this.six = t > 0.98 && t < 1.47 ? ld : null
         if (at(0.36)) { this.cues.push('magout'); this._jolt(0, 0.4, -1.2) } if (at(1.44)) { this.cues.push('shell'); this._jolt(0.05, 0.4, 0) } if (at(1.58)) { this.cues.push('magin'); this._jolt(0.1, 0.7, 2.2) }
         const toFore = seg(t, 1.66, 2.1); pose.l = toFore > 0 ? mixPose(hold, this.support, toFore) : mixPose(this.support, hold, seg(t, 0.06, 0.36))
       } else {
@@ -319,8 +320,9 @@ export class ViewModel {
       if (da > 0.01) { const g = Math.sin(ph + 0.3) * B; pose.l = arcPose(pose.l, put(POSES.fist, V(-0.20 + g * 0.03, -0.30 + Math.max(0, g) * 0.10 - Math.max(0, -g) * 0.05, -0.27 - g * 0.13), [0.30, 0.55 + g * 0.25, -0.8]), da, [-0.05, -0.05, 0]) }
       if (vault > 0.01 && this.clb) {
         const c = this.clb, d = V(c.b[0] - c.a[0], 0, c.b[2] - c.a[2]).normalize(), rt = V(-d.z, 0, d.x), iq = this.root.quaternion.clone().invert()
-        const at = V(c.b[0], c.b[1] + 0.035, c.b[2]).addScaledVector(d, -0.24).addScaledVector(rt, -0.17).sub(this.root.position).applyQuaternion(iq); if (this.root.scale.x < 0) at.x = -at.x - 0.1
-        const L1 = 0.60, sh = V(-0.17, -0.22, 0.08), r = at.clone().sub(sh); if (r.length() > L1) at.copy(sh).addScaledVector(r.normalize(), L1)
+        const at = (c.hop ? V(c.a[0], c.b[1] + 0.02, c.a[2]).addScaledVector(d, 0.6) : V(c.b[0], c.b[1] + 0.035, c.b[2]).addScaledVector(d, -0.24)).addScaledVector(rt, -0.24)      // 翻栏杆时手按在栏杆顶上.sub(this.root.position).applyQuaternion(iq); if (this.root.scale.x < 0) at.x = -at.x - 0.1
+        at.x = Math.min(at.x, -0.25); at.y = Math.min(at.y, -0.15); at.z = Math.min(at.z, -0.36)      // 手不举到眼前：边沿比眼睛高时，小臂会挡住大半个画面
+        const L1 = 0.60, sh = V(-0.22, -0.34, 0.06), r = at.clone().sub(sh); if (r.length() > L1) at.copy(sh).addScaledVector(r.normalize(), L1)
         const f = V(d.x, 0, d.z).applyQuaternion(iq), n = V(0, -1, 0).applyQuaternion(iq); f.x += 0.25; pose.l = arcPose(pose.l, put(POSES.palm, at, f.toArray(), n.toArray()), vault, [-0.03, 0.03, 0])
       }
     }
