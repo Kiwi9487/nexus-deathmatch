@@ -339,7 +339,7 @@ const BODY = `
   diffuseColor.rgb *= 1.0 + ((h - 0.5) * 0.22 + (f - 0.5) * 0.16) * n; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.05 * m, s * 0.35);
   roughnessFactor = clamp(roughnessFactor + ((sm - 0.62) * 0.13 + (h - 0.5) * 0.10) * (1.0 - m * 0.5) - s * 0.08, 0.27, 1.0);
   #elif defined( NX_GEAR )      // 装备自带织纹和车线，只加一点不均匀的脏旧
-  { float h = texture2D(nxNoise, vNormalMapUv * 3.0).g; diffuseColor.rgb *= 1.0 + (h - 0.5) * 0.30; roughnessFactor = clamp(roughnessFactor + (h - 0.5) * 0.12, 0.25, 1.0); }
+  { float h = texture2D(nxNoise, vNormalMapUv * float(NX_GEAR)).g; diffuseColor.rgb *= 1.0 + (h - 0.5) * 0.30; roughnessFactor = clamp(roughnessFactor + (h - 0.5) * 0.12, 0.25, 1.0); }
   #else
   #ifdef NX_ARMS
   float sk = smoothstep(0.42, 0.55, (diffuseColor.r - diffuseColor.b) / max(diffuseColor.r, 0.01)) * smoothstep(0.10, 0.2, diffuseColor.r);
@@ -402,7 +402,7 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
   if (bay) mat.defines.NX_BAY = ''
   if (wet && ssr) mat.defines.NX_SSR = ''
   if (ao) { mat.defines.NX_AO = ''; mat.defines.NX_AOK = ao.toFixed(2) }
-  if (body) { mat.defines.NX_BODY = ''; if (body === 'skin') mat.defines.NX_SKIN = ''; if (body === 'arms') mat.defines.NX_ARMS = ''; if (body === 'bare' || body === 'street') mat.defines.NX_BARE = ''; if (body === 'gear') mat.defines.NX_GEAR = ''; mat.defines.NX_FOLD = body === 'street' ? '0.25' : '1.0'; if (body === 'gun') mat.defines.NX_GUN = '' }
+  if (body) { mat.defines.NX_BODY = ''; if (body === 'skin') mat.defines.NX_SKIN = ''; if (body === 'arms') mat.defines.NX_ARMS = ''; if (body === 'bare' || body === 'street') mat.defines.NX_BARE = ''; if (body === 'gear' || body === 'wrap') mat.defines.NX_GEAR = body === 'gear' ? '3.0' : '0.13'; mat.defines.NX_FOLD = body === 'street' ? '0.25' : '1.0'; if (body === 'gun') mat.defines.NX_GUN = '' }
   if (sway) mat.defines.NX_SWAY = ''
   if (taps >= 10) mat.defines.NX_PCSS = ''
   if (surface || body || glass) U.nxNoise.value ||= noiseTexture()

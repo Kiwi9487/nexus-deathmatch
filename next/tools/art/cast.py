@@ -95,11 +95,12 @@ def build(cid):
     names=[m.name.split('_',1)[1] for m in ME.data.materials]; drop=C.get('drop',())
     if drop:
         import bmesh; bm=bmesh.new(); bm.from_mesh(ME.data); bmesh.ops.delete(bm,geom=[f for f in bm.faces if names[f.material_index] in drop],context='FACES'); bmesh.ops.delete(bm,geom=[v for v in bm.verts if not v.link_faces],context='VERTS'); bm.to_mesh(ME.data); bm.free()
-    if cid in STREET: street(ME,A,C,R+C['src']+'/Textures/',names,D); gear.atlas(D,**C['atlas']); names.append('gear')
+    if cid in STREET: street(ME,A,C,R+C['src']+'/Textures/',names,D); gear.atlas(D,**C['atlas']); names+=['gear']+(['hood'] if gear.cloth(D,C.get('wrap')) else [])
     else: textures(cid,C,[n for n in names if n not in drop],D)
+    extra={}
     for i,n in enumerate(names):
         m=bpy.data.materials.new('C_'+n)
-        if n=='gear': outfit(cid,C,ME,A,m)
+        if n in('gear','hood'): extra[n]=m
         else: ME.data.materials[i]=m
         if n in drop: continue
         m.use_nodes=True; N=m.node_tree.nodes; K=m.node_tree.links; b=N['Principled BSDF']
@@ -110,6 +111,7 @@ def build(cid):
         K.new(tex(n+'_col',0).outputs[0],b.inputs['Base Color']); s=N.new('ShaderNodeSeparateColor'); K.new(tex(n+'_orm',1).outputs[0],s.inputs[0]); K.new(s.outputs[1],b.inputs['Roughness']); K.new(s.outputs[2],b.inputs['Metallic'])
         if n!='opacity': t=N.new('ShaderNodeNormalMap'); K.new(tex(n+'_nrm',1).outputs[0],t.inputs[1]); K.new(t.outputs[0],b.inputs['Normal'])
         else: b.inputs['Alpha'].default_value=.35
+    if extra: outfit(cid,C,ME,A,extra)
     ME.name='enemy'; bpy.ops.object.select_all(action='DESELECT'); A.select_set(True); ME.select_set(True); bpy.context.view_layer.objects.active=ME
     bpy.ops.export_scene.gltf(filepath=f'{O}{cid}_raw.glb',use_selection=True,export_format='GLB',export_animations=False,export_skins=True,export_yup=True,export_image_format='AUTO',export_tangents=False)
     print('CAST',cid,len(ME.data.polygons),names)

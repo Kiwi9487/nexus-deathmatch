@@ -53,7 +53,8 @@ export class Character {
       const g = o.geometry, fine = this.q.fine && !this.self && o.isSkinnedMesh && !o.material.transparent
       if (g.attributes.color) { g.setAttribute('ao', g.attributes.color); g.deleteAttribute('color') }
       o.frustumCulled = false
-      o.material = patch(o.material.clone(), 'probe', { taps: Math.min(this.q.taps, 5), probe: this.probe, rim: this.self ? null : this.rimU, rimK: /head/.test(o.material.name) ? 0.12 : 1, spec: o.material.transparent ? 0.3 : 1.6, ao: g.attributes.ao ? 0.8 : 0, body: !this.q.post || !o.material.normalMap || o.material.transparent ? '' : /head/.test(o.material.name) ? 'skin' : /gear/.test(o.material.name) ? 'gear' : skin.side === 't' ? 'street' : skin.bare ? 'bare' : 'cloth' })
+      o.material = patch(o.material.clone(), 'probe', { taps: Math.min(this.q.taps, 5), probe: this.probe, rim: this.self ? null : this.rimU, rimK: /head|hood/.test(o.material.name) ? 0.12 : 1, spec: o.material.transparent ? 0.3 : 1.6, ao: g.attributes.ao ? 0.8 : 0, body: !this.q.post || !o.material.normalMap || o.material.transparent ? '' : /head/.test(o.material.name) ? 'skin' : /gear/.test(o.material.name) ? 'gear' : /hood/.test(o.material.name) ? 'wrap' : skin.side === 't' ? 'street' : skin.bare ? 'bare' : 'cloth' })
+      if (/hood/.test(o.material.name)) for (const t of [o.material.map, o.material.normalMap]) if (t) t.anisotropy = this.q.aniso || 4
       o.material.metalnessMap = null; o.material.metalness = 0; o.material.vertexColors = false; o.material.color.multiplyScalar(1.12)
       if (fine) { const c = o.clone(); c.geometry = g.userData.fine ||= refine(g); c.skeleton = o.skeleton; c.material = o.material; c.visible = false; o.parent.add(c); this.fine.push([o, c]) }
     }
@@ -266,7 +267,7 @@ export class Character {
     const c = R.by.Spine2.p, put = (h, at, f, n) => ({ ...h, p: at.toArray(), f, n })
     let pose = put(POSES.fist, V(0.25 - Math.max(0, -beat) * 0.10, -0.17 + Math.max(0, -beat) * 0.17, 0.08 - beat * 0.27).add(c), [-0.25 - Math.max(0, -beat) * 0.2, 0.40 - beat * 0.45, 0.85], [-1, 0, -0.1]), k = dash
     if (cl > 0.02 && s.climb) {
-      const e = V(s.climb.b[0], s.climb.b[1] + 0.03, s.climb.b[2]), d = V(s.climb.b[0] - s.climb.a[0], 0, s.climb.b[2] - s.climb.a[2]).normalize(); e.addScaledVector(d, -0.22).sub(this.root.position).applyAxisAngle(Y, -this.root.rotation.y); e.x += 0.18
+      const d = V(s.climb.b[0] - s.climb.a[0], 0, s.climb.b[2] - s.climb.a[2]).normalize(), e = V(...(s.climb.hop ? s.climb.a : s.climb.b)).setY(s.climb.b[1] + 0.03).addScaledVector(d, s.climb.hop ? 0.6 : -0.22); e.sub(this.root.position).applyAxisAngle(Y, -this.root.rotation.y); e.x += 0.18
       const g = put(POSES.palm, e, [-0.2, 0.05, 1], [0, -1, 0]), w = 1 - clamp((ck - 0.78) / 0.22, 0, 1); pose = dash > 0.02 ? mixPose(pose, g, cl * w) : g; k = Math.max(dash, cl * w)
     }
     R.hand('L', hold, M, pole.lerp(V(0.8, -0.6, -0.3), k), pose, clamp(k, 0, 1))

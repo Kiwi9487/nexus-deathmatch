@@ -73,6 +73,31 @@ def atlas(D, base, strap, cloth, band, mud=(.30,.24,.16), pattern=0):
     n = fbm(S,S,300,21); d = np.clip((n-.45)*2.6,0,1)[...,None]*.42; col = col*(1-d)+d*(col*.55+np.array(mud,np.float32)*.42)      # 用旧的灰土
     sv = lambda a,f,q: Image.fromarray((np.clip(a,0,1)*255+.5).astype('uint8')).save(f'{D}/gear_{f}.jpg',quality=q); sv(col,'col',93); sv(nrm,'nrm',95); sv(orm,'orm',92)
 
+def cloth(D, wrap):
+    """头套、面巾的布：一小块可无缝重复的贴图（边长见 street.py 的 TILE），近看一针一线都清楚。wrap = (种类, 颜色, 花纹色)"""
+    if not wrap: return False
+    kind,base,ink = wrap; N = 512; y,x = np.mgrid[0:N,0:N].astype(np.float32)/N; rs = np.random.RandomState(4); f = lambda cell,seed: tiled(N,cell,seed); base = np.array(base,np.float32)
+    if kind == 'knit':          # 平针：一列列 V 字形线圈，两列凸两列凹
+        c = x*20; m = np.abs((c%1)-.5)*2; r = (y*26+.85*m)%1; leaf = np.clip(np.sin(np.pi*np.clip(m*1.02,0,1)),0,1)**.55*np.sin(np.pi*r)**.55; twist = .5+.5*np.sin((r*2.2+m*1.5+np.floor(c))*2*np.pi); H = 5.2*leaf+.5*twist*leaf+2.0*np.cos(x*10*np.pi)+1.0*(f(6,1)-.5); C = base*(.42+.72*leaf)[...,None]*(.86+.28*f(10,2))[...,None]*(1+.55*np.clip(f(3,3)-.70,0,1))[...,None]; R = np.full((N,N),.94)
+    else:                       # 印花棉布：平纹，边缘是手绘的涡纹、圆点
+        w = 170; a = np.sin(x*w*np.pi)**2; b = np.sin(y*w*np.pi)**2; q = (np.floor(x*w)+np.floor(y*w))%2; H = .9*np.where(q > 0,a,b)+1.6*(f(64,1)-.5); ink = np.array(ink,np.float32); P = np.zeros((N,N),np.float32)
+        for cx,cy,s,t in ((.25,.27,1,0),(.75,.77,1,math.pi)):
+            for ox in (-1,0,1):
+                for oy in (-1,0,1):
+                    u,v = x-cx-ox,y-cy-oy; u,v = u*math.cos(t)-v*math.sin(t),u*math.sin(t)+v*math.cos(t); u2 = u+.35*v*np.abs(v)*4; e = np.hypot(u2/(.095*(1-np.clip(v,-.2,.2)*2.6)),v/.155); P = np.maximum(P,np.exp(-((e-1)/.075)**2)); P = np.maximum(P,np.exp(-((e-.62)/.06)**2)*(np.sin(np.arctan2(v,u2)*9) > -.2)); P = np.maximum(P,(np.hypot(u2,v+.02) < .022)*1.0); P = np.maximum(P,np.exp(-((e-1.28)/.05)**2)*(np.sin(np.arctan2(v,u2)*16) > .25))
+        for cx,cy in ((.75,.25),(.25,.77),(0,0),(.5,.5),(0,.5),(.5,0)):
+            du,dv = (x-cx+.5)%1-.5,(y-cy+.5)%1-.5; r = np.hypot(du,dv); k = r/(.030*(1+.35*np.cos(np.arctan2(dv,du)*5))) if (cx,cy) in ((.75,.25),(.25,.77)) else r/.012; P = np.maximum(P,1/(1+np.exp((k-1)*9)))
+        P *= .72+.4*f(12,5); C = (base*(1-P[...,None])+ink*P[...,None])*(.80+.24*np.where(q > 0,a,b))[...,None]*(.88+.24*f(32,6))[...,None]; R = np.full((N,N),.90)
+    gx = (np.roll(H,-1,1)-np.roll(H,1,1))/2; gy = (np.roll(H,-1,0)-np.roll(H,1,0))/2; k = .62; n = np.dstack([-gx*k,gy*k,np.ones_like(H)]); n /= np.linalg.norm(n,axis=2,keepdims=True)
+    sv = lambda a,q,s: Image.fromarray((np.clip(a,0,1)*255+.5).astype('uint8')).save(f'{D}/hood_{q}.jpg',quality=s); sv(C,'col',95); sv(n*.5+.5,'nrm',96); sv(np.dstack([np.ones((N,N)),R,np.zeros((N,N))]),'orm',92); return True
+def tiled(N, cell, seed):
+    """四边能接上的噪声"""
+    o = np.zeros((N,N),np.float32); k = 1; t = 0; rs = np.random.RandomState(seed); g = max(2,N//max(cell,2))
+    for _ in range(3):
+        if g > N: break
+        a = np.pad(rs.rand(g,g).astype(np.float32),2,mode='wrap'); p = N//g*2 if N%g == 0 else int(round(N/g*2)); b = np.asarray(Image.fromarray(a).resize((N+2*p,N+2*p),Image.BICUBIC)); o += k*b[p:p+N,p:p+N]; t += k; k *= .5; g *= 2
+    return np.clip(o/t,0,1)
+
 # ---------- 网格 ----------
 class Body:
     """按骨骼或材质挑一部分三角形，向它投射，取得表面点、法线和蒙皮权重"""
@@ -154,9 +179,9 @@ class Kit:
     def mesh(k, ME, mat):
         """并进角色网格：追加顶点、面、UV、权重"""
         import bpy
-        me = bpy.data.meshes.new('gear'); me.from_pydata(k.v,[],k.f); uv = me.uv_layers.new(name=ME.data.uv_layers[0].name)
+        me = bpy.data.meshes.new('part'); me.from_pydata(k.v,[],k.f); uv = me.uv_layers.new(name=ME.data.uv_layers[0].name)
         for l in me.loops: u,v = k.uv[l.vertex_index]; uv.data[l.index].uv = (u,1-v)
-        me.materials.append(mat); o = bpy.data.objects.new('gear',me); bpy.context.collection.objects.link(o)
+        me.materials.append(mat); o = bpy.data.objects.new('part',me); bpy.context.collection.objects.link(o)
         for g in ME.vertex_groups: o.vertex_groups.new(name=g.name)
         for i,w in enumerate(k.w):
             for n,x in w.items(): o.vertex_groups[n].add([i],x,'REPLACE')

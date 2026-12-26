@@ -9,11 +9,11 @@ SRC = '../Adults/'
 STREET = dict(
  raider=dict(src='Delivery_Male_01', skin=(.70,.675,.655), sat=.62, top=dict(mul=(.62,.50,.46)), legs=dict(mul=(.60,.60,.62)), shoe=dict(mul=(1.5,1.25,1.0)), hat=dict(mul=(1.15,1.05,.95)), glove=(.075,.068,.06), tips=1, knee=.5,
    atlas=dict(base=(.195,.19,.145), strap=(.17,.165,.13), cloth=(.42,.36,.27), band=(.36,.035,.028))),
- drifter=dict(src=SRC+'Male_Adult_18', skin=(1.05,1.05,1.05), sat=.8, top=dict(mul=(.60,.55,.47)), legs=dict(mul=(1.5,1.3,1.02)), shoe=dict(mul=(.8,.7,.55)), glove=None, knee=.45,
+ drifter=dict(src=SRC+'Male_Adult_18', skin=(1.05,1.05,1.05), sat=.8, top=dict(mul=(.60,.55,.47)), legs=dict(mul=(1.5,1.3,1.02)), shoe=dict(mul=(.8,.7,.55)), glove=None, wrap=('print',(.27,.035,.028),(.50,.44,.36)), knee=.45,
    atlas=dict(base=(.16,.135,.10), strap=(.12,.105,.08), cloth=(.50,.13,.09), band=(.36,.035,.028), pattern=2)),
  boss=dict(src=SRC+'Male_Adult_05', drop=('opacity',), skin=(.62,.60,.585), sat=.7, top=dict(mul=(.42,.40,.34)), legs=dict(mul=(1.05,1.0,.86)), shoe=dict(mul=(.6,.52,.45)), glove=(.17,.12,.075), knee=.35,
    atlas=dict(base=(.10,.095,.08), strap=(.075,.072,.065), cloth=(.33,.31,.24), band=(.36,.035,.028), pattern=1)),
- viper=dict(src=SRC+'Male_Adult_20', skin=(.56,.56,.555), sat=.85, top=dict(mul=(1.18,.98,.80)), legs=dict(mul=(.92,.90,.86)), shoe=dict(mul=(.55,.5,.45)), glove=(.06,.058,.055), tips=1, mask='hood', knee=.4,
+ viper=dict(src=SRC+'Male_Adult_20', skin=(.56,.56,.555), sat=.85, top=dict(mul=(1.18,.98,.80)), legs=dict(mul=(.92,.90,.86)), shoe=dict(mul=(.55,.5,.45)), glove=(.06,.058,.055), tips=1, mask='hood', wrap=('knit',(.115,.110,.104),None), knee=.4,
    atlas=dict(base=(.235,.20,.15), strap=(.155,.135,.105), cloth=(.10,.095,.09), band=(.36,.035,.028))),
 )
 def posmap(ME, mi, N=1024):
@@ -63,7 +63,7 @@ def street(ME, A, C, T, names, D):
             if hat.any(): c = c*(1-hat[...,None])+(np.array((.115,.10,.082))*(l/.20)*(.8+.4*nz[...,None]))*hat[...,None]
             if 'Adult_18' in C['src']: w = (g > .55)&(Z < 1.52); c = np.where(w[...,None],c*.35,c)
             if C.get('mask') == 'hood':        # 针织头套：只露眼睛一条，边缘收口
-                ex,ez = np.abs(X), Z-EYE; o = np.maximum(np.abs(ez+.003)/.0185,(ex)/.060); m = smooth(o,.93,1.03)*sk; rimm = np.exp(-((o-1.10)/.09)**2)*sk; y,x = np.mgrid[0:S,0:S]; knit = .75+.25*np.abs(np.sin(x*np.pi/7))*np.abs(np.sin((y+(x//7%2)*4)*np.pi/8)); base = np.array((.052,.050,.048))*(.72+.55*np.clip(l/.4,0,1.5))*(.8+.45*nz[...,None])*knit[...,None]; c = c*(1-m[...,None])+base*m[...,None]; c *= (1-.35*np.exp(-((o-.98)/.05)**2)*sk)[...,None]; n = n*(1-.45*m[...,None])+np.array((.5,.5,1))*.45*m[...,None]; h = knit*m*.8+rimm*3.0; gx,gy = np.gradient(blur(np.repeat((h/4)[...,None],3,2),1)[...,0]*4,axis=(1,0)); n[...,0] -= gx*.35; n[...,1] += gy*.35; s = s*(1-m); hat = np.maximum(hat,m)
+                ex,ez = np.abs(X), Z-EYE; o = np.maximum(np.abs(ez+.003)/.0185,(ex)/.060); m = smooth(o,1.30,1.42)*sk; rimm = np.exp(-((o-1.10)/.09)**2)*sk; y,x = np.mgrid[0:S,0:S]; knit = .75+.25*np.abs(np.sin(x*np.pi/7))*np.abs(np.sin((y+(x//7%2)*4)*np.pi/8)); base = np.array((.052,.050,.048))*(.72+.55*np.clip(l/.4,0,1.5))*(.8+.45*nz[...,None])*knit[...,None]; c = c*(1-m[...,None])+base*m[...,None]; c *= (1-.55*smooth(o,.80,1.12)*sk)[...,None]; n = n*(1-.45*m[...,None])+np.array((.5,.5,1))*.45*m[...,None]; h = knit*m*.8+rimm*3.0; gx,gy = np.gradient(blur(np.repeat((h/4)[...,None],3,2),1)[...,0]*4,axis=(1,0)); n[...,0] -= gx*.35; n[...,1] += gy*.35; s = s*(1-m); hat = np.maximum(hat,m)
         save(c,p+'_col'); save(n,p+'_nrm',95); lo,hi = rough; r = hi-(hi-lo)*np.clip(s*1.6,0,1); r = r*(1-skin)+skin*(.52+.12*fine) if p == 'body' else np.maximum(r,hat*.95); save(np.dstack([np.ones((S,S)),r,skin]),p+'_orm')
 EYE = 1.684
 def B_up(has, k): return has(*k)
@@ -105,22 +105,80 @@ def armband(k, ME, A, side='L', f0=.28, f1=.52):
     k.ring(B,L*f0,L*f1,.003,.004,'band',n=28,rows=6,smooth=2,axis=limb(ME,a,b,side),r=.16,span=.5,lift=lambda a,t:.0012*math.sin(t*9+3*math.sin(a*2)))
     ax = limb(ME,a,b,side); s = 1 if side == 'L' else -1; o = a+ax[1]*L*(f0+f1)/2; d = Vector((s*.75,.45,.3)).normalized(); d = (d-ax[1]*d.dot(ax[1])).normalized(); h = B.cast(o+d*.16,-d,.16); p = h[0]+d*.008; W = B.weights(h[0],h[2]); q = ax[1].cross(d)
     for u in (-1,1): k.ribbon([(p,d,W),(p+q*u*.012+ax[1]*.02+d*.010,d,W),(p+q*u*.022+ax[1]*.055+d*.006,d,W),(p+q*u*.026+ax[1]*.085+d*.001,d,W)],.026,.003,'band',.5,W=W)
-def bandana(k, ME, A, z_nose=1.652, full=False):
-    """蒙面巾：鼻梁以下绕脸一圈，下摆成三角垂到胸口"""
-    B = Body(ME,A,('head',)); n = 40; P=[]; UV=[]; W=[]; import gear as g; x0,y0,x1,y1 = g.A['cloth']; rows = 13; Hd = {'Bip01 Head':1.0}; Nk = {'Bip01 Neck':.5,'Bip01 Spine2':.5}; R = np.zeros((rows,n+1)); cy = -.005
-    zt = lambda a: z_nose-.030*(1-math.cos(a))*.5-.012*math.exp(-(a/.25)**2)*0; zb = lambda a: 1.525-.070*max(0,math.cos(a))**3
+TILE = dict(hood=.075, scarf=.13)      # 布纹一次重复的边长（米）
+def shell(k, pts, tile, W, close=False, thick=.0028, hole=None):
+    """一片有厚度的布：pts[行][列] 是外表面的点；里外两层，四边和开口都封上边，贴图按实际长度铺"""
+    J,I = len(pts),len(pts[0]); P = [p for r in pts for p in r]; N = [Vector((0,0,0)) for _ in P]; id = lambda j,i: j*I+i; F = [(id(j,i),id(j,i+1),id(j+1,i+1),id(j+1,i)) for j in range(J-1) for i in range(I-1) if not (hole and hole(j,i))]
+    for f in F:
+        n = (P[f[2]]-P[f[0]]).cross(P[f[3]]-P[f[1]])
+        for v in f: N[v] += n
+    if close:
+        for j in range(J): n = N[id(j,0)]+N[id(j,I-1)]; N[id(j,0)] = n.copy(); N[id(j,I-1)] = n.copy()
+    c = sum(P,Vector((0,0,0)))/len(P); s = 1 if sum((p-c).dot(n) for p,n in zip(P,N)) > 0 else -1; N = [(n*s).normalized() if n.length > 1e-9 else Vector((0,0,1)) for n in N]
+    if s < 0: F = [f[::-1] for f in F]
+    mid = J//2; U = [0]; [U.append(U[-1]+(pts[mid][i]-pts[mid][i-1]).length) for i in range(1,I)]; V = [[0]*I]; [V.append([V[-1][i]+(pts[j][i]-pts[j-1][i]).length for i in range(I)]) for j in range(1,J)]; vm = [sum(r)/I for r in V]
+    L = round(U[-1]/tile) if close else U[-1]/tile; uv = [(U[i]/U[-1]*L, 1-(V[j][i]*.5+vm[j]*.5)/tile) for j in range(J) for i in range(I)]; o = len(P); E = {}
+    for f in F:
+        for a,b in zip(f,f[1:]+f[:1]): E[a,b] = E.get((a,b),0)+1
+    wt = [W(p) for p in P]; k.add(P+[p-n*thick for p,n in zip(P,N)],F+[tuple(v+o for v in f[::-1]) for f in F]+[(b,a,a+o,b+o) for a,b in E if (b,a) not in E and not (close and a%I in (0,I-1) and b%I in (0,I-1))],uv+uv,wt+wt)
+def soften(R, n, wrap, keep=None):
+    for _ in range(n):
+        Q = np.pad(R,((1,1),(0,0)),mode='edge'); Q = np.pad(Q,((0,0),(1,1)),mode='wrap' if wrap else 'edge'); M = (Q[:-2,1:-1]+Q[2:,1:-1]+Q[1:-1,:-2]+Q[1:-1,2:])/4; R = M*.5+R*.5 if keep is None else np.maximum(keep,M*.5+R*.5)
+    return R
+def cheek(a, z): return smoothstep((-.12-a)/.30)*smoothstep((a+2.5)/.4)*smoothstep((1.592-z)/.022)      # 右腮下面抵着枪托，布在这里压平
+def headweight(p): f = smoothstep((1.570-p.z)/.06); return {'Bip01 Head':1-f*.8,'Bip01 Neck':f*.8} if f > 0 else {'Bip01 Head':1.0}
+def hull(ME, A, z0):
+    """头的凸包：绷在脸上的布会跨过眼窝、鼻翼和嘴，不会贴进去"""
+    import bpy, bmesh; from mathutils.bvhtree import BVHTree
+    B = Body(ME,A,('head',)); bm = bmesh.new(); used = {i for t in B.T for i in t}; [bm.verts.new(B.P[i]) for i in used if B.P[i].z > z0]; r = bmesh.ops.convex_hull(bm,input=bm.verts); T = BVHTree.FromBMesh(bm); return B,T
+def balaclava(k, ME, A):
+    """针织头套：单独一层布，绷过五官，下巴以下松垮堆叠，眼口有卷边"""
+    B,T = hull(ME,A,1.565); cols = 57; half = math.radians(33); H = .0175; ze = EYE-.001; zc = 1.712; zl = 1.462
+    # 列：眼口范围内密一些；最后一列与第一列重合（在后脑）
+    f = [i/22 for i in range(23)]; front = [-half+2*half*t for t in f]; side = [half+(math.pi-half)*(t/17)**.92 for t in range(1,18)]; az = [-a for a in side[::-1]]+front+side; cols = len(az); i0 = 17; i1 = i0+22
+    def lid(a): u = min(1,abs(a)/half); return H*max(.34,(1-u**3.4)**.5)*(1.0 if abs(a) <= half else math.exp(-(abs(a)-half)*2.2)+.34)
+    rows = []        # 每行给出 (起点高度函数, 仰角函数)
+    nb,nt = 20,15; low = [(j/(nb-1)) for j in range(nb)]
+    grid = []; meta = []
+    for t in low: grid.append([(zl+(ze-lid(a)-zl)*t**.92,0.0) for a in az])
+    for t in range(nt): u = t/(nt-1); grid.append([(ze+lid(a) if u == 0 else zc, 0.0 if u == 0 else (u**.95)*math.pi/2) for a in az])
+    J = len(grid); hz = nb-1; R = np.zeros((J,cols)); RAW = np.zeros((J,cols)); O = {}; Dv = {}
+    for j in range(J):
+        for i,a in enumerate(az):
+            z,e = grid[j][i]; cy = -.004+.030*smoothstep((1.60-z)/.10); o = Vector((0,cy,z)); d = Vector((math.sin(a)*math.cos(e),-math.cos(a)*math.cos(e),math.sin(e))); O[j,i],Dv[j,i] = o,d
+            h = B.cast(o+d*.35,-d,.35); raw = (h[0]-o).length if h and (h[0]-o).dot(d) > 0 else .062; q = T.ray_cast(o+d*.35,-d,.35); hu = (q[0]-o).length if q[0] and (q[0]-o).dot(d) > 0 else raw; RAW[j,i] = raw; edge = max(0,abs(a)-half)*.10+(abs(z-ze) if e == 0 else .02+e*.1); near = math.exp(-(edge/.030)**2)*.55; R[j,i] = max(raw,hu*(1-near)+raw*near) if z > 1.56 else raw
+    for j in range(nb-2,-1,-1):       # 布从下巴往下垂，收进脖子
+        for i in range(cols): dz = grid[j+1][i][0]-grid[j][i][0]; R[j,i] = max(R[j,i],R[j+1,i]-dz*(1.5 if abs(az[i]) < 1.0 else 2.1))
+    R = soften(R[:,:-1],5,True,RAW[:,:-1]); R = np.concatenate([R,R[:,:1]],1); pts = []
+    for j in range(J):
+        row = []
+        for i,a in enumerate(az):
+            z = grid[j][i][0]; e = grid[j][i][1]; loose = smoothstep((1.585-z)/.05); w = 0
+            w += loose*(.0040*math.sin(z*330+1.6*math.sin(a*2+.5)+.8*math.sin(a*5))+.0025*math.sin(z*190+a*3))                                   # 脖子处一圈圈堆叠
+            w += .0011*math.sin(a*7+z*140)*(1-loose)*smoothstep((abs(a)-.5)/.5)*(1 if e == 0 else math.cos(e))                                    # 太阳穴到腮边的细褶
+            w += .0016*math.exp(-((abs(a)-.62)/.16)**2)*math.sin((z-1.60)*260-abs(a)*6)*(z < 1.67)*(e == 0)                                         # 鼻翼到嘴角的拉扯褶
+            q = cheek(a,z); row.append(O[j,i]+Dv[j,i]*((R[j,i]+.0052+w)*(1-q)+(RAW[j,i]+.0032)*q))
+        row[-1] = row[0].copy(); pts.append(row)
+    top = sum((p for p in pts[-1]),Vector((0,0,0)))/cols; pts[-1] = [top.copy() for _ in range(cols)]
+    shell(k,pts,TILE['hood'],headweight,True,hole=lambda j,i: j == hz and i0 <= i < i1)
+    # 眼口卷边：一圈双层的罗纹
+    loop = [pts[hz][i] for i in range(i0,i1+1)]+[pts[hz+1][i] for i in range(i1,i0-1,-1)]; c = sum(loop,Vector((0,0,0)))/len(loop); n = len(loop); P=[]; UV=[]; Wt=[]; run = 0; m = 8
+    for q in range(n+1):
+        p = loop[q%n]; t = (loop[(q+1)%n]-loop[(q-1)%n]).normalized(); out = Vector((p.x,p.y+.0,0)).normalized(); s = t.cross(out).normalized(); s = -s if s.dot(p-c) < 0 else s; out = s.cross(t).normalized() if s.cross(t).dot(out) > 0 else t.cross(s).normalized(); run += (p-loop[(q-1)%n]).length if q else 0
+        for j in range(m+1): b = j/m*2*math.pi; P.append(p+s*(.0010+.0042*math.cos(b))+out*(-.0004+.0030*math.sin(b))); UV.append((run/TILE['hood'],j/m*.026/TILE['hood'])); Wt.append({'Bip01 Head':1.0})
+    F = [(q*(m+1)+j,q*(m+1)+j+1,(q+1)*(m+1)+j+1,(q+1)*(m+1)+j) for q in range(n) for j in range(m)]; a,b,d = (P[F[0][x]] for x in (0,1,3)); ctr = sum(P[:m],Vector((0,0,0)))/m; F = F if (b-a).cross(d-a).dot(a-ctr) > 0 else [f[::-1] for f in F]; k.add(P,F,UV,Wt)
+def bandana(k, ME, A, z_nose=1.654):
+    """三角巾：从鼻梁绷过脸颊，在后脑打结，下摆垂到胸口，有真正的褶"""
+    B,T = hull(ME,A,1.565); n = 48; rows = 17; span = math.radians(250); az = [(i/n-.5)*span for i in range(n+1)]; R = np.zeros((rows,n+1)); RAW = R.copy(); G = []
+    zt = lambda a: z_nose-.016*(1-math.cos(a))-.004*math.exp(-(a/.16)**2); zb = lambda a: 1.522-.078*max(0,math.cos(a))**3
     for j in range(rows):
-        for i in range(n+1):
-            a = (i/n-.5)*math.radians(250); t = j/(rows-1); z = zt(a)+(zb(a)-zt(a))*t; d = Vector((math.sin(a),-math.cos(a),0)); o = Vector((0,cy,z)); h = B.cast(o+d*.3,-d,.3); R[j,i] = (h[0]-o).length if h and (h[0]-o).dot(d) > 0 else .07
-    for j in range(1,rows): R[j] = np.maximum(R[j],R[j-1]-.012)          # 布从鼻尖和下巴垂下，不会贴进凹处
-    for _ in range(3): Q = np.pad(R,1,mode='edge'); R = np.maximum(R,(Q[:-2,1:-1]+Q[2:,1:-1]+Q[1:-1,:-2]+Q[1:-1,2:])/4)
-    for inner in (0,1):
-        for j in range(rows):
-            for i in range(n+1):
-                a = (i/n-.5)*math.radians(250); t = j/(rows-1); z = zt(a)+(zb(a)-zt(a))*t; d = Vector((math.sin(a),-math.cos(a),0)); fold = .0022*math.sin(a*9+t*7)*t+.0016*math.sin(a*17-t*11)*t; P.append(Vector((0,cy,z))+d*(R[j,i]+.0045+fold-inner*.0035)); UV.append((x0+(x1-x0)*(.02+.96*i/n),y0+(y1-y0)*(.02+.96*t))); f = smoothstep((1.565-z)/.05); W.append({'Bip01 Head':1-f*.85,'Bip01 Neck':f*.85} if f < 1 else {'Bip01 Head':.15,'Bip01 Neck':.85})
-    m = n+1; F = [(j*m+i+1,j*m+i,(j+1)*m+i,(j+1)*m+i+1) for j in range(rows-1) for i in range(n)]; F = [f[::-1] for f in F]; o = rows*m
-    F2 = [tuple(v+o for v in f[::-1]) for f in F]; E_ = [(i,i+1,o+i+1,o+i) for i in range(n)]+[(o+(rows-1)*m+i,o+(rows-1)*m+i+1,(rows-1)*m+i+1,(rows-1)*m+i) for i in range(n)]
-    k.add(P,F+F2+E_,UV,W)
+        for i,a in enumerate(az):
+            t = j/(rows-1); z = zt(a)+(zb(a)-zt(a))*t; d = Vector((math.sin(a),-math.cos(a),0)); o = Vector((0,-.005,z)); G.append((o,d,z,a,t)); h = B.cast(o+d*.3,-d,.3); raw = (h[0]-o).length if h and (h[0]-o).dot(d) > 0 else .07; q = T.ray_cast(o+d*.3,-d,.3); RAW[j,i] = raw; R[j,i] = max(raw,(q[0]-o).length*(.75 if j else .35)+raw*(.25 if j else .65)) if q[0] else raw
+    for j in range(1,rows): R[j] = np.maximum(R[j],R[j-1]-.0035)
+    R = soften(R,4,False,RAW); pad = np.pad(RAW,((1,1),(0,0)),'edge'); RAW = np.maximum(np.maximum(pad[:-2],pad[2:]),RAW); pts = []      # 相邻两排取大值，下颌的棱角不会从两排之间戳出来
+    for j in range(rows): pts.append([o+d*((R[j,i]*(1-cheek(a,z))+RAW[j,i]*cheek(a,z))+.0042-.001*cheek(a,z)+(1-cheek(a,z))*t*(.0052*math.sin(a*5.5+t*2.2)+.0034*math.sin(a*11-t*4+1))+.0018*math.sin(a*3+t*16)*math.sin(math.pi*min(1,t*1.4))) for i,(o,d,z,a,t) in enumerate(G[j*(n+1):(j+1)*(n+1)])])
+    # 上沿往里折一道边
+    pts[0] = [p+(pts[1][i]-p)*.0 for i,p in enumerate(pts[0])]; shell(k,pts,TILE['scarf'],headweight,thick=.0022)
 def smoothstep(x): x = min(1,max(0,x)); return x*x*(3-2*x)
 def kneepad(k, ME, A, side):
     J = {b.name:b.head_local for b in A.data.bones}; c = J[f'Bip01 {side} Calf']; B = Body(ME,A,('body',),(f'{side} Thigh',f'{side} Calf')); L = Body(ME,A,('body',),(f'{side} Calf',f'{side} Thigh')); W = {f'Bip01 {side} Calf':.65,f'Bip01 {side} Thigh':.35}
@@ -129,8 +187,11 @@ def kneepad(k, ME, A, side):
 def outfit(id, C, ME, A, mat):
     B = Body(ME,A,('body',),TORSO); k = Kit(); k.low = Body(ME,A,('body',),('Spine','Pelvis','Thigh')); rig(k,B,C,id)
     armband(k,ME,A,'L')
-    if id == 'drifter': bandana(k,ME,A); pack(k,B)
+    h = Kit()
+    if id == 'drifter': bandana(h,ME,A); pack(k,B)
     if id == 'raider': pack(k,B,.25,.30,.11,1.25)
     if id == 'viper': [kneepad(k,ME,A,s) for s in 'LR']; armband(k,ME,A,'R')
     if id == 'boss': kneepad(k,ME,A,'R')
-    k.mesh(ME,mat)
+    if id == 'viper': balaclava(h,ME,A)
+    if h.v: h.mesh(ME,mat['hood'])
+    k.mesh(ME,mat['gear'])
