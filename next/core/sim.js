@@ -2,7 +2,7 @@
  * 同样的初始状态和指令序列必然得到同样的结果，因此以后可以原样搬到服务器上跑。 */
 import { AIM, BODY, BTN, CLIMB, DT, HISTORY_TICKS, MATCH, MOVE, RUN, SLIDE } from './constants.js'
 import { DEFAULT_LOADOUT, WEAPONS, damageAt, gunOf, validLoadout } from './weapons.js'
-import { RAD, approach, clamp, dirFrom, lerp, rand, rayCapsule, raySphere } from './math.js'
+import { RAD, approach, clamp, dirFrom, lerp, rand, rayCapsule, raySphere, wrap } from './math.js'
 
 export function createState(seed = 1) {
   return { tick: 0, seed, phase: 'countdown', phaseT: MATCH.countdown, timeLeft: MATCH.timeSec, winner: null, players: [] }
@@ -13,7 +13,7 @@ export function addPlayer(state, id, name, isBot = false, load = DEFAULT_LOADOUT
     id, name, isBot, pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, ground: true, crouch: 0,
     hp: BODY.hp, armor: BODY.armor, alive: false, respawnT: 0, pickT: 0, free: false, invuln: 0,
     load: [...load], cur: 0, gun: load[0], mags: load.map((g) => WEAPONS[g].mag),   // 主武器、副武器
-    mag: WEAPONS[load[0]].mag, reloadT: 0, cool: 0, equipT: 0, ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, trig: false, want: 0, burst: 0,
+    mag: WEAPONS[load[0]].mag, reloadT: 0, cool: 0, equipT: 0, ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, holdP: 0, holdY: 0, trig: false, want: 0, burst: 0,
     jumpHeld: false, stepD: 0, killer: null,
     run: 0, low: 0, dash: RUN.dashT, slide: 0, lie: 0, slideCd: 0, duckHeld: false, leap: false, climb: null,      // run：0 走 1 奔跑 2 冲刺；low：枪放低了多少
     kills: 0, deaths: 0, streak: 0, best: 0, shots: 0, hits: 0, heads: 0, lastSeq: 0,
@@ -48,12 +48,15 @@ export function rayPlayer(o, d, p) {
 
 export function spreadDeg(p) {
   const w = gunOf(p), sp = Math.hypot(p.vel[0], p.vel[2]) / w.speed
-  let s = lerp(w.spreadHip, w.spreadAds, p.ads) * lerp(1, w.spreadCrouch, p.crouch)
+  let s = Math.max(0, lerp(w.spreadHip, w.spreadAds, p.ads) + p.bloom) * lerp(1, w.spreadCrouch, p.crouch)
   if (p.slide > 0) s += lerp(w.spreadWalk, w.spreadMove, SLIDE.spread) * lerp(1, 0.8, p.ads)
   else if (sp > AIM.accurateSpeed) s += lerp(w.spreadWalk, w.spreadMove, clamp((sp - AIM.accurateSpeed) / (1 - AIM.accurateSpeed), 0, 1)) * lerp(1, 0.8, p.ads)
   if (!p.ground) s += w.spreadAir
-  return Math.max(0, s + p.bloom)
+  return s
 }
+
+/* 玩家往后坐力的反方向拉了多少（度）：累计起来，最多抵掉现有的后坐力；往回推则减少 */
+const pull = (held, rec, d) => { const h = (held || 0) - d / RAD; return rec > 0 ? clamp(h, 0, rec) : clamp(h, rec, 0) }
 
 export function createSim(world, state) {
   const history = []                         // 每 tick 的可命中姿态
@@ -76,7 +79,7 @@ export function createSim(world, state) {
     Object.assign(p, {
       pos: [best.x, best.y, best.z], vel: [0, 0, 0], yaw: best.yaw, pitch: 0, ground: true, crouch: 0,
       hp: BODY.hp, armor: BODY.armor, alive: true, invuln: MATCH.invuln, reloadT: 0, cool: 0, want: 0, burst: 0,
-      ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, stepD: 0, killer: null,
+      ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, holdP: 0, holdY: 0, stepD: 0, killer: null,
       run: 0, low: 0, dash: RUN.dashT, slide: 0, lie: 0, slideCd: 0, duckHeld: true, leap: false, climb: null,
     })
     refill(p); p.cur = 0; draw(p)
@@ -124,7 +127,11 @@ export function createSim(world, state) {
 
   function control(p, c, ev) {
     p.invuln = Math.max(0, p.invuln - DT)
-    if (c.seq && Number.isFinite(c.yaw) && Number.isFinite(c.pitch)) { p.yaw = c.yaw; p.pitch = clamp(c.pitch, -1.54, 1.54) }
+    if (c.seq && Number.isFinite(c.yaw) && Number.isFinite(c.pitch)) {
+      const pitch = clamp(c.pitch, -1.54, 1.54)
+      p.holdP = pull(p.holdP, p.recP, pitch - p.pitch); p.holdY = pull(p.holdY, p.recY, wrap(c.yaw - p.yaw))
+      p.yaw = c.yaw; p.pitch = pitch
+    }
     arm(p, c, ev)
     const b = c.buttons, live = state.phase === 'live'
     move(p, live ? b : b & BTN.CROUCH, ev)
@@ -250,11 +257,14 @@ export function createSim(world, state) {
     const w = gunOf(p)
     p.cool = Math.max(0, p.cool - DT); p.equipT = Math.max(0, p.equipT - DT); p.sinceShot += DT; p.want = Math.max(0, p.want - DT)
     if (p.sinceShot > Math.max(w.recoilHold, Math.min(0.2, w.interval * 1.1))) {
+      // 回稳只收回没压住的部分：压掉的那部分并进视角本身，否则压得越好、松开扳机后准星沉得越低。
+      // 画面不会动（视角加多少，后坐力就减多少），客户端收到 settle 后把同样的角度加到自己的视角上
+      if (p.holdP || p.holdY) { p.pitch += p.holdP * RAD; p.yaw = wrap(p.yaw + p.holdY * RAD); p.recP -= p.holdP; p.recY -= p.holdY; ev.push({ t: 'settle', id: p.id, p: p.holdP, y: p.holdY }); p.holdP = p.holdY = 0 }
       const k = Math.exp(-w.recoilRecover * DT)
       p.recP *= k; p.recY *= k
       if (p.sinceShot > Math.max(0.28, w.interval * 1.6)) p.shot = 0; else if (p.shot > 0 && Math.abs(p.recP) < 0.4) p.shot = Math.max(0, p.shot - 1)
     }
-    p.bloom = approach(p.bloom, 0, w.bloomRecover * DT * (p.sinceShot > w.interval * 1.2 ? 1 : 0.12))
+    if (p.sinceShot > w.interval * 1.2) p.bloom = approach(p.bloom, 0, w.bloomRecover * DT)          // 连射途中不回稳，停下来才收
     const fire = !!(b & BTN.FIRE), edge = fire && !p.trig, auto = w.mode === 'auto'
     p.trig = fire
     if (edge) p.want = Math.max(AIM.buffer, DT * 1.5)
@@ -273,7 +283,7 @@ export function createSim(world, state) {
         if (p.reloadT <= 0) p.reloadT = 0
       }
     }
-    const reloading = p.reloadT > (w.shell ? 0 : w.reload - w.reloadCommit), cycling = w.scope === 2 && p.cool > 0.3   // 重狙拉栓时退镜
+    const reloading = p.reloadT > (w.shell ? 0 : w.reload - w.reloadCommit), cycling = w.scope === 2 && p.cool > w.adsTime + DT * 2   // 重狙拉栓时退镜，能开下一枪时镜已经开全
     p.ads = approach(p.ads, b & BTN.ADS && !p.reloadT && !p.equipT && !cycling && p.low < 0.5 ? 1 : 0, DT / w.adsTime)
     if ((b & BTN.RELOAD || (p.mag === 0 && (edge || p.sinceShot > Math.max(0.25, w.interval * 0.9)))) && !p.reloadT && !p.equipT && !p.climb && p.mag < w.mag) {
       if (p.mag === 0 && edge) ev.push({ t: 'dry', id: p.id })

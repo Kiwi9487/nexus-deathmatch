@@ -210,6 +210,7 @@ function buttons() {
   return (keys.on('fwd') ? BTN.FWD : 0) | (keys.on('back') ? BTN.BACK : 0) | (keys.on('left') ? BTN.LEFT : 0) | (keys.on('right') ? BTN.RIGHT : 0) | (keys.on('jump') ? BTN.JUMP : 0) |
     (down.crouch ? BTN.CROUCH : 0) | (down.walk ? BTN.WALK : 0) | (down.sprint ? BTN.SPRINT : 0) | (down.dash ? BTN.DASH : 0) | (hold ? BTN.FIRE : 0) | (down.aim ? BTN.ADS : 0) | (keys.on('reload') ? BTN.RELOAD : 0) | (keys.on('inspect') ? BTN.INSPECT : 0)
 }
+const settle = (p, y) => { look.pitch += p; look.yaw = wrap(look.yaw + y) }
 function command() { const b = buttons() | latch; latch = 0; const c = { seq: ++seq, buttons: b, yaw: look.yaw, pitch: look.pitch, back: 0, pick: picking && ui.busy(), load: prefs.loadout, slot: slot < 0 ? undefined : slot }; slot = -1; return c }
 /* 阵亡后屏幕下方可以直接选枪：鼠标还锁着，画一个自己的光标跟着移动 */
 let picking = false, ate = false
@@ -305,7 +306,7 @@ const CUE = { magout: ['magout', 0.55], magin: ['magin', 0.7], tap: ['gear', 0.5
 function battle(dt, over) {
   const playing = game.state === 'play', mv = playing ? aim() : { dx: 0, dy: 0 }, cam = stage.camera, me = ses.me
   let t = 1
-  if (game.state !== 'pause') { t = ses.advance(dt, command); if (ses.me.ads > 0.6 && !camS.scoped && gunOf(ses.me).scope) audio.play('scope', { gain: 0.5 }); camS.scoped = ses.me.ads > 0.6; for (const e of ses.drain()) react(e) }
+  if (game.state !== 'pause') { t = ses.advance(dt, command, settle); if (ses.me.ads > 0.6 && !camS.scoped && gunOf(ses.me).scope) audio.play('scope', { gain: 0.5 }); camS.scoped = ses.me.ads > 0.6; for (const e of ses.drain()) react(e) }
   if (game.state === 'pause') { dt = 0; t = ses.acc * 64 }
   avatar.alive = me.alive; if (me.alive && picking) { picking = false; ui.picks(false) }
   const m = mid(me, me.prev ? t : 1)

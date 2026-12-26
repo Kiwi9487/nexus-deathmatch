@@ -8,6 +8,7 @@ import { createBot } from '../next/core/bot.js'
 import { addPlayer, createSim, createState, restore, snapshot, spreadDeg } from '../next/core/sim.js'
 import { AIM, BTN, DT, MOVE } from '../next/core/constants.js'
 import { WEAPONS, damageAt, validLoadout } from '../next/core/weapons.js'
+import { RAD } from '../next/core/math.js'
 import { LocalSession } from '../next/client/session.js'
 
 const RIFLE = WEAPONS.nx4
@@ -84,6 +85,36 @@ test('换枪、重选武器：弹药各自保留，重选立即生效，非法�
   run(sim, 1, () => ({ 1: { seq: 2, buttons: 0, yaw: 0, pitch: 0, slot: 0 } })); assert.equal(a.gun, 'nx4'); assert.equal(a.mag, 11)
   const ev = run(sim, 1, () => ({ 1: { seq: 3, buttons: 0, yaw: 0, pitch: 0, load: ['x50', 'p9'] } })); assert.equal(a.gun, 'x50'); assert.equal(a.mag, 5); assert.equal(ev.filter((e) => e.t === 'draw').length, 1)
   run(sim, 1, () => ({ 1: { seq: 4, buttons: 0, yaw: 0, pitch: 0, load: ['p9', 'nx4'] } })); assert.equal(a.gun, 'x50'); assert.ok(!validLoadout(['p9', 'nx4']) && !validLoadout(['nope', 'p9']))
+})
+/* 站着不动打 n 发，像真人一样只拉鼠标：comp 是压掉多少后坐力；返回每发出手时的散布，和松开后准星离目标最远多少度 */
+const spray = (id, { n = 99, comp = 1, btn = 0 } = {}) => {
+  const { sim, a, b } = fresh(); place(b, 13, -10); place(a, -2, 9.5, 0); a.load = [id, 'p9']; a.gun = id; a.mag = WEAPONS[id].mag
+  let yaw = 0, pitch = 0, off = 0, end = -1; const cone = [], seen = [], view = () => [a.pitch / RAD + a.recP, a.yaw / RAD + a.recY]
+  for (let i = 0; i < 64 * 14 && (end < 0 || i < end + 64); i++) {
+    const k = [a.recP, a.recY], on = i > 30 && cone.length < Math.min(n, WEAPONS[id].mag); if (!on && cone.length && end < 0) end = i
+    const c = spreadDeg(a), ev = sim.step({ 1: { seq: i + 1, buttons: btn | (on ? BTN.FIRE : 0), yaw, pitch } })
+    for (const e of ev) if (e.t === 'shot') { cone.push(c); seen.push(view()) } else if (e.t === 'settle') { pitch += e.p * RAD; yaw += e.y * RAD }
+    if (end < 0) { pitch -= (a.recP - k[0]) * comp * RAD; yaw -= (a.recY - k[1]) * comp * RAD } else if (i > end + 2) off = Math.max(off, Math.hypot(...view()))
+  }
+  return { cone, off, rest: Math.hypot(...view()), up: Math.max(...seen.map((v) => v[0])) }
+}
+test('回稳：压住了的连射，松开后准星留在原地；没压的自己回到起点；压一半的也回到起点附近', () => {
+  for (const id of ['nx4', 'kv7', 's9', 'h6']) {
+    const full = spray(id, { n: 12 }), none = spray(id, { n: 12, comp: 0 }), half = spray(id, { n: 12, comp: 0.5 })
+    assert.ok(full.off < 1.2 && full.rest < 0.1, `${id} 压满后偏了 ${full.off.toFixed(2)}，最后停在 ${full.rest.toFixed(2)}`)
+    assert.ok(none.up > 4 && none.rest < 0.1, `${id} 不压没回到起点 ${none.rest.toFixed(2)}`); assert.ok(half.rest < 0.1, `${id} 压一半 ${half.rest.toFixed(2)}`)
+  }
+})
+test('连射散布：前三发紧，之后逐发变大到上限；轻机枪相反，越打越准，蹲下更准', () => {
+  for (const id of ['nx4', 'kv7', 's9']) {
+    const w = WEAPONS[id], c = spray(id).cone, cap = w.spreadHip + w.bloomMax
+    assert.ok(c[2] < w.spreadHip + 0.2, `${id} 第三发 ${c[2].toFixed(2)}`); assert.ok(c[14] > cap * 0.9 && Math.max(...c) <= cap + 1e-9, `${id} 第十五发 ${c[14].toFixed(2)} 上限 ${cap.toFixed(2)}`)
+  }
+  const stand = spray('h6', { n: 30 }).cone, low = spray('h6', { n: 30, btn: BTN.CROUCH }).cone
+  assert.ok(stand[29] < stand[0] - 0.2 && low[29] < stand[29] * 0.6, `轻机枪 ${stand[0].toFixed(2)} 到 ${stand[29].toFixed(2)}，蹲下 ${low[29].toFixed(2)}`)
+})
+test('重狙：一直按着开镜，拉完栓能开枪时镜已经开全，没有散布', () => {
+  for (const c of spray('x50', { n: 4, btn: BTN.ADS }).cone) assert.equal(c, 0)
 })
 test('逐发装填：一发一发压，中途可以打断开枪', () => {
   const { sim, a, b } = fresh(); place(b, 13, -10); a.load = ['g12', 'p9']; a.gun = 'g12'; a.mag = 1
