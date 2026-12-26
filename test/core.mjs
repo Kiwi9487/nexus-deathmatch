@@ -206,7 +206,7 @@ test('老城的碰撞和画面对得上：海面没有空气墙，栏杆缝能�
   for (const [dx, dz, yaw] of [[0, 3.4, 0], [0, -3.4, Math.PI], [3.4, 0, Math.PI / 2], [-3.4, 0, -Math.PI / 2]]) assert.ok(act(-5.4 + dx, 0, 11.4 + dz, yaw, 110, (i) => BTN.FWD | (i % 40 < 20 ? BTN.JUMP : 0)).p[1] > 2.6, `翻不上木屋顶 ${dx},${dz}`)
   assert.ok(act(1.4, 0.5, -1, -Math.PI / 2, 90, () => BTN.FWD).p[1] < 0.2, '走不出喷泉')
   const hop = (i) => BTN.FWD | (i % 32 < 16 ? BTN.JUMP : 0)
-  for (let z = -8.5; z < 13; z += 3) for (const o of [-0.4, 0, 0.4]) for (const t of [0, 0.35]) assert.ok(act(-11.9, 4.29, z + o, -Math.PI / 2 + t, 110, hop).p[1] < 1, `敞廊的栏杆翻不出去 ${z}`)
+  for (let z = -8.5; z < 13; z += 3) for (const o of [-0.4, 0, 0.4]) for (const t of [0, 0.35]) assert.ok(act(-12.6, 4.29, z + o, -Math.PI / 2 + t, 110, hop).p[0] > -10.6, `敞廊的栏杆翻不出去 ${z} ${o} ${t}`)
   for (const [x, y, z, yaw] of [[-16.6, 4.29, -5.5, Math.PI / 2], [-16.6, 4.29, 0.6, Math.PI / 2], [-16.6, 4.29, 9.5, Math.PI / 2], [15.4, 3.6, 3.5, Math.PI / 2], [15.4, 3.6, 0.5, Math.PI / 2]]) assert.ok(act(x, y, z, yaw, 110, hop).p[1] < y - 1, `窗洞翻不出去 ${x},${z}`)
   assert.ok(act(0, 0, 21.8, Math.PI, 200, hop).p[2] < 23, '翻进了海里')
 })
