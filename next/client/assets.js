@@ -2,7 +2,7 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
-import { SSR, SUN_DIR, U, patch } from './shading.js'
+import { SSR, SUN_DIR, U, patch, setOpen } from './shading.js'
 import { Arsenal, LOOK } from './arsenal.js'
 import { hasPlants, plants } from './plants.js'
 import { litter } from './litter.js'
@@ -70,15 +70,15 @@ export async function loadMap(id, layout, q, probes, onProgress) {
   const names = new Map()
   for (const d of Object.values(defs)) { if (d.diff) names.set(d.diff, true); if (d.nor) names.set(d.nor, false); if (d.arm) names.set(d.arm, false) }
   const tex = {}
-  const [map, lm, bytes, sky, env] = await Promise.all([
+  const [map, lm, bytes, sky, env, open] = await Promise.all([
     track(glb(dir + (hi ? 'map.glb' : 'map.lo.glb'))), track(texture(dir + (hi ? 'lm.webp' : 'lm.lo.webp'), { repeat: false, mip: false })), track(get(dir + 'probes.bin', 'arrayBuffer')),
-    track(texture(`${dir}sky.${q.tex}.webp`, { mip: false })), track(get(dir + 'env.webp', 'blob').then(envTexture)),
+    track(texture(`${dir}sky.${q.tex}.webp`, { mip: false })), track(get(dir + 'env.webp', 'blob').then(envTexture)), q.post && view.wet ? track(get(dir + 'open.bin', 'arrayBuffer')) : null,      // 低画质不画水洼，也就没有水花
     ...[...names].map(([n, srgb]) => track(texture(`map/${q.tex}/${n}.webp`, { srgb, aniso: q.aniso }).then((t) => { tex[n] = t }))),
   ])
   sky.wrapT = THREE.ClampToEdgeWrapping
   const dome = buildSky(sky, view, q.post), group = buildMap(map.scene, defs, tex, lm, q, size, dome.material.uniforms)
   if (id === 'yard') { const u = new THREE.Mesh(new THREE.PlaneGeometry(size[0], size[1]).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0b0a09 })); u.position.y = -0.03; u.userData.noCast = true; group.add(u) }      // 垫住地砖之间的细缝
-  probes.set(new Uint8Array(bytes), size, spawnY)
+  probes.set(new Uint8Array(bytes), size, spawnY); setOpen(open, size)
   if (hasPlants(id)) { const f = plants(id, await (bush ||= glb('bush.glb')), q, probes); f.position.copy(group.position).negate(); group.add(f) }
   { const f = litter(id, layout, q, probes); f.position.copy(group.position).negate(); group.add(f); group.updateMatrixWorld(true) }
   const free = () => { group.traverse((o) => { if (o.isMesh) { if (o.name === 'litter') o.material.map?.dispose(); o.geometry.dispose(); o.material.dispose() } }); dome.geometry.dispose(); dome.material.dispose(); for (const t of [...Object.values(tex), lm, sky]) { t.dispose(); t.image.close?.() } }

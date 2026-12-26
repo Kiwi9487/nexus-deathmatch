@@ -185,16 +185,16 @@ for (const [id, map] of Object.entries(MAPS)) test(`地图 ${id}：出生点能�
   const pairs = w.spawns.length * (w.spawns.length - 1)
   const s = createState(9), sim = createSim(w, s), k = Math.max(...map.enemies) + 1, bots = []; s.phase = 'live'; s.timeLeft = 1e9
   for (let i = 0; i < k; i++) { addPlayer(s, i + 1, 'P' + i, true); bots.push(createBot(sim, v, i + 1, ['normal', 'hard', 'elite'][i % 3], i)) }
-  const still = s.players.map(() => 0); let worst = 0
+  const still = s.players.map(() => 0); let worst = 0, hops = 0
   for (let i = 0; i < 100 * 64 && s.phase === 'live'; i++) {
-    for (const e of sim.step(Object.fromEntries(bots.map((b, j) => [j + 1, b.think()])))) if (e.t === 'shot') bots.forEach((b, j) => { if (j + 1 !== e.id) b.hear(e.from, WEAPONS[e.gun].loud) })
+    for (const e of sim.step(Object.fromEntries(bots.map((b, j) => [j + 1, b.think()])))) { if (e.t === 'climb' && s.players[e.id - 1].climb?.hop) hops++; if (e.t === 'shot') bots.forEach((b, j) => { if (j + 1 !== e.id) b.hear(e.from, WEAPONS[e.gun].loud) }) }
     s.players.forEach((p, j) => { if (!p.alive) { still[j] = 0; return } assert.ok(Math.abs(p.pos[0]) < w.size[0] / 2 && Math.abs(p.pos[2]) < w.size[1] / 2 && p.pos[1] > -0.01, `出界 ${p.pos}`); still[j] = Math.hypot(p.vel[0], p.vel[2]) < 0.05 ? still[j] + 1 : 0; worst = Math.max(worst, still[j]) })
   }
   const kills = s.players.reduce((q, p) => q + p.kills, 0)
-  console.log(`   ${k} 人 ${(s.tick / 64) | 0} 秒 击杀 ${kills}，出生点互相看得见 ${(seen / pairs * 100).toFixed(0)}%，最长站住不动 ${(worst / 64).toFixed(1)} 秒`)
+  console.log(`   ${k} 人 ${(s.tick / 64) | 0} 秒 击杀 ${kills}，出生点互相看得见 ${(seen / pairs * 100).toFixed(0)}%，最长站住不动 ${(worst / 64).toFixed(1)} 秒，翻栏杆翻窗 ${hops} 次`)
   assert.ok(seen / pairs < (w.size[0] > 40 ? 0.26 : 0.7), '出生点太暴露'); assert.ok(kills > k); assert.ok(worst < 64 * 12, '有人卡住')
 })
-test('老城的碰撞和画面对得上：海面没有空气墙，栏杆缝能过子弹，雨棚挡头，木屋顶翻得上去', () => {
+test('老城的碰撞和画面对得上：海面没有空气墙，栏杆缝能过子弹，雨棚挡头，木屋顶翻得上去，二楼的拱窗和栏杆翻得出去', () => {
   const w = createWorld(MAPS.oldtown), ray = (o, d) => { const l = Math.hypot(...d); return w.raycast(o, d.map((v) => v / l), 90) }
   assert.equal(ray([0, 1.6, 18], [0.1, 0, 1]).n, null, '朝海里平射打在了空气上')
   assert.equal(ray([0.6, 1.6, 22.4], [0, -0.7, 1]).n, null, '海堤外面有看不见的地面')
@@ -205,6 +205,10 @@ test('老城的碰撞和画面对得上：海面没有空气墙，栏杆缝能�
   assert.ok(act(-6.8, 0, 15.75, 0, 60, () => BTN.JUMP).top < 0.6, '在摊位里起跳，头穿过了雨棚')
   for (const [dx, dz, yaw] of [[0, 3.4, 0], [0, -3.4, Math.PI], [3.4, 0, Math.PI / 2], [-3.4, 0, -Math.PI / 2]]) assert.ok(act(-5.4 + dx, 0, 11.4 + dz, yaw, 110, (i) => BTN.FWD | (i % 40 < 20 ? BTN.JUMP : 0)).p[1] > 2.6, `翻不上木屋顶 ${dx},${dz}`)
   assert.ok(act(1.4, 0.5, -1, -Math.PI / 2, 90, () => BTN.FWD).p[1] < 0.2, '走不出喷泉')
+  const hop = (i) => BTN.FWD | (i % 32 < 16 ? BTN.JUMP : 0)
+  for (let z = -8.5; z < 13; z += 3) for (const o of [-0.4, 0, 0.4]) for (const t of [0, 0.35]) assert.ok(act(-11.9, 4.29, z + o, -Math.PI / 2 + t, 110, hop).p[1] < 1, `敞廊的栏杆翻不出去 ${z}`)
+  for (const [x, y, z, yaw] of [[-16.6, 4.29, -5.5, Math.PI / 2], [-16.6, 4.29, 0.6, Math.PI / 2], [-16.6, 4.29, 9.5, Math.PI / 2], [15.4, 3.6, 3.5, Math.PI / 2], [15.4, 3.6, 0.5, Math.PI / 2]]) assert.ok(act(x, y, z, yaw, 110, hop).p[1] < y - 1, `窗洞翻不出去 ${x},${z}`)
+  assert.ok(act(0, 0, 21.8, Math.PI, 200, hop).p[2] < 23, '翻进了海里')
 })
 test('崩溃后接回对局：比分、时间、位置都在，对局能继续打完', () => {
   const setup = { name: 'A', enemies: ['B', 'C', 'D'], level: 'hard', load: ['kv7', 'r44'] }, idle = () => ({ seq: 1, buttons: 0, yaw: 0, pitch: 0 })

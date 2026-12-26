@@ -1,5 +1,5 @@
 /* 静态碰撞世界：一组可绕 Y 轴旋转的盒子。布局数据由 Blender 场景脚本导出。 */
-import { BODY } from './constants.js'
+import { BODY, HOP } from './constants.js'
 
 export function createWorld(layout) {
   const [sx, sz] = layout.size || [30, 24], ox = sx / 2, oy = sz / 2       // Blender 坐标 → 以地图中心为原点
@@ -20,7 +20,7 @@ export function createWorld(layout) {
   const cx = (x) => Math.max(0, Math.min(GW - 1, Math.floor((x - G0x) / C))), cz = (z) => Math.max(0, Math.min(GH - 1, Math.floor((z - G0z) / C)))
   boxes.forEach((b, i) => { b.i = i; for (let v = cz(b.z0 - 0.5); v <= cz(b.z1 + 0.5); v++) for (let u = cx(b.x0 - 0.5); u <= cx(b.x1 + 0.5); u++) { grid[v * GW + u].push(b); if (b.mat !== 'water') solid[v * GW + u].push(b) } })
   const near = (x, z) => solid[cz(z) * GW + cx(x)]                               // 半径不超过 0.5 的查询只需要一格；水面只挡子弹，人会踩进去
-  const w = { boxes, spawns, size: [sx, sz], navY: layout.navY || 0.8, climbY: layout.climbY || 99, start: layout.start || [-8, 1], raycast, groundAt, ceilAt, blocked, resolve }
+  const w = { boxes, spawns, size: [sx, sz], navY: layout.navY || 0.8, climbY: layout.climbY || 99, start: layout.start || [-8, 1], raycast, groundAt, ceilAt, blocked, resolve, hurdle }
   for (const s of spawns) {                                  // 朝向地图中部开阔处
     s.yaw = Math.atan2(s.x, s.z)
     s.y = groundAt(s.x, s.z, layout.spawnY || Math.max(1.5, w.navY + 0.1), BODY.radius)
@@ -104,6 +104,19 @@ export function createWorld(layout) {
       if (dx * dx + dz * dz < r * r) return true
     }
     return false
+  }
+
+  /* 顶面高 top 的栏杆、窗台、矮墙站不住人，但洞口够大、那头有地面就翻得过去。返回越过之后的 [x, 地面, z]；过不去返回 null */
+  function hurdle(x, y, z, wx, wz, top) {
+    const r = BODY.radius, lift = Math.max(top, y)
+    if (blocked(x, z, y + BODY.crouchHeight, lift + HOP.tuck, r * 0.85)) return null
+    for (let t = 0.1; t <= HOP.far; t += 0.1) {
+      const tx = x + wx * t, tz = z + wz * t
+      if (Math.abs(tx) > ox - r || Math.abs(tz) > oy - r || blocked(tx, tz, lift + 0.05, lift + HOP.tuck, r * 0.85)) return null
+      if (t < r + 0.3 || blocked(tx, tz, top - 0.4, lift + HOP.tuck, r)) continue                  // 身体还没完全离开它
+      const g = groundAt(tx, tz, top, r * 0.7); return g > -1 && top - g > 0.4 ? [tx, g, tz] : null
+    }
+    return null
   }
 
   /* 圆柱体推出墙体；脚下可迈上的台阶不算墙 */

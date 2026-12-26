@@ -256,18 +256,19 @@ function covered(p) { const c = stage.camera.position, d = new THREE.Vector3(p[0
 const ground = (p) => ses.world.raycast([p[0], p[1] + 0.3, p[2]], [0, -1, 0], 0.6).mat
 /* 头顶有遮挡就淋不到雨；open 是周围的开阔程度，决定用屋里还是户外的回声 */
 const roofed = (p) => ses.world.raycast([p[0], p[1] + 0.3, p[2]], [0, 1, 0], 14).t < 13
-const wetAt = (p) => p[1] < 1.2 && puddle(p[0], p[2]) && probes.level(p[0], p[2]) > 0.6 && !roofed(p)
+/* 踩进喷泉的水池，或者踩在水洼上 */
+const wetAt = (p) => ground(p) === 'water' || p[1] < 1.2 && puddle(p[0], p[2]) && !roofed(p)
 const SKY = [[0, 1, 0, 3], [0.5, 0.86, 0, 1.4], [-0.5, 0.86, 0, 1.4], [0, 0.86, 0.5, 1.4], [0, 0.86, -0.5, 1.4], [0.82, 0.57, 0, 0.6], [-0.82, 0.57, 0, 0.6], [0, 0.57, 0.82, 0.6], [0, 0.57, -0.82, 0.6]]
 let skyI = 0, skyV = SKY.map(() => 1)
 function openness(p) { const d = SKY[skyI]; skyV[skyI] = Math.min(1, ses.world.raycast([p.x, p.y, p.z], d, 14).t / 13); skyI = (skyI + 1) % SKY.length; let a = 0, w = 0; SKY.forEach((q, i) => { a += skyV[i] * q[3]; w += q[3] }); return Math.min(clamp((a / w - 0.25) / 0.45, 0, 1), clamp((probes.level(p.x, p.z) - 0.25) / 0.4, 0, 1)) }      // 有些屋顶不参与碰撞，再用亮度判断
-const IMPACT = { metal: 'metal', wood: 'wood', cloth: 'wood' }
+const IMPACT = { metal: 'metal', wood: 'wood', cloth: 'wood', awning: 'wood' }
 function react(e) {
   const me = ses.me, mine = e.id === me.id, who = ses.state.players[e.id - 1], c = mine ? null : chars[e.id - 2], name = (id) => (id === me.id ? s('you') : ses.state.players.find((p) => p.id === id).name)
   const at = (p, o = {}) => ({ pos: p, muffle: covered(p) ? 1500 : 0, ...o }), own = (o, p = who?.pos) => (mine ? o : at(p, { ...o, gain: (o.gain || 1) * 1.6 }))
   if (e.t === 'shot') {
     const from = new THREE.Vector3(), w = WEAPONS[e.gun], quiet = w.loud < 20
     if (mine) {
-      vm.fire(e.i); vm.muzzle(stage.camera, stage.vcam, from); audio.shot(e.gun); fx.light(from, quiet ? 0.8 : 3.5); body.fire(); fx.smoke(from, V(e.dir), quiet ? 0.45 : w.pellets > 1 || vm.L.kick > 2 ? 2.2 : 1, amb(e.from), me.ads); camS.heat = Math.min(9, (camS.heat || 0) + (w.interval > 0.4 ? 3 : 1)); camS.cool = 0
+      vm.fire(e.i); vm.muzzle(stage.camera, stage.vcam, from); audio.shot(e.gun); fx.light(from, quiet ? 0.4 : 1.5); body.fire(); fx.smoke(from, V(e.dir), quiet ? 0.45 : w.pellets > 1 || vm.L.kick > 2 ? 2.2 : 1, amb(e.from), me.ads); camS.heat = Math.min(9, (camS.heat || 0) + (w.interval > 0.4 ? 3 : 1)); camS.cool = 0
       if (me.mag < w.mag * 0.25 && me.mag > 0) audio.play('low', { gain: 0.5, rate: 1.25 - me.mag / w.mag })
       const cy = vm.L.cycle; if (cy) audio.play(cy.kind === 'bolt' ? 'slide' : cy.kind, { gain: 0.6, delay: Math.max(0, cy.t[0] - (cy.kind === 'bolt' ? 0.1 : 0.05)), rate: cy.kind === 'lever' ? 1.15 : 1 })
       if (vm.L.eject) audio.play(vm.L.hull ? 'hull' : 'casing', { gain: 0.16, delay: (cy ? cy.t[0] + 0.2 : 0) + 0.42 + Math.random() * 0.15 })
@@ -276,8 +277,8 @@ function react(e) {
       const o = stage.camera.position, d = V(e.dir), k = new THREE.Vector3().subVectors(o, from), al = k.dot(d); if (al > 1 && k.addScaledVector(d, -al).length() < 1.2 && me.alive) audio.play('whiz', { gain: 0.35 })
     }
     if (!mine || e.i % 2 === 0 || w.interval > 0.15) fx.tracer(from, V(e.to), stage.camera)
-    if (e.n && e.n[1] > 0.9 && wetAt(e.to)) { fx.splash(e.to, amb(e.to), 1.3); audio.play('splash', at(e.to, { gain: 0.5, delay: 0.02 })) } else if (e.n) { fx.impact(e.to, e.n, e.mat, e.dir, amb(e.to)); audio.play(IMPACT[e.mat] || 'stone', at(e.to, { gain: 0.95, delay: 0.02 })); if (Math.random() < (e.mat === 'metal' ? 0.3 : 0.06)) audio.play('ricochet', at(e.to, { gain: 0.3, delay: 0.03 })) }
-    e.more?.forEach((r, i) => { if (r.n) fx.impact(r.to, r.n, r.mat, r.dir, amb(r.to), true); if (i % 4 === 0) fx.tracer(from, V(r.to), stage.camera) })
+    if (e.n && (e.mat === 'water' || e.n[1] > 0.9 && wetAt(e.to))) { fx.splash(e.to, amb(e.to), 1.3); audio.play('splash', at(e.to, { gain: 0.5, delay: 0.02 })) } else if (e.n) { fx.impact(e.to, e.n, e.mat, e.dir, amb(e.to)); audio.play(IMPACT[e.mat] || 'stone', at(e.to, { gain: 0.95, delay: 0.02 })); if (Math.random() < (e.mat === 'metal' ? 0.3 : 0.06)) audio.play('ricochet', at(e.to, { gain: 0.3, delay: 0.03 })) }
+    e.more?.forEach((r, i) => { if (r.n && (r.mat === 'water' || r.n[1] > 0.9 && wetAt(r.to))) fx.splash(r.to, amb(r.to), 0.5); else if (r.n) fx.impact(r.to, r.n, r.mat, r.dir, amb(r.to), true); if (i % 4 === 0) fx.tracer(from, V(r.to), stage.camera) })
   } else if (e.t === 'hit') {
     if (!e.block && (mine || e.by === me.id)) { const q = tally[mine ? e.by : e.id] ||= { out: 0, outN: 0, in: 0, inN: 0 }; if (mine) { q.in += e.dmg; q.inN++ } else { q.out += e.dmg; q.outN++ } }
     if (e.by === me.id && !e.block) { ui.hitMark(e.zone, e.kill, e.dmg); if (!e.kill) audio.play(e.zone === 'head' ? 'head' : 'hit', { bus: 'ui', gain: e.zone === 'head' ? 0.95 : 1.35 }); audio.play('flesh', at(e.at, { gain: 0.9 })); fx.body(e.at, e.dir, e.zone, amb(e.at)); c.hit(e.dir, e.zone) }

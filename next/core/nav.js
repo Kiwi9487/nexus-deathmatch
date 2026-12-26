@@ -1,5 +1,5 @@
 /* 由碰撞盒自动生成的导航网格 + A*，地图改了不用手工维护路点 */
-import { BODY, MOVE } from './constants.js'
+import { BODY, CLIMB, MOVE } from './constants.js'
 
 /* 每个格子可以有好几层（楼上楼下、箱顶），节点 = 格子 + 高度 */
 export function createNav(world, cell = 0.5) {
@@ -68,6 +68,17 @@ export function createNav(world, cell = 0.5) {
       }
     }
   }
+  /* 翻过栏杆、窗台、矮墙：也是单向的线，落点取翻过去之后最近的节点 */
+  const over = new Int32Array(N * 4).fill(-1)
+  for (let i = 0; i < N; i++) for (let d = 0; d < 4; d++) {
+    const [a, b] = DIR[d], y = h[i], top = world.groundAt(X(i) + a * 0.9, Z(i) + b * 0.9, y + 1.3, 0.3); if (top - y < 0.62) continue
+    for (let q = 0; q <= 0.5 && over[i * 4 + d] < 0; q += 0.25) {
+      const x = X(i) + a * q, z = Z(i) + b * q; if (q && world.blocked(x, z, y + 0.4, y + 1.75, BODY.radius)) break
+      const t = world.groundAt(x + a * (BODY.radius + CLIMB.near), z + b * (BODY.radius + CLIMB.near), y + 1.3, 0.06), p = t - y < 0.62 ? null : world.hurdle(x, y, z, a, b, t); if (!p) continue
+      const u = Math.floor((p[0] + ox) / cell), v = Math.floor((p[2] + oz) / cell); let bd = 0.8
+      for (let m = -1; m <= 1; m++) for (let n = -1; n <= 1; n++) { const s = u + m, c = v + n; if (s < 0 || c < 0 || s >= W || c >= H) continue; for (let e = c * W + s, j = first[e]; j < first[e + 1]; j++) { const l = Math.hypot(X(j) - p[0], Z(j) - p[2]); if (Math.abs(h[j] - p[1]) < 0.4 && l < bd) { bd = l; over[i * 4 + d] = j } } }
+    }
+  }
   // 只保留从起点走得到、也走得回来的节点
   const st = [nearest(...world.start, 0)], free = []; seen.fill(0); seen[st[0]] = 1
   while (st.length) {
@@ -111,17 +122,18 @@ export function createNav(world, cell = 0.5) {
         if (j < 0 || (dx && dz && (to(i, u, cv) < 0 || to(i, cu, v) < 0))) continue
         relax(i, j, dx && dz ? 1.414 : 1)
       }
-      for (let d = 0; d < 4; d++) { const a = up[i * 4 + d], b = down[i * 4 + d]; if (a >= 0 && seen[a]) relax(i, a, 5 + (h[a] - h[i]) * 2.5); if (b >= 0 && seen[b]) relax(i, b, 3) }
+      for (let d = 0; d < 4; d++) { const a = up[i * 4 + d], b = down[i * 4 + d]; if (a >= 0 && seen[a]) relax(i, a, 5 + (h[a] - h[i]) * 2.5); if (b >= 0 && seen[b]) relax(i, b, 3); const o = over[i * 4 + d]; if (o >= 0 && seen[o]) relax(i, o, 6) }
     }
     if (!found || g === s) return []
     const out = []
-    for (let i = g; i >= 0; i = prev[i]) out.push([X(i), h[i], Z(i)])
+    for (let i = g; i >= 0; i = prev[i]) { const p = prev[i], hop = p >= 0 && (over[p * 4] === i || over[p * 4 + 1] === i || over[p * 4 + 2] === i || over[p * 4 + 3] === i); out.push(hop ? [X(i), h[i], Z(i), true] : [X(i), h[i], Z(i)]) }      // 第四项：这一段要翻过去
     out.reverse()
     // 拉直：能直接走到的中间点去掉
     const line = [out[0]]
     let a = 0
     while (a < out.length - 1) {
       let b = Math.min(out.length - 1, a + 16)
+      for (let k = a + 1; k <= b; k++) if (out[k][3]) { b = Math.max(a + 1, k - 1); break }
       while (b > a + 1 && !straight(out[a], out[b])) b--
       line.push(out[b]); a = b
     }
@@ -137,5 +149,5 @@ export function createNav(world, cell = 0.5) {
     }
     return Math.abs(h[last] - b[1]) < 0.01
   }
-  return { path, nearest, free, X, Z, h, W, H, cell, up, down }
+  return { path, nearest, free, X, Z, h, W, H, cell, up, down, over }
 }

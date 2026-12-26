@@ -56,6 +56,7 @@ export const RUN = {
 }
 export const SLIDE = { speed: 1.5, need: 0.95, time: 0.8, glide: 0.2, drag: 6.4, end: 2.6, steer: 5, rest: 0.4, rate: 11, jump: 8.2 }
 export const CLIMB = { reach: 2.0, min: 0.55, near: 0.2, over: 0.42, base: 0.26, per: 0.19, out: 2.6 }
+export const HOP = { far: 1.9, tuck: 1.0, side: [0, 0.15, -0.15, 0.3, -0.3, 0.45, -0.45], per: 0.12, out: 3.2 }      // 翻过栏杆、窗台：far 是最远翻多深，tuck 是缩起身子要的净空，side 是瞄偏了左右挪多少
 
 
 export const AIM = {

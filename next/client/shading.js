@@ -40,9 +40,13 @@ function noiseTexture(N = 256) {
   return t
 }
 
-/* 这个地方有没有积水：和着色器用同一张噪声贴图算，踩水声、水花才和看到的水洼对得上 */
+/* 地面哪里露天，半米一格，由 mapfix.mjs 从光照贴图算出 */
+let sky = null
+export const setOpen = (bytes, [w, h]) => { sky = bytes && { d: new Uint8Array(bytes), w: w * 2, h: h * 2 } }
+/* 这个地方有没有积水：和着色器用同一张噪声贴图、同一份光照，踩水声、水花才和看到的水洼对得上 */
 export function puddle(x, z) {
-  const wet = U.nxWet.value; if (!wet) return false
+  const wet = U.nxWet.value; if (!wet || !sky) return false
+  const c = Math.floor(x * 2 + sky.w / 2), r = Math.floor(z * 2 + sky.h / 2), b = r * sky.w + c; if (c < 0 || r < 0 || c >= sky.w || r >= sky.h || !(sky.d[b >> 3] >> (b & 7) & 1)) return false
   U.nxNoise.value ||= noiseTexture(); const { d, N } = U.noise, at = (u, v, c) => { u = (u - Math.floor(u)) * N - 0.5; v = (v - Math.floor(v)) * N - 0.5; const i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, q = (a, b) => d[(((b + N) % N) * N + (a + N) % N) * 4 + c]; return ((q(i, j) * (1 - f) + q(i + 1, j) * f) * (1 - g) + (q(i, j + 1) * (1 - f) + q(i + 1, j + 1) * f) * g) / 255 }
   return at(x * 0.045, z * 0.045, 1) * 0.72 + at(x * 0.31 + 0.37, z * 0.31 + 0.37, 0) * 0.28 > 1 - wet + 0.01
 }
@@ -382,7 +386,7 @@ ${BODY_END}
 #endif
 if (nxFlash.w > 0.0) {
   vec3 l = nxFlash.xyz - nxP; float d2 = dot(l, l);
-  reflectedLight.directDiffuse += material.diffuseColor * vec3(1.0, 0.72, 0.42) * nxFlash.w * (0.25 + 0.75 * max(dot(nxWN, l * inversesqrt(d2)), 0.0)) / (d2 + 0.25);
+  reflectedLight.directDiffuse += material.diffuseColor * vec3(1.0, 0.80, 0.58) * nxFlash.w * (0.25 + 0.75 * max(dot(nxWN, l * inversesqrt(d2)), 0.0)) / (d2 + 0.25);
 }`
 
 /* 空气透视：远处的东西慢慢融进地平线的颜色，朝太阳方向更亮 */
