@@ -210,6 +210,16 @@ test('老城的碰撞和画面对得上：海面没有空气墙，栏杆缝能�
   for (const [x, y, z, yaw] of [[-16.6, 4.29, -5.5, Math.PI / 2], [-16.6, 4.29, 0.6, Math.PI / 2], [-16.6, 4.29, 9.5, Math.PI / 2], [15.4, 3.6, 3.5, Math.PI / 2], [15.4, 3.6, 0.5, Math.PI / 2]]) assert.ok(act(x, y, z, yaw, 110, hop).p[1] < y - 1, `窗洞翻不出去 ${x},${z}`)
   assert.ok(act(0, 0, 21.8, Math.PI, 200, hop).p[2] < 23, '翻进了海里')
 })
+test('翻过栏杆、窗台、矮墙之后，不管落在哪里都走得出来，也出不了地图', () => {
+  for (const [id, map] of Object.entries(MAPS)) {
+    const w = createWorld(map), v = createNav(w), s = createState(3), sim = createSim(w, s), a = addPlayer(s, 1, 'A'), b = addPlayer(s, 2, 'B'), fall = new Map(); s.phase = 'live'; s.timeLeft = 1e9; let over = 0
+    const run = (pos, yaw) => { sim.spawn(a); a.equipT = 0; a.pos = [...pos]; a.vel = [0, 0, 0]; a.climb = null; b.pos = [0, -50, 0]; for (let i = 0; i < 170; i++) { for (const e of sim.step({ 1: { seq: s.tick + 1, buttons: i > 125 ? 0 : BTN.FWD | (i % 32 < 16 ? BTN.JUMP : 0), yaw, pitch: 0 } })) if (e.t === 'climb' && a.climb?.hop) over++; b.pos = [0, -50, 0]; b.vel = [0, 0, 0] } return [...a.pos] }
+    const back = (p) => { const j = v.nearest(p[0], p[2], p[1]); return j >= 0 && Math.hypot(v.X(j) - p[0], v.Z(j) - p[2]) < 0.6 && Math.abs(v.h[j] - p[1]) < 0.5 }
+    v.free.forEach((i, q) => { if (q % 7) return; const p = run([v.X(i), v.h[i], v.Z(i)], (q % 16) * Math.PI / 8); assert.ok(Math.abs(p[0]) < w.size[0] / 2 && Math.abs(p[2]) < w.size[1] / 2 && p[1] > -0.01, `${id} 出界 ${p}`); if (!back(p)) fall.set(p.map(Math.round).join(), p) })
+    for (const p of fall.values()) { let ok = false; for (let k = 0; k < 16 && !ok; k++) ok = back(run(p, k * Math.PI / 8)); assert.ok(ok, `${id} 困在 ${p}`) }
+    assert.ok(over > 10, `${id} 只翻过 ${over} 次`); console.log(`   ${id} 翻过 ${over} 次，落在路网外 ${fall.size} 处，都走得出来`)
+  }
+})
 test('崩溃后接回对局：比分、时间、位置都在，对局能继续打完', () => {
   const setup = { name: 'A', enemies: ['B', 'C', 'D'], level: 'hard', load: ['kv7', 'r44'] }, idle = () => ({ seq: 1, buttons: 0, yaw: 0, pitch: 0 })
   const old = new LocalSession(); old.setMap(layout); old.start(setup)

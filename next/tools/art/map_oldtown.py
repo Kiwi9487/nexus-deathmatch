@@ -159,7 +159,7 @@ for i in range(8):      # 西墙：三扇敞开的拱窗，其余关着百叶
         cube('beam_sh',ax0+.47,c+q,UF+1.55,.022,.4,.72,SHUT,dens=.6,bev=.008)
         for k in range(9): cube('shut',ax0+.50,c+q,UF+.95+k*.15,.012,.33,.045,SHUT,dens=.3)
 for y,sg in ((ay0,0),(ay1-.45,0)):      # 两端：门开在敞廊那一侧
-    solid('wall_en',ax0,y,UF,12.9,y+.45,UF+3,OCP,dens=.9,uv=2,col='plaster'); solid('wall_en',15.5,y,UF,ax1,y+.45,UF+3,OCP,dens=.9,uv=2,col='plaster'); doorface(T(14.2,y,UF),OCP)
+    solid('wall_en',ax0+.004,y,UF,12.9,y+.45,UF+3,OCP,dens=.9,uv=2,col='plaster'); solid('wall_en',15.5,y,UF,ax1-.004,y+.45,UF+3,OCP,dens=.9,uv=2,col='plaster'); doorface(T(14.2,y,UF),OCP)
 IW=12.6                 # 敞廊和里屋之间的隔墙，三个门洞
 for (a,b) in ((9.45,12.6),(15.2,19.7),(22.3,26.8),(29.4,32.55)): solid('wall_in',IW-.12,a,UF,IW+.12,b,UF+2.95,PLN,dens=.9,uv=2,col='plaster')
 for c in (13.9,21.0,28.1): doorface(T(IW+.12,c,UF,90),PLN,h=2.95,depth=.24,aw=1.4)
@@ -183,9 +183,9 @@ roof(ax0,ay0,ax1,ay1,AH+6.95,.7,1.5); box(12.5,21,8.65,3.5,12,1.33,0,'plaster')
 # 北：从高台上来；南：从街面上来，平台下面是门廊
 NZ=TZ-.03; stairs(6.5,37.3,1,0,1.7,16,(UF-NZ)/16,.3,STONE,z0=NZ); cheek(6.5,38.2,11.3,38.2,NZ+.18,UF)
 cube('dock',13.25,37.3,(UF+NZ)/2-.03,1.95,.9,(UF-NZ)/2-.03,OLD,dens=1,uv=2.4); box(13.25,37.3,(UF+NZ)/2,1.95,.9,(UF-NZ)/2,0,'stone'); plane('g_up',11.3,36.4,15.2,38.2,UF,SLAB,2.2)
-balus(11.5,38.1,15.1,38.1,UF); balus(11.5,36.45,13.1,36.45,UF); cheek(6.5,36.4,11.3,36.4,NZ+.18,UF)
+balus(11.5,38.1,15.1,38.1,UF); balus(11.5,36.45,13.2,36.45,UF); cheek(6.5,36.4,11.3,36.4,NZ+.18,UF)
 cube('dock',14.2,34.7,UF-.2,1.0,1.72,.18,OLD,dens=1,uv=2.4); box(14.2,34.7,UF-.18,1.0,1.75,.18,0,'stone'); plane('g_up',13.2,32.9,15.2,36.5,UF+.002,SLAB,2.2)
-for x in (13.28,15.12): balus(x,33.25,x,36.3,UF)
+for x,e in ((13.28,(True,False)),(15.12,True)): balus(x,33.25,x,36.3,UF,ends=e)
 archface('wall_gt',T(14.2,36.2,.0),2.0,UF-.38,1.3,2.9,.25,OLD,dens=.6) if False else None
 SX,SN=2.7,24; stairs(SX,7.75,1,0,1.7,SN,UF/SN,.3,STONE); XT=SX+SN*.3
 cheek(SX,6.85,XT,6.85,.18,UF); cheek(SX,8.65,XT,8.65,.18,UF)
@@ -195,7 +195,7 @@ for i in range(2): archface('wall_arc',T(XT+w_*(i+.5),6.87,0),w_,UF-.32,w_-.7,2.
 archface('wall_arc',T(XE,7.96,0,90),2.18,UF-.32,1.4,2.2,.4,STONE,dens=1,ends=False); spandrel(T(XE,7.96,0,90),1.4,2.2,.4,3.2)
 for (x,h) in ((XT+.17,.18),(XT+w_,.35),(XE-.2,.2)): box(x,7.07,1.9,h,.2,1.9,0,'stone')
 box(XE-.2,8.85,1.9,.2,.17,1.9,0,'stone'); box((XT+XE)/2,7.07,3.6,(XE-XT)/2,.2,.4,0,'stone'); box(XE-.2,7.95,3.6,.2,1.05,.4,0,'stone')
-balus(XT+.3,7.0,XE-.2,7.0,UF); balus(XE-.2,7.0,XE-.2,8.8,UF,ends=(False,True)); balus(XT+.3,8.75,13.0,8.75,UF)
+balus(XT+.3,7.0,XE-.2,7.0,UF); balus(XE-.17,7.2,XE-.17,8.8,UF,ends=(False,True)); balus(XT+.3,8.75,13.0,8.75,UF)
 # ----- 东侧街区（x 41-47，y 9-33）：实心楼 + 中间拱道 -----
 bx0,bx1=41.0,47.0
 def block(y0,rows,mat):
@@ -235,7 +235,7 @@ crates(45.6,18.9,BF,0,[2]); prop('wine_barrel_01',41.95,21.0,BF,40,mat='wood',sh
 stairs(47.85,30.15,0,-1,1.6,20,BF/20,.3,STONE); cheek(48.72,30.15,48.72,24.15,.18,BF)
 cube('dock',47.85,22.75,BF-.17,.95,1.4,.15,OLD,dens=1,uv=2.4); box(47.85,22.75,BF-.16,.95,1.4,.16,0,'stone'); plane('g_up',46.98,21.35,48.8,24.15,BF+.002,SLAB,2.2)
 cube('pier_l',48.55,21.6,(BF-.3)/2,.2,.2,(BF-.3)/2,STONE,dens=.8,uv=1.5,bev=.02); box(48.55,21.6,(BF-.3)/2,.2,.2,(BF-.3)/2,0,'stone')
-balus(48.66,21.6,48.66,24.0,BF); balus(47.2,21.5,48.5,21.5,BF)
+balus(48.66,21.6,48.66,24.0,BF); balus(47.2,21.5,48.5,21.5,BF,ends=(True,False))
 plane('g_tun',bx0-.2,18.05,bx1+.2,23.95,.012,SLAB,2.2)
 # ----- 南侧观景矮墙与海湾 -----
 balus(12.4,.25,24.8,.25,0,ends=(True,False)); balus(24.8,.25,37.4,.25,0,ends=(True,False)); balus(37.4,.25,41.8,.25,0)
@@ -417,6 +417,5 @@ for (p,q) in (((47,26,6.2),(54,26.6,6.4)),((0,24,6.2),(9,23.4,6.0)),((47,11.4,6.
     P=cable(p,q,.18,10)
     for i in range(1,9):
         if random.random()<.75: a,b=P[i],P[i+1]; h=random.uniform(.5,.95); t_=(b-a)*.86; poly('awn',[a,a+t_,a+t_+Vector((0,.05,-h)),a+Vector((0,.05,-h))],[(0,1,2,3)],random.choice(CL),.3,1)
-decal('decal_a',stencil('decal_a','B1',256,256,(240,200,70),190),T(40.9,24.6,1.9,-90),.5,.5)
 SP=[(2.6,3.0,0),(3.0,15.0,0),(3.2,25.6,0),(2.6,41.0,0),(13.0,42.6,0),(27.0,41.4,0),(41.6,42.0,0),(51.0,41.4,0),(50.4,26.2,0),(50.6,7.6,0),(39.0,6.0,0),(30.0,5.0,0),(19.0,3.4,0),(12.6,19.0,0),(20.6,24.6,0),(34.0,23.4,0),(44.2,21.0,0),(27.0,31.4,0)]
 finish('oldtown',[W,D],SP,'belfast_sunset_puresky',246,17,sun=(9,(1,.60,.32)),sky=.62,skymax=3.5,lamps=LAMPS,navY=4.4,spawnY=1.65,start=[3,14],pose=[24,6])
