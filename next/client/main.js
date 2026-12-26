@@ -74,14 +74,16 @@ async function boot() {
     kit = { ...a, probes }; arsenal = a.arsenal; vm = new ViewModel(kit, stage.q, stage.view); fx = new Effects(stage.scene, vm.flashTex); blood = new Blood(stage.scene, glow); hurt = stage.hurt = new Hurt(blood.map); alive = new Alive(stage.scene, stage.q, stage.suns[0]); ses = new LocalSession()
     body = new Character(kit, stage.q, true); body.root.visible = false; stage.scene.add(body.root)
     input.attach(canvas); touch.init({ game, player: avatar })
-    await enter(m, prefs.map)
+    pick(stage.q.tex === 'hi' ? 3 : 2); await enter(m, prefs.map)
     ui.loading(1); ui.loaded(); if (last?.state && last.map === mapId) rejoin(last); else toMenu()
     if (last?.lower) ui.toast(s('backLow', { q: s('quality' + stage.tier[0].toUpperCase() + stage.tier.slice(1)) })); else if (last?.state) ui.toast(s('back'))
     requestAnimationFrame(frame); skins()
   } catch (e) { fail(e) }
 }
 /* 敌人外形：先都用基本款，其余几款在后台逐个下载，贴图分帧上传，不打断菜单和战斗 */
-const looks = [null, ...CAST].map((id) => ({ id, src: null, k: Math.random() })).sort((a, b) => a.k - b.k)
+// 警匪各出场三款（低画质两款），一警一匪交替排，任何人数都两边参半；总数不多，手机内存才吃得消
+let looks = []
+const pick = (n) => { looks = Object.values(CAST).map((l) => l.map((id) => ({ id, src: null, k: id ? Math.random() : -1 })).sort((a, b) => a.k - b.k).slice(0, n)).reduce((a, b) => a.flatMap((x, i) => [x, b[i]])) }
 const dress = () => chars.forEach((c, i) => { const w = looks[i % looks.length].src || kit.enemy; if (w !== (c.next || c.skin)) c.wear(w) })
 async function skins() {
   for (const l of looks) {
@@ -99,6 +101,7 @@ async function skins() {
 async function enter(m, id) {
   const map = MAPS[id]; mapId = id; stage.setMap(m); blood.u.sun.value.set(...m.view.sun.slice(1)).multiplyScalar(m.view.sun[0]); audio.scene(map.sound); ses.setMap(map); resize()
   while (chars.length < Math.max(...map.enemies)) { const c = new Character(kit, stage.q); stage.scene.add(c.root); chars.push(c) }
+  for (const c of [...chars, body]) c.ground = (x, z, y) => ses.world.groundAt(x, z, y)                        // 上楼梯时脚踩在台阶上
   apply(); dress(); poser = chars[0]; IDLE.pos = [map.pose[0] - map.size[0] / 2, 0, map.size[1] / 2 - map.pose[1]]
   for (const c of [...chars, body]) c.root.visible = true
   // 贴图在载入时就分批传进显存：打起来不会边走边传，内存里的副本也能马上释放
@@ -271,7 +274,7 @@ function glow(p, n) { probes.sample(p.x, p.z, GLOW, p.y); const [a, b, c] = [n.x
 /* 流血：溅开的血、墙和地上的痕迹、衣服上的血迹。离得太远又看不见的就不算了 */
 function bleed(e, who, mine, c) {
   const far = Math.hypot(e.at[0] - stage.camera.position.x, e.at[2] - stage.camera.position.z); if (!mine) fx.body(e.at, e.dir, e.zone, amb(e.at)); if (!opt.blood || (far > 45 && e.by !== ses.me.id)) return
-  const k = clamp(0.55 + e.dmg / 110, 0.6, 1.15) * (who.armor > 0 && e.zone !== 'head' ? 0.7 : 1); blood.burst(ses.world, e.at, e.dir, e.zone, glow(V(e.at), UP), k, mine); c.wound(e.at, e.dir, e.zone, (e.zone === 'head' ? 0.055 : 0.085) * Math.sqrt(k) * (0.9 + Math.random() * 0.3))
+  const k = clamp(0.55 + e.dmg / 110, 0.6, 1.15) * (who.armor > 0 && e.zone !== 'head' ? 0.7 : 1); blood.burst(ses.world, e.at, e.dir, e.zone, glow(V(e.at), UP), k, mine); c.wound(e.at, e.dir, e.zone, (e.zone === 'head' ? 0.043 : 0.085) * Math.sqrt(k) * (0.9 + Math.random() * 0.3))
 }
 function react(e) {
   const me = ses.me, mine = e.id === me.id, who = ses.state.players[e.id - 1], c = mine ? null : chars[e.id - 2], name = (id) => (id === me.id ? s('you') : ses.state.players.find((p) => p.id === id).name)
