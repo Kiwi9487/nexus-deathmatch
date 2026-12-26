@@ -18,7 +18,7 @@ import { Character } from './character.js'
 import { DeathCam, FREEZE } from './deathcam.js'
 import { Effects } from './fx.js'
 import { keep } from './keep.js'
-import { keys } from './binds.js'
+import { keyName, keys } from './binds.js'
 import { RIM, binds, opt } from './options.js'
 import { enemies, loadPrefs, pickTier, prefs, savePrefs } from './prefs.js'
 import { LocalSession } from './session.js'
@@ -63,7 +63,7 @@ function rejoin(r) {
 }
 
 async function boot() {
-  ui.boot = { ...opt }; const last = keep.open(); if (last && MAPS[last.map]) prefs.map = last.map
+  ui.boot = { ...opt }; const last = await keep.open(); if (last && MAPS[last.map]) prefs.map = last.map
   try { stage = new Stage(canvas, document.body.dataset.tier = pickTier()) } catch (e) { return fail(e) }
   try {
     let pa = 0, pm = 0; const show = () => ui.loading((pa * 0.3 + pm * 0.7) * 0.92)
@@ -142,29 +142,33 @@ function start(back) {
   game.state = 'play'; if (!back) capture(true).then((ok) => { if (!ok && game.state === 'play') pause() })
 }
 let grab = 0, paused = 0
+/* 优先用不带系统加速的鼠标输入，平台不支持就用普通的 */
+async function lockMouse() {
+  try { await canvas.requestPointerLock({ unadjustedMovement: true }); return true } catch (e) {
+    if (e?.name === 'NotSupportedError') { try { await canvas.requestPointerLock(); return true } catch { /* 由调用的地方重试 */ } }
+    return false
+  }
+}
 async function capture(fresh = false) {
   const t0 = performance.now()
   if (touch.enabled) {
     if (document.documentElement.requestFullscreen && !document.fullscreenElement) { try { await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); await screen.orientation?.lock?.('landscape') } catch { /* iOS 等不支持时照常玩 */ } }
     return true
   }
-  if (fresh && opt.full) await fullscreen(true)
+  if (fresh && opt.full) { await lockMouse(); await fullscreen(true) }      // 进全屏会用掉这次点击的授权，所以先锁鼠标，否则一开局就停在暂停页
   // 刚按 Esc 松开鼠标后的一秒多里，浏览器会拒绝重新锁定：悄悄重试，不弹回菜单
   for (const my = ++grab; my === grab;) {
-    if (document.pointerLockElement === canvas) return true
-    try { await canvas.requestPointerLock({ unadjustedMovement: true }); return true } catch (e) {
-      if (e?.name === 'NotSupportedError') { try { await canvas.requestPointerLock(); return true } catch { /* 下面重试 */ } }
-      if (performance.now() - t0 > 1900) return false
-    }
+    if (document.pointerLockElement === canvas || await lockMouse()) return true
+    if (performance.now() - t0 > 1900) return false
     await new Promise((r) => setTimeout(r, 120))
   }
   return false
 }
 /* 全屏时锁住键盘：短按 Esc 就由游戏处理，不用长按，蹲着前进也不会触发浏览器的 Ctrl+W */
 async function fullscreen(on) {
-  try { if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); else if (!on && document.fullscreenElement) await document.exitFullscreen(); if (on) await navigator.keyboard?.lock?.() } catch { /* 不支持时照常玩 */ }
+  try { if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); else if (!on && document.fullscreenElement) await document.exitFullscreen(); if (on && navigator.keyboard?.lock) { await navigator.keyboard.lock(); keys.guard(!!document.fullscreenElement) } } catch { /* 不支持时照常玩 */ }
 }
-document.addEventListener('fullscreenchange', () => document.body.classList.toggle('full', !!document.fullscreenElement))
+document.addEventListener('fullscreenchange', () => { document.body.classList.toggle('full', !!document.fullscreenElement); if (!document.fullscreenElement) keys.guard(false) })
 function pause(view) { if (game.state !== 'play') return; game.state = 'pause'; paused = performance.now(); grab++; input.mouse.left = input.mouse.right = false; keys.clear(); if (view === 'arsenal') ui.arsenal('pause'); else ui.settings('pause'); if (document.pointerLockElement) document.exitPointerLock() }
 async function resume() {
   audio.start(); ui.el.panel.classList.add('busy'); const ok = await capture(); ui.el.panel.classList.remove('busy'); if (!ok || game.state !== 'pause') return
@@ -175,6 +179,9 @@ addEventListener('pointerdown', (e) => { if (touch.enabled && game.state === 'pl
 addEventListener('beforeunload', (e) => { if (game.state === 'play' && !touch.enabled) { e.preventDefault(); e.returnValue = true } })      // 蹲着前进时误按 Ctrl+W，先问一声再关
 document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); audio.sleep() } else if (!broken) audio.wake() })
 const isArms = (c) => c && binds.arms.includes(c)
+/* 窗口模式下 Ctrl 加 W 会关掉标签页，再带上 Shift 就关掉整个浏览器，网页拦不住；所以这时 Ctrl 不起作用，提示改用别的键 */
+let warned = 0
+addEventListener('keydown', (e) => { if (!e.repeat && /^Control/.test(e.code) && !keys.safe && !touch.enabled && game.state === 'play' && warned++ < 3) ui.toast(s('ctrl', { k: binds.crouch.filter((c) => c && !/^Control/.test(c)).map((c) => keyName(c, settings.lang))[0] || 'C' })) })
 addEventListener('keydown', (e) => { if (e.repeat) return
   if (game.state === 'pause' && performance.now() - paused > 250 && !ui.want && (e.code === 'Escape' || (isArms(e.code) && ui.view === 'arsenal'))) resume()
   else if (game.state === 'play' && e.code === 'Escape' && !touch.enabled) pause()
