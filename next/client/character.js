@@ -5,9 +5,9 @@ import { LOOK } from './arsenal.js'
 import { POSES, Rig, basisQuat, mixPose, supportPose } from './rig.js'
 import { Legs, SIDES, footTable } from './legs.js'
 import { refine } from './skin.js'
-import { patch, probeUniform } from './shading.js'
+import { WOUNDS, patch, probeUniform, woundUniform } from './shading.js'
 import { clamp, damp, lerp, wrap } from '../core/math.js'
-import { SLIDE } from '../core/constants.js'
+import { BODY, SLIDE } from '../core/constants.js'
 import { WEAPONS } from '../core/weapons.js'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion()
@@ -32,7 +32,7 @@ export class Character {
   constructor(assets, q, self = false) {
     this.arsenal = assets.arsenal; this.q = q; this.self = self; this.clips = assets.clips; this.probes = assets.probes; this.legs = new Legs(); this.join = { p: null, q: Q(), dq: Q(), dp: V() }; this.pole = { L: V(), R: V() }
     this.root = new THREE.Group()
-    this.probe = probeUniform()
+    this.probe = probeUniform(); this.wounds = woundUniform(); this.hurts = []
     this.rimU = { value: new THREE.Vector4(1, 0.10, 0.06, 0.4) }
     this.gun = new THREE.Group()
     this.guns = {}; this.hold('nx4')
@@ -49,11 +49,13 @@ export class Character {
     if (this.body) { this.root.remove(this.body); this.body.traverse((o) => { if (o.isMesh) { o.material.dispose(); o.skeleton?.dispose() } }) }
     this.skin = skin; this.body = clone(skin.scene)
     this.fine = []; const list = []; this.body.traverse((o) => { if (o.isMesh) list.push(o) })
+    this.body.updateMatrixWorld(true); const flat = this.body.matrixWorld.clone().invert(); this.rest0 = {}; this.body.traverse((o) => { if (o.isBone) this.rest0[o.name] = flat.clone().multiply(o.matrixWorld) })
     for (const o of list) {
       const g = o.geometry, fine = this.q.fine && !this.self && o.isSkinnedMesh && !o.material.transparent
       if (g.attributes.color) { g.setAttribute('ao', g.attributes.color); g.deleteAttribute('color') }
       o.frustumCulled = false
-      o.material = patch(o.material.clone(), 'probe', { taps: Math.min(this.q.taps, 5), probe: this.probe, rim: this.self ? null : this.rimU, rimK: /head|hood/.test(o.material.name) ? 0.12 : 1, spec: o.material.transparent ? 0.3 : 1.6, ao: g.attributes.ao ? 0.8 : 0, body: !this.q.post || !o.material.normalMap || o.material.transparent ? '' : /head/.test(o.material.name) ? 'skin' : /gear/.test(o.material.name) ? 'gear' : /hood/.test(o.material.name) ? 'wrap' : skin.side === 't' ? 'street' : skin.bare ? 'bare' : 'cloth' })
+      const k = o.skeleton, rest = { value: k ? flat.clone().multiply(k.bones[0].matrixWorld).multiply(k.boneInverses[0]).multiply(o.bindMatrix) : flat.clone().multiply(o.matrixWorld) }      // 顶点 → 绑定姿势下的真实尺寸
+      o.material = patch(o.material.clone(), 'probe', { wound: { ...this.wounds, rest }, taps: Math.min(this.q.taps, 5), probe: this.probe, rim: this.self ? null : this.rimU, rimK: /head|hood/.test(o.material.name) ? 0.12 : 1, spec: o.material.transparent ? 0.3 : 1.6, ao: g.attributes.ao ? 0.8 : 0, body: !this.q.post || !o.material.normalMap || o.material.transparent ? '' : /head/.test(o.material.name) ? 'skin' : /gear/.test(o.material.name) ? 'gear' : /hood/.test(o.material.name) ? 'wrap' : skin.side === 't' ? 'street' : skin.bare ? 'bare' : 'cloth' })
       if (/hood/.test(o.material.name)) for (const t of [o.material.map, o.material.normalMap]) if (t) t.anisotropy = this.q.aniso || 4
       o.material.metalnessMap = null; o.material.metalness = 0; o.material.vertexColors = false; o.material.color.multiplyScalar(1.12)
       if (fine) { const c = o.clone(); c.geometry = g.userData.fine ||= refine(g); c.skeleton = o.skeleton; c.material = o.material; c.visible = false; o.parent.add(c); this.fine.push([o, c]) }
@@ -132,7 +134,7 @@ export class Character {
     if (s.gun && !this.dead) { if (!this.root.visible || this.swapT > 0.16 || s.gun === this.gunId) { if (s.gun !== this.gunId) this.hold(s.gun) } this.swapT = s.gun === this.gunId ? Math.max(0, this.swapT - dt * 0.7) : this.swapT + dt }
     const w = this.w
     this.probes.sample(s.pos[0], s.pos[2], this.probe.value, s.pos[1])
-    this.root.position.set(...s.pos)
+    this.root.position.set(...s.pos); this._bleed(dt, s.hp >= BODY.hp && s.armor >= BODY.armor)
     if (this.dead) return this._ragdoll(dt)
     this.root.rotation.set(0, s.yaw + Math.PI, 0)
     const fwd = -Math.sin(s.yaw) * s.vel[0] - Math.cos(s.yaw) * s.vel[2], right = Math.cos(s.yaw) * s.vel[0] - Math.sin(s.yaw) * s.vel[2]
@@ -280,12 +282,24 @@ export class Character {
     const y = this.root.rotation.y, d = dir || [0, 0, 0], x = d[0] * Math.cos(y) - d[2] * Math.sin(y), z = d[0] * Math.sin(y) + d[2] * Math.cos(y), k = zone === 'legs' ? 2 : zone === 'head' ? 5 : 4.4, n = this.knock
     n.vp += z * k; n.vr -= x * k; n.vy += (Math.random() < 0.5 ? -1 : 1) * k * 0.55
   }
+  /* 衣服上留下血迹：把世界里的弹道换算到绑定姿势，之后怎么动都贴在原处。at 弹着点，size 半径（米） */
+  wound(at, dir, zone, size) {
+    const R = this.rig.by, p = V(...at), near = zone === 'head' ? ['Head'] : zone === 'legs' ? ['LThigh', 'RThigh', 'LCalf', 'RCalf'] : ['Pelvis', 'Spine1', 'Spine2']; this.root.updateMatrixWorld(true); this.body.updateMatrixWorld(true)
+    const c = V(), b = near.map((n) => R[n].o).sort((x, y) => c.setFromMatrixPosition(x.matrixWorld).distanceToSquared(p) - c.setFromMatrixPosition(y.matrixWorld).distanceToSquared(p))[0], M = b.matrixWorld.clone().invert().premultiply(this.rest0[b.name])
+    const d = V(...dir).transformDirection(M); p.applyMatrix4(M); p.addScaledVector(d, zone === 'head' ? 0.13 : 0.2)      // 线段的中点放在身体里
+    if (this.hurts.length >= WOUNDS) this.hurts.shift(); this.hurts.push({ p, d, r: size, t: 0 })
+  }
+  /* 血慢慢洇开；血量回满（击杀回血、重生）后褪掉 */
+  _bleed(dt, full) {
+    const { a, b } = this.wounds; if (full && !this.dead) this.hurts = this.hurts.filter((h) => (h.off = (h.off || 0) + dt) < 1.2)
+    for (let i = 0; i < WOUNDS; i++) { const h = this.hurts[i]; if (!h) { a.value[i].w = 0; continue } h.t += dt; a.value[i].set(h.p.x, h.p.y, h.p.z, h.r * (0.5 + 0.5 * (1 - Math.exp(-h.t * 1.1)))); b.value[i].set(h.d.x, h.d.y, h.d.z, Math.min(1, h.t * 12) * (1 - (h.off || 0) / 1.2)) }
+  }
   fire() { this.kick = Math.min(2.2, this.L.kick ** 0.7) }
   muzzle(out) { return out.set(...this.L.muzzle).applyMatrix4(this.gun.matrix).applyMatrix4(this.root.matrixWorld) }
   setVisible(v) { this.root.visible = v }
   /* 自己阵亡时镜头退到身外：把平时只投影的完整身体和枪显示出来 */
   ghost(on) { this.root.traverse((o) => { if (!o.isMesh) return; if (o.userData.full ??= !!o.userData.shadowOnly) { o.visible = on; o.userData.shadowOnly = !on } else if (o.userData.noShadow) o.visible = !on }) }
-  revive() { if (this.next) this._dress(this.next); this.dead = false; this.face = null; this.swapT = this.dip = this.wasAir = 0; this.sway = { x: 0, z: 0, vx: 0, vz: 0 }; this.pv = [0, 0]; this.turnT = 9; this.speed = this.dir = this.trav = this.drop = this.beat = this.kick = this.flinch = this.lean = 0; this.lo = this.up = this.sl = this.cl = this.air = 0; this.knock = { p: 0, r: 0, y: 0, vp: 0, vr: 0, vy: 0 }; this.legs.reset(); this.join.p = null; this.join.dq.identity(); this.join.dp.set(0, 0, 0); this.pole.L.set(0, 0, 0); this.pole.R.set(0, 0, 0); this.gun.visible = true }
+  revive() { this.hurts = []; if (this.next) this._dress(this.next); this.dead = false; this.face = null; this.swapT = this.dip = this.wasAir = 0; this.sway = { x: 0, z: 0, vx: 0, vz: 0 }; this.pv = [0, 0]; this.turnT = 9; this.speed = this.dir = this.trav = this.drop = this.beat = this.kick = this.flinch = this.lean = 0; this.lo = this.up = this.sl = this.cl = this.air = 0; this.knock = { p: 0, r: 0, y: 0, vp: 0, vr: 0, vy: 0 }; this.legs.reset(); this.join.p = null; this.join.dq.identity(); this.join.dp.set(0, 0, 0); this.pole.L.set(0, 0, 0); this.pole.R.set(0, 0, 0); this.gun.visible = true }
 
   /* ---------- 布娃娃：关节点 + 距离约束 ---------- */
   die(world, s, dir, zone) {
