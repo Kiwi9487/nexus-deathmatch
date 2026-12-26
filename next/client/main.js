@@ -5,7 +5,6 @@ import './style.css'
 import * as THREE from 'three'
 import { settings } from '../../src/config.js'
 import { input } from '../../src/input.js'
-import { touch } from '../../src/touch.js'
 import { BTN, MATCH } from '../core/constants.js'
 import { MAPS } from '../core/maps/index.js'
 import { WEAPONS, gunOf } from '../core/weapons.js'
@@ -25,6 +24,7 @@ import { LocalSession } from './session.js'
 import { Probes, SUN_DIR, U, puddle } from './shading.js'
 import { Stage } from './stage.js'
 import { s } from './strings.js'
+import { touch } from './touch.js'
 import { UI } from './ui.js'
 import { ViewModel } from './viewmodel.js'
 
@@ -169,7 +169,7 @@ async function fullscreen(on) {
   try { if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); else if (!on && document.fullscreenElement) await document.exitFullscreen(); if (on && navigator.keyboard?.lock) { await navigator.keyboard.lock(); keys.guard(!!document.fullscreenElement) } } catch { /* 不支持时照常玩 */ }
 }
 document.addEventListener('fullscreenchange', () => { document.body.classList.toggle('full', !!document.fullscreenElement); if (!document.fullscreenElement) keys.guard(false) })
-function pause(view) { if (game.state !== 'play') return; game.state = 'pause'; paused = performance.now(); grab++; input.mouse.left = input.mouse.right = false; keys.clear(); if (view === 'arsenal') ui.arsenal('pause'); else ui.settings('pause'); if (document.pointerLockElement) document.exitPointerLock() }
+function pause(view) { if (game.state !== 'play') return; game.state = 'pause'; paused = performance.now(); grab++; tog.aim = false; keys.clear(); if (view === 'arsenal') ui.arsenal('pause'); else ui.settings('pause'); if (document.pointerLockElement) document.exitPointerLock() }
 async function resume() {
   audio.start(); ui.el.panel.classList.add('busy'); const ok = await capture(); ui.el.panel.classList.remove('busy'); if (!ok || game.state !== 'pause') return
   ui.el.panel.hidden = true; ui.view = null; ui.shown = null; keys.clear(); game.state = 'play'; if (!touch.enabled && document.pointerLockElement !== canvas) pause()
@@ -194,22 +194,27 @@ let seq = 0
 /* 点按切换：开镜、下蹲、静步可以各自选“按住”或“点按切换” */
 const tog = { aim: false, crouch: false, walk: false }
 let go = false, goAt = -9, rush = false, wasSlide = false     // 奔跑：是否开着、上次按下的时刻、是否冲刺
-const held = (a, mode) => { if (mode !== 'tap' || touch.enabled) { tog[a] = false; return keys.on(a) } if (keys.hit(a)) tog[a] = !tog[a]; return tog[a] }
-let down = {}
+const held = (a, mode) => { if (mode !== 'tap') { tog[a] = false; return keys.on(a) } if (keys.hit(a)) tog[a] = !tog[a]; return tog[a] }
+let down = {}, hands = 0                                        // hands：手上正忙什么，1 换弹 2 举枪
 /* 每帧读一次按键（一帧可能推进多个逻辑步，切换类按键不能重复计数） */
-function sense() { const me = ses.me; if (!me.alive || me.reloadT > 0 || me.equipT > 0) tog.aim = false; if (!me.alive) tog.crouch = tog.walk = false; down = { aim: held('aim', opt.adsMode), crouch: held('crouch', opt.crouchMode), walk: held('walk', opt.walkMode) }; sprint(me); if (keys.hit('jump')) { tog.crouch = false; latch |= BTN.JUMP } }
+function sense() {
+  const me = ses.me, h = me.reloadT > 0 ? 1 : me.equipT > 0 ? 2 : 0; if (!me.alive) tog.aim = tog.crouch = tog.walk = false
+  if (h && h !== hands) tog.aim = false; hands = h      // 开始换弹或换枪时退出瞄准；中途再按一次会记着，手一空就举枪
+  down = { aim: held('aim', touch.enabled ? opt.adsTouch : opt.adsMode), crouch: held('crouch', touch.enabled ? 'tap' : opt.crouchMode), walk: held('walk', opt.walkMode) }; sprint(me); touch.light(down)
+  if (keys.hit('jump')) { tog.crouch = false; latch |= BTN.JUMP }
+}
 /* 奔跑（使命召唤的按法）：按一下跑起来，连按两下冲刺；开火、开镜或松开前进就停。滑铲时按一下立刻起身 */
 function sprint(me) {
   const auto = touch.enabled || opt.runMode === 'auto', fwd = keys.on('fwd') && !keys.on('back'), hit = !touch.enabled && keys.hit('sprint')
+  if (hit && fwd && tog.aim) tog.aim = down.aim = false      // 点按瞄准时按奔跑，直接收枪跑起来
   if (hit) { if (me.slide) latch |= BTN.RISE; tog.crouch = tog.walk = false; rush = (rush && go) || time - goAt < 0.32 || (opt.runMode === 'auto' && me.run > 0); goAt = time; go = true }
   if (!me.alive || !fwd) { if (time - goAt > 0.25 || !me.alive) go = rush = false }
   else if (opt.runMode === 'tap' && !touch.enabled && (down.aim || keys.on('fire') || down.crouch && !me.slide && !me.run)) go = rush = false
   if (opt.runMode === 'hold' && !touch.enabled && !keys.on('sprint')) go = false
   if (rush && me.dash <= 0) rush = false
-  // 滑完自动站起来：触屏的下蹲键和“点按切换”都要弹回去
-  if (wasSlide && !me.slide && fwd) { tog.crouch = false; if (touch.enabled && touch.crouchOn) { touch.crouchOn = false; input.setKey('ControlLeft', false); document.querySelector('[data-btn=crouch]')?.classList.remove('on') } }
+  if (wasSlide && !me.slide && fwd && tog.crouch) tog.crouch = down.crouch = false      // 滑完自动站起来，点按切换的下蹲要弹回去
   wasSlide = me.slide > 0
-  down.sprint = fwd && (auto ? (touch.enabled ? (input.push ?? 1) > 0.9 && !down.crouch : !down.walk) : go); down.dash = down.sprint && rush
+  down.sprint = fwd && (auto ? (touch.enabled ? touch.push > 0.9 && !down.crouch : !down.walk) : go); down.dash = down.sprint && rush
 }
 function buttons() {
   const w = gunOf(ses.me), hold = keys.on('fire') && !(touch.enabled && w.mode !== 'auto' && seq & 1)      // 触屏按住即连续点射
@@ -226,14 +231,14 @@ function choose() {
   if (keys.hit('fire') && !touch.enabled) { const g = ui.aimed(); if (g) { ate = true; ui.quick(g) } else latch |= BTN.FIRE }
   return { dx: 0, dy: 0 }
 }
+const TOUCH_TURN = 0.0021                // 触屏灵敏度为 1 时，在右半屏横划一次约转 105 度；与鼠标灵敏度无关
 function aim() {
   if (picking) return choose()
   sense(); if (keys.hit('fire')) latch |= BTN.FIRE
   const cur = ses.me.cur; if (keys.hit('slot1')) slot = 0; if (keys.hit('slot2')) slot = 1; if (keys.hit('swap')) slot = 1 - cur
   const { dx, dy } = input.consumeLook(), me = ses.me
-  let k = settings.sens * 0.0022 * Math.tan(camS.fov * RAD / 2) / Math.tan(baseFov() * RAD / 2) * lerp(1, gunOf(me).scope ? opt.sensScope : opt.sensAds, me.ads)
+  let k = (touch.enabled ? settings.touchSens * TOUCH_TURN : settings.sens * 0.0022) * Math.tan(camS.fov * RAD / 2) / Math.tan(baseFov() * RAD / 2) * lerp(1, gunOf(me).scope ? opt.sensScope : opt.sensAds, me.ads)
   // 触屏：准星扫过敌人时放慢，补偿手指精度（只改灵敏度，不会自动瞄准）
-  if (touch.enabled) k *= 1.15
   if (touch.enabled && opt.assist) {
     const o = [stage.camera.position.x, stage.camera.position.y, stage.camera.position.z], d = stage.camera.getWorldDirection(new THREE.Vector3()).toArray()
     for (const q of ses.state.players) if (q !== me && q.alive) { const a = Math.hypot(q.pos[0] - o[0], q.pos[2] - o[2]), off = Math.abs(wrap(Math.atan2(-(q.pos[0] - o[0]), -(q.pos[2] - o[2])) - look.yaw)) * a; if (off < 0.9 && ses.world.raycast(o, d, 60).t > a - 1) k *= lerp(0.42, 1, clamp((off - 0.3) / 0.6, 0, 1)) }
