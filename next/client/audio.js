@@ -12,7 +12,7 @@ const KIT = { kv7: 'ak', h6: 'big', x50: 'big', p9: 'pistol', r44: 'pistol', a12
 const BEDS = { wind: 0.9, birds: 0.8, sea: 1.3, surf: 0.8, fountain: 1.1, city: 0.8 }, REF = { sea: 9, fountain: 2.4 }
 const STREAK = 6
 /* 同时发声的上限：交火最密时每秒有上百个声音，手机的音频线程算不过来就会断断续续 */
-const VOICES = globalThis.matchMedia?.('(pointer: coarse)').matches ? 32 : 80, FAINT = 0.012
+const PHONE = globalThis.matchMedia?.('(pointer: coarse)').matches, VOICES = PHONE ? 32 : 80, FAINT = 0.012
 const BEAT = 500                                                         // 每隔多少毫秒检查一次声音还在不在走
 /* 五杀连击每一下落在第几秒，和 tools/art/ace.py 的间隔对应；界面照着点亮标志 */
 const ACE = [0, 0.125, 0.39, 0.5]
@@ -26,6 +26,9 @@ export class Audio {
     if (!this.ctx || (this.dead && !this.busy && performance.now() - this.builtAt > this.wait)) { if (!this._build()) return } else if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {})
     return this._bank()
   }
+  /* 开局、从暂停页继续时调用。手机还有一种静音查不出来：状态和时钟都正常，系统却没把声音放出来（WebKit 276687），
+   * 所以趁这些停顿换一套新的；没声音时暂停再继续也就能找回来 */
+  fresh() { if (PHONE && !this.off && this.ctx && !this.busy && performance.now() - this.builtAt > 1e4) { this._build(); this.wait = 5e3 } return this.start() }
   /* 手机上来电、切后台、别的应用放声音、插拔耳机都会打断网页声音。iPhone 上有时打断后状态仍是 running，时间却不再往前走
    * （WebKit 263627、276016、276687），只看状态发现不了，所以盯着时间：停了先挂起再恢复，还不行就等下一次触碰时重建。 */
   _watch() {
@@ -43,8 +46,8 @@ export class Audio {
   _build() {
     const AC = window.AudioContext || window.webkitAudioContext, old = this.ctx
     if (!AC) return false
-    if (navigator.audioSession) navigator.audioSession.type = 'playback' // iPhone 拨到静音时网页音效默认也被静音
-    if (old) { old.onstatechange = old.onerror = null; old.close().catch(() => {}); this.wait = Math.min(6e4, this.wait * 2) } else setInterval(() => this._watch(), BEAT)
+    if (old) { old.onstatechange = old.onerror = null; old.close().catch(() => {}); if (navigator.audioSession) navigator.audioSession.type = 'auto'; this.wait = Math.min(6e4, this.wait * 2) } else setInterval(() => this._watch(), BEAT)
+    if (navigator.audioSession) navigator.audioSession.type = 'playback' // iPhone 拨到静音时网页音效默认也被静音；重建时先还原再设，系统才会重新启用声音
     this.builtAt = performance.now(); this.dead = false; this.stuck = 0; this.seen = -1; this.live.clear(); this.beds = this.echo = null
     const c = this.ctx = new AC({ latencyHint: 'interactive' }); let cut = false
     c.onstatechange = () => { if (c.state === 'interrupted') cut = true; else if (c.state === 'running' && cut) { cut = false; this._kick() } }

@@ -48,8 +48,8 @@ export function rayPlayer(o, d, p) {
 
 export function spreadDeg(p) {
   const w = gunOf(p), sp = Math.hypot(p.vel[0], p.vel[2]) / w.speed
-  let s = Math.max(0, lerp(w.spreadHip, w.spreadAds, p.ads) + p.bloom) * lerp(1, w.spreadCrouch, p.crouch)
-  if (p.slide > 0) s += lerp(w.spreadWalk, w.spreadMove, SLIDE.spread) * lerp(1, 0.8, p.ads)
+  let s = Math.max(0, lerp(w.spreadHip, w.spreadAds, p.ads) + p.bloom) * (p.slide > 0 ? 1 : lerp(1, w.spreadCrouch, p.crouch))      // 滑铲压低了身位，但没有蹲稳的好处
+  if (p.slide > 0) s += w.spreadSlide * lerp(1, 0.8, p.ads)
   else if (sp > AIM.accurateSpeed) s += lerp(w.spreadWalk, w.spreadMove, clamp((sp - AIM.accurateSpeed) / (1 - AIM.accurateSpeed), 0, 1)) * lerp(1, 0.8, p.ads)
   if (!p.ground) s += w.spreadAir
   return s
