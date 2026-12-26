@@ -92,6 +92,20 @@ export class Post {
         gl_FragColor = vec4(c, 1.0);
       }`, { t: { value: null }, b: { value: null }, ray: { value: null }, rayC: { value: new THREE.Vector3() }, px: { value: new THREE.Vector2() }, time: { value: 0 }, low: { value: 0 }, dead: { value: 0 }, sharp: { value: 0.45 }, eye: { value: 1 }, glow: { value: 0 }, grain: { value: 0 } })
   }
+  /* 主菜单的景深：先画世界，按离对焦点的远近虚化，再把人物清清楚楚地画在上面。第一次用到时才建缓冲 */
+  focus(cam, dist, k) {
+    if (!this.dofm) {
+      this.dofm = mk(`varying vec2 v; uniform sampler2D t; uniform vec2 px; uniform float f, k;
+        float coc(float d){ return clamp(abs(1.0 - f / d) - 0.12, 0.0, 0.8) * 1.25; }
+        void main(){ vec4 m = texture2D(t, v); float r0 = coc(m.a); vec3 c = min(m.rgb, vec3(3.0)); float w = 1.0;
+          for (int i = 1; i < 60; i++) { float q = sqrt(float(i) / 60.0), a = float(i) * 2.39996; vec4 s = texture2D(t, v + vec2(cos(a), sin(a)) * q * px * r0);
+            float g = s.a > m.a - 0.5 ? 1.0 : smoothstep(q * r0 - 0.15, q * r0 + 0.05, coc(s.a)); c += min(s.rgb, vec3(3.0)) * g; w += g; }
+          gl_FragColor = vec4(c / w, k * smoothstep(0.02, 0.22, r0)); }`, { t: { value: null }, px: { value: new THREE.Vector2() }, f: { value: 4 }, k: { value: 1 } })
+      Object.assign(this.dofm, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor })      // 不动透明通道，天空的光束要用
+    }
+    const c = this.cm.uniforms, u = this.dofm.uniforms, H = this.main.height; c.t.value = this.main.texture; c.d.value = this.main.depthTexture; c.nf.value.set(cam.near, cam.far); this._pass(this.cm, this.prev)
+    u.t.value = this.prev.texture; u.px.value.set(0.0135 * H / this.main.width, 0.0135); u.f.value = dist; u.k.value = k; this._pass(this.dofm, this.main)
+  }
   setSize(w, h) {
     this.main.setSize(w, h); this.prev.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1)); U.nxPrevOn.value = 0
     for (let i = 0; i < 5; i++) { const s = 2 << i; this.down[i].setSize(Math.max(2, w / s | 0), Math.max(2, h / s | 0)); if (i < 4) this.up[i].setSize(Math.max(2, w / s | 0), Math.max(2, h / s | 0)) }
