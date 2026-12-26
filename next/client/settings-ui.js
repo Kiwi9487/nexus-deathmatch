@@ -4,7 +4,7 @@ import { LANGUAGES } from '../../src/i18n.js'
 import { settings } from '../../src/config.js'
 import { TIERS } from './render.js'
 import { TEXT } from './options-text.js'
-import { ACTIONS, CROSSES, DEFAULTS, ENUM, PAGES, RANGE, RELOAD, RIM, YAW, bind, binds, crossCode, drawCross, get, opt, readCross, resetBinds, set } from './options.js'
+import { ACTIONS, CROSSES, DEFAULTS, ENUM, PAGES, RANGE, RELOAD, RIM, RIM_CSS, YAW, bind, binds, crossCode, drawCross, get, opt, readCross, resetBinds, set } from './options.js'
 import { keyName } from './binds.js'
 import { prefs, savePrefs } from './prefs.js'
 import { MAPS } from '../core/maps/index.js'
@@ -36,6 +36,7 @@ export const SettingsPage = {
     }
     if (kind === 'b') return `<div class="row">${label(k)}${this._seg('opt', [[k + '.1', s('on')], [k + '.', s('off')]], k + '.' + (get(k) ? 1 : ''))}</div>`
     if (kind === 'e') return this.from === 'pause' && RELOAD.includes(k) ? '' : `<div class="row">${label(k)}${this._seg2(k)}</div>`
+    if (kind === 'c') return `<div class="row">${label(k)}<div class="sw">${ENUM[k].map((v, i) => `<button data-do="opt:${k}.${v}" aria-label="${t.v[k][i]}" title="${t.v[k][i]}" aria-pressed="${get(k) === v}" class="${v === 'off' ? 'none' : ''}${get(k) === v ? ' on' : ''}" style="background-color:${RIM_CSS[v]}"></button>`).join('')}</div></div>`
     if (k === 'turn') return `<div class="row"><span>${t.o.turn}</span><output class="turn-cm">${this._turn()}</output></div>`
     if (k === 'quality') return this.from === 'pause' ? '' : `<div class="row"><span>${t.o.quality}</span>${this._seg('quality', [['auto', s('auto')], ['high', s('qualityHigh')], ['medium', s('qualityMedium')], ['low', s('qualityLow')]], prefs.quality)}</div><p class="hint">${s('reloadNote')}</p>`
     if (k === 'lang') return `<div class="row"><span>${t.o.lang}</span>${this._seg('lang', LANGUAGES.map((l) => [l.code, l.label]), settings.lang)}</div>`
@@ -53,7 +54,7 @@ export const SettingsPage = {
       <div class="row"><span>${t.preset}</span><div class="pre">${CROSSES.map((_, i) => `<button data-do="preset:${i}" aria-label="${t.preset} ${i + 1}"><i class="cx" data-pre="${i}"></i></button>`).join('')}</div></div>
       <div class="row code"><span>${t.code}</span><div><input type="text" class="num" spellcheck="false" aria-label="${t.code}" value="${crossCode()}"><button class="alt" data-do="xcopy">${t.copy}</button><button class="alt" data-do="xpaste">${t.paste}</button></div></div></section>` + body
     const note = P.id === 'keys' ? t.bindHint : P.id === 'video' && !pause ? t.h.reload : '', dirty = !pause && RELOAD.some((k) => opt[k] !== this.boot?.[k])
-    this.el.panel.className = 'layer' + (P.id === 'video' || P.id === 'show' ? ' peek' : '')
+    this.el.panel.className = 'layer' + (P.id === 'video' || P.id === 'show' || P.id === 'foe' ? ' peek' : '')
     this.el.panel.innerHTML = `<div id="set" data-tab="${P.id}"><header><h2>${pause ? s('paused') : s('settings')}</h2>${pause ? `<button class="go" data-do="resume">${s('resume')}</button><button class="alt" data-do="arsenal:pause">${s('arms')}</button>${this._full().replace('class="fs"', 'class="alt fs"')}<button class="alt" data-do="quit">${s('toMenu')}</button>` : `${dirty ? `<button class="alt" data-do="reload">${t.apply}</button>` : ''}<button class="go" data-do="close">${s('done')}</button>`}</header>
       <nav>${pages.map((p) => `<button data-do="page:${p.id}" class="${p === P ? 'on' : ''}" aria-pressed="${p === P}">${t.pages[p.id]}</button>`).join('')}</nav>
       <div class="opts">${body}<footer>${note ? `<p class="hint">${note}</p>` : ''}<p class="hint said" role="status">${this.said || ''}</p><button class="alt" data-do="defaults">${t.reset}</button><button class="alt" data-do="defaultsAll">${t.resetAll}</button></footer></div>

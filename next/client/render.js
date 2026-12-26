@@ -30,7 +30,7 @@ export function createRenderer(canvas, tier) {
   if (!q.post) {
     THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('vec3 CustomToneMapping( vec3 color ) { return color; }', TONE + '\nvec3 CustomToneMapping( vec3 color ) { return nxTone(color * toneMappingExposure); }')
   }
-  const r = new THREE.WebGLRenderer({ canvas, antialias: !q.post, powerPreference: 'high-performance', stencil: false, depth: true, alpha: false })
+  const r = new THREE.WebGLRenderer({ canvas, antialias: !q.post, powerPreference: 'high-performance', stencil: !q.post, depth: true, alpha: false })
   r.toneMapping = q.post ? THREE.NoToneMapping : THREE.CustomToneMapping
   r.outputColorSpace = THREE.SRGBColorSpace
   r.autoClear = false
@@ -48,8 +48,8 @@ export class Post {
   constructor(r, q) {
     this.r = r; this.q = q
     const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }
-    this.main = new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: true, samples: q.msaa })
-    this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType)
+    this.main = new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: true, stencilBuffer: true, samples: q.msaa })
+    this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedInt248Type, undefined, undefined, undefined, undefined, undefined, undefined, THREE.DepthStencilFormat)      // 模板给敌人描边用
     // 半分辨率的上一帧（alpha 存距离），给水面倒影用
     this.prev = new THREE.WebGLRenderTarget(4, 4, o)
     this.cm = mk(`varying vec2 v; uniform sampler2D t; uniform highp sampler2D d; uniform vec2 nf; void main(){ float z = texture2D(d, v).r * 2.0 - 1.0; gl_FragColor = vec4(min(texture2D(t, v).rgb, vec3(24.0)), 2.0 * nf.x * nf.y / (nf.y + nf.x - z * (nf.y - nf.x))); }`, { t: { value: null }, d: { value: null }, nf: { value: new THREE.Vector2() } })

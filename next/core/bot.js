@@ -1,6 +1,7 @@
 /* AI 只产生输入指令，和真人走同一条通道；换成联机玩家时模拟代码不用改。
  * 各档位的差别不只是枪法：反应、视野、听力、急停、压枪、找掩体、架枪和选枪都不同。 */
 import { AIM, BTN, DT } from './constants.js'
+import { weave } from './crowd.js'
 import { WEAPONS, gunOf } from './weapons.js'
 import { RAD, clamp, lerp, rand, wrap } from './math.js'
 import { eyeHeight, hitboxes } from './sim.js'
@@ -39,7 +40,7 @@ function survey(W, nav) {
 
 export function createBot(sim, nav, id, level = 'normal', seed = 99) {
   const L = LEVEL[level], r = { seed }, R = (a, b) => a + rand(r) * (b - a), W = sim.world
-  const spots = nav.spots ||= survey(sim.world, nav)
+  const spots = nav.spots ||= survey(sim.world, nav), crowd = {}             // crowd：绕人、让路时记住的东西
   let seq = 0, path = [], goal = null, repath = 0, seenT = 0, lostT = 9, last = null, foe = null, aimHead = false, need = 0.4, load = null
   let eX = 0, eY = 0, errT = 0, burst = 0, pause = 0, side = 1, sideT = 0, yaw = 0, pitch = 0, vy = 0, vp = 0, wasAlive = false, stuck = 0, jump = 0, held = 0, hide = null, hideT = 0, camp = 0, stopping = true, duck = false, sweep = 0, slowT = 0, tap = 0, hp = 100, slip = 0, quick = false
   return { think, hear }
@@ -193,6 +194,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99) {
         }
       }
     }
+    if (!foe) b = weave(p, s.players, path, b, yaw, W, crowd); else crowd.wait = 0
     slip -= DT; if (slip > 0) b |= BTN.CROUCH
     jump -= DT; if (jump > 0) b |= BTN.JUMP
     // 视角：带惯性的跟踪，看起来像人手在甩枪
