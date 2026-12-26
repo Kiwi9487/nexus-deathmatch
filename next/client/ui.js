@@ -28,6 +28,7 @@ const pct = (a, b) => (b ? Math.round(a / b * 100) : 0) + '%'
 const ranked = (state) => [...state.players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths || a.id - b.id)
 const touchy = () => document.body.classList.contains('touch')
 
+const LV = ['easy', 'normal', 'hard', 'elite']
 export class UI {
   constructor(root, on) {
     this.on = on; this.root = root
@@ -82,10 +83,10 @@ export class UI {
       <main><h2>${name}</h2><p class="sub">${about}</p>
         ${five ? '' : `<div class="maps" role="group" aria-label="${s('map')}">${Object.keys(MAPS).map((k) => `<button data-do="map:${k}" class="${k === prefs.map ? 'on' : ''}" aria-pressed="${k === prefs.map}"><img src="${imageUrl(`map/${k}/thumb.webp`)}" alt="" draggable="false"><b>${s('maps')[k][0]}</b></button>`).join('')}</div>`}</main>
       <div class="deck"><p class="rotate">${s('rotateHint')}</p>
-        <div class="cell"><p>${s('diff')}</p>${this._seg('level', ['easy', 'normal', 'hard', 'elite'].map((k) => [k, s(k)]), prefs.level)}<small>${s('d' + cap(prefs.level))}</small></div>
+        <div class="cell"><p>${five ? t5('skill') : s('diff')}</p>${this._seg('level', LV.map((k, i) => [k, five ? t5('skills')[i] : s(k)]), prefs.level)}<small>${five ? t5('skillH')[LV.indexOf(prefs.level)] : s('d' + cap(prefs.level))}</small></div>
         ${five ? `<div class="cell"><p>${t5('len')}</p>${this._seg('long', [[0, t5('short')], [1, t5('long')]], +prefs.long)}<small>${t5(prefs.long ? 'longH' : 'shortH')}</small></div><p class="cell tip">${t5('sub')}</p>` : `<div class="cell"><p>${s('enemies')}</p>${this._seg('count', m.enemies.map((k) => [k, k]), enemies())}<small>${s('goal', { n: MATCH.firstTo })}</small></div>
         <button class="cell arms" data-do="arsenal:menu" aria-label="${s('arms')}: ${prefs.loadout.map((g) => WEAPONS[g].name).join(', ')}. ${s('change')}">${prefs.loadout.map((g) => `<i><span>${s(WEAPONS[g].cls)}</span>${icon(g)}<b>${WEAPONS[g].name}</b></i>`).join('')}<em>${s('change')}</em></button>`}
-        <button class="go" data-do="play">${s('play')}</button></div>`
+        <button class="go" data-do="play"><span>${s('play')}</span></button></div>`
     E.classList.toggle('in', fresh); if (was) $(`[data-do="${was}"]`, E)?.focus({ preventScroll: true })      // 改选项时整页重排，不重播进场动画，键盘焦点留在原处
   }
   /* 选枪：点一把立即生效；战斗中打开时另有“继续” */
@@ -123,7 +124,7 @@ export class UI {
     this.el.panel.innerHTML = `<div id="credits"><h2>${s('credits')}</h2>
       <p>Textures, props, sky: <a href="https://polyhaven.com" target="_blank" rel="noopener">Poly Haven</a>, CC0.</p>
       <p>Character and movement clips: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Microsoft Rocketbox</a>, © 2020 Microsoft, MIT License. Recoloured and re-posed.</p>
-      <p>Barlow Condensed: © 2017 The Barlow Project Authors, SIL OFL 1.1.</p><p>three.js: MIT License.</p>
+      <p>Barlow Condensed: © 2017 The Barlow Project Authors, SIL OFL 1.1.</p><p>Title font: a modified subset of 得意黑 Smiley Sans, © 2022–2024 atelierAnchor, SIL OFL 1.1.</p><p>three.js: MIT License.</p>
       ${globalThis.__nxFiles ? '' : `<p><a href="${url('LICENSES.txt')}" target="_blank">LICENSES.txt</a></p>`}<div class="btns"><button class="go" data-do="close">${s('done')}</button></div></div>`
   }
   result(me, state, five) {

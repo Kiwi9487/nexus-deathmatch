@@ -249,7 +249,7 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
     return j
   }
   /* 路上捡枪：没有主武器、附近又有掉落的 */
-  const loot = (p) => { if (p.load[0] || rd.bomb.id === p.id) return null; let b = null; for (const g of rd.drops) if (D2(g.pos, p.pos) < 9 && Math.abs(g.pos[1] - p.pos[1]) < 1 && (!b || D2(g.pos, p.pos) < D2(b.pos, p.pos))) b = g; return b?.pos }
+  const loot = (p) => { if (p.load[0] || rd.bomb.id === p.id) return null; let b = null; for (const g of rd.drops) if (D2(g.pos, p.pos) < 9 && !sim.rules.wanted(p, g) && Math.abs(g.pos[1] - p.pos[1]) < 1 && (!b || D2(g.pos, p.pos) < D2(b.pos, p.pos))) b = g; return b?.pos }
   /* 这一队最近看见的敌人，给小地图用 */
   const seen = (age) => known(age).map((i) => ({ pos: i.pos, age: now - i.t }))
   /* 看见敌人：报给全队 */

@@ -111,6 +111,9 @@ export function createRounds(world, state, { place, draw, hurt }) {
     if (p.cur === 1) p.mags[1] = p.mag; p.load[0] = g.gun; p.mags[0] = g.mag; p.cur = 0; draw(p); ev.push({ t: 'take', id: p.id, gun: g.gun })
   }
 
+  /* 旁边有真人队友时，AI 不跟他抢地上的枪 */
+  const wanted = (p, g) => state.players.some((q) => q !== p && !q.isBot && q.alive && q.team === p.team && far(q, g) < 5)
+
   /* 够得着的枪：脚边的，或者两米多以内正看着的 */
   function reachable(p) {
     const e = [p.pos[0], p.pos[1] + lerp(BODY.eyeStand, BODY.eyeCrouch, p.crouch), p.pos[2]], f = [-Math.sin(p.yaw) * Math.cos(p.pitch), Math.sin(p.pitch), -Math.cos(p.yaw) * Math.cos(p.pitch)]; let g = null, bs = 9
@@ -131,7 +134,7 @@ export function createRounds(world, state, { place, draw, hurt }) {
     if (c.buy) buy(p, c.buy, ev)
     const b = c.buttons, use = !!(b & BTN.USE), press = use && !p.useHeld, tap = !use && p.useHeld && p.useT < 0.25, B = rd.bomb; p.useT = use ? (press ? 0 : p.useT + DT) : p.useT || 0; p.useHeld = use
     if (b & BTN.DROP && !p.dropHeld) drop(p, ev); p.dropHeld = !!(b & BTN.DROP)
-    const g = reachable(p), grab = () => { p.near = g ? g.uid : 0; if (!g || !(press || tap || (!p.load[0] && g.from !== p.id && near(p, g.pos, RULES.grab)))) return false; const i = p.bag.findIndex((b) => b.slot === 0); if (i >= 0) p.bag.splice(i, 1); take(p, g, ev); return true }
+    const g = reachable(p), grab = () => { p.near = g ? g.uid : 0; if (!g || !(press || tap || (!p.load[0] && g.from !== p.id && state.phase === 'live' && near(p, g.pos, 1.1) && !(p.isBot && wanted(p, g))))) return false; const i = p.bag.findIndex((b) => b.slot === 0); if (i >= 0) p.bag.splice(i, 1); take(p, g, ev); return true }
     if (state.phase === 'buy') { if (!grab() && press) p.ready = true; return false }
     if (state.phase !== 'live') { p.use = null; if (state.phase === 'after') grab(); return false }
     const plant = B.st === 'held' && B.id === p.id && siteAt(p.pos), defuse = B.st === 'live' && !isAtk(state, p) && near(p, B.pos, RULES.reach)
@@ -197,5 +200,5 @@ export function createRounds(world, state, { place, draw, hurt }) {
     if (v.load[0]) leave(v, v.load[0], v.cur === 0 ? v.mag : v.mags[0], 0.5)
     v.use = null; if (by && by.team !== v.team) { by.got = (by.got || 0) + 1; if (state.phase === 'live') pay(by, RULES.kill) }
   }
-  return { tick, act, killed, siteAt, box }
+  return { wanted, tick, act, killed, siteAt, box }
 }

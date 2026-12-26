@@ -99,7 +99,7 @@ test('六条进攻路线都走得通，不用绕远', () => {
 })
 test('乱跑乱跳不会掉出地图；万一掉下去，会回到刚才站稳的地方', () => {
   const g = fresh(); g.live(); let sd = 5; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, m = {}; for (let i = 1; i <= 10; i++) { g.P(i).invuln = 1e9; m[i] = { yaw: 0, t: 0, b: 0 } }
-  g.put(1, 81, 8); g.put(2, 93, 66, 5.6); g.put(3, 74, 29, 2.8); g.put(4, 55, 90); g.put(5, 48, 9)
+  g.put(1, 81, 8); g.put(2, 93, 66, 5.6); g.put(6, 62.35, 65, 4.8); g.put(7, 80, 56, 5.8); g.put(8, 78, 72, 5.9); g.put(3, 74, 29, 2.8); g.put(4, 55, 90); g.put(5, 48, 9)
   for (let k = 0; k < 60; k++) { g.state.timeLeft = 90; g.run(1, () => { const c = {}; for (const i in m) { const a = m[i]; if (a.t-- < 0) { a.t = rnd() * 60; a.yaw += (rnd() - 0.5) * 4; a.b = BTN.FWD | (rnd() < 0.6 ? BTN.SPRINT : 0) | (rnd() < 0.3 ? BTN.CROUCH : 0) } c[i] = { buttons: a.b | (rnd() < 0.2 ? BTN.JUMP : 0), yaw: a.yaw } } return c }); for (const p of g.state.players) assert.ok(p.pos[1] > -0.6 || layout.floorAt(p.pos[0] + 63, 48.5 - p.pos[2]) < -0.6, `${p.pos}`) }
   const h = fresh(); h.live(); h.put(1, 20, 48); h.run(0.05); h.P(1).pos = [20 - 63, -2.9, 90]; h.P(1).ground = false; h.run(0.5); assert.ok(h.P(1).pos[1] > 1 && Math.abs(h.P(1).pos[0] + 43) < 0.5)
 })

@@ -260,7 +260,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
       if (hunt && L.hear > 0.7 && lostT > 1 && d < 3) b |= BTN.WALK
       if (slowT > 0 && !hunt && !hide) b |= BTN.WALK
       const rise = n[1] - p.pos[1]
-      if (rise > 0.6 && (d < 1.7 || p.climb)) {                                                                                   // 路线要翻上箱子、矮墙：对准边沿，跳起来攀上去
+      if ((n[3] && p.pos[1] > n[1] - 0.4 && d < 2.1) || (rise > 0.6 && (d < 1.7 || p.climb))) {                                                                                   // 路线要翻上箱子、矮墙：对准边沿，跳起来攀上去
         const to = Math.atan2(-(n[0] - p.pos[0]), -(n[2] - p.pos[2])), off = Math.abs(wrap(to - yaw)), v = Math.hypot(p.vel[0], p.vel[2]), drift = v > 1 && (-Math.sin(to) * p.vel[0] - Math.cos(to) * p.vel[2]) / v < 0.93
         ty = to; b &= ~(BTN.WALK | BTN.LEFT | BTN.RIGHT | BTN.FWD | BTN.BACK); if (off < 0.3 || p.climb || !p.ground) b |= BTN.FWD; if (off < 0.2 && !drift && p.ground && !p.jumpHeld) b |= BTN.JUMP
       } else if (quick && !(b & BTN.WALK) && b & BTN.FWD && !p.reloadT && (hide || !last || lostT > 1.5 || Math.hypot(last[0] - p.pos[0], last[2] - p.pos[2]) > 12)) {

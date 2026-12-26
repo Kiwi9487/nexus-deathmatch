@@ -1,6 +1,6 @@
 /* 权威模拟：输入 = 每个玩家每个 tick 一条指令，输出 = 新状态 + 事件。
  * 同样的初始状态和指令序列必然得到同样的结果，因此以后可以原样搬到服务器上跑。 */
-import { AIM, BODY, BTN, CLIMB, DT, HISTORY_TICKS, MATCH, MOVE, RUN, SLIDE } from './constants.js'
+import { AIM, BODY, BTN, CLIMB, DT, HISTORY_TICKS, HOP, MATCH, MOVE, RUN, SLIDE } from './constants.js'
 import { DEFAULT_LOADOUT, WEAPONS, damageAt, gunOf, validLoadout } from './weapons.js'
 import { createRounds } from './rounds.js'
 import { RAD, approach, clamp, dirFrom, lerp, rand, rayCapsule, raySphere, wrap } from './math.js'
@@ -145,15 +145,28 @@ export function createSim(world, state) {
     weapon(p, live ? b : b & BTN.INSPECT, c, ev)
   }
 
-  /* 面前有没有够得着、上面也站得下的边沿 */
+  /* 面前有没有够得着的边沿：上面站得下就翻上去，站不下（栏杆、窗台、矮墙）就翻过去 */
   function ledge(p, wx, wz) {
-    const [x, y, z] = p.pos, r = BODY.radius, d = r + CLIMB.near, top = world.groundAt(x + wx * d, z + wz * d, y + CLIMB.reach, 0.06), up = top - y
-    if (up < CLIMB.min || top > world.climbY) return null
+    const [x, y, z] = p.pos, d = BODY.radius + CLIMB.near, top = world.groundAt(x + wx * d, z + wz * d, y + CLIMB.reach, 0.06)
+    if (top - y >= CLIMB.min && top <= world.climbY) { const to = stand(p, wx, wz, d, top); if (to) return { to, hop: false } }
+    // 斜着跳、偏了一点也算：再试试正对着墙的方向，和左右挪半步
+    const sx = Math.abs(wx) > Math.abs(wz) ? Math.sign(wx) : 0, sz = sx ? 0 : Math.sign(wz)
+    for (const [a, b] of [[wx, wz], [sx, sz]]) for (const s of HOP.side) {
+      const u = x - b * s, v = z + a * s, t = world.groundAt(u + a * d, v + b * d, y + CLIMB.reach, 0.06)
+      if (t - y < CLIMB.min && !world.blocked(u + a * 0.4, v + b * 0.4, Math.max(t, y) + 0.05, y + BODY.height, BODY.radius)) continue      // 抬脚就能过，不用翻
+      const top = Math.max(t, ...[0.4, 0.8].map((k) => world.groundAt(u + a * (d + k), v + b * (d + k), y + CLIMB.reach, 0.06)))      // 窗台前面摆着箱子：按最高的那一段翻
+      for (const h of top > t ? [t, top] : [t]) { const to = world.hurdle(u, y, v, a, b, h); if (to) return { to: [to[0], Math.max(h, y), to[2]], hop: true } }
+    }
+    return null
+  }
+  function stand(p, wx, wz, d, top) {
+    const [x, y, z] = p.pos, r = BODY.radius
     const t = d + CLIMB.over, tx = x + wx * t, tz = z + wz * t
-    if (Math.abs(world.groundAt(tx, tz, top + 0.3, r * 0.6) - top) > 0.3) return null                                        // 栏杆顶、墙头这种站不住的不算
-    if (world.blocked(tx, tz, top + 0.32, top + BODY.crouchHeight, r * 0.95) || world.blocked(x, z, y + BODY.height, top + BODY.crouchHeight, r * 0.9)) return null
-    if (world.blocked(x + wx * t * 0.5, z + wz * t * 0.5, top + 0.32, top + BODY.crouchHeight, r * 0.8)) return null
-    return [tx, world.groundAt(tx, tz, top + 0.3, r * 0.6), tz]
+    const g = world.groundAt(tx, tz, top + 0.55, r * 0.6), hi = Math.max(top, g)                                               // 坡屋顶往里会再高一点
+    if (g < top - 0.3 || g > world.climbY) return null                                                                         // 栏杆顶、墙头这种站不住的不算
+    if (world.blocked(tx, tz, hi + 0.32, hi + BODY.crouchHeight, r * 0.95) || world.blocked(x, z, y + BODY.height, hi + BODY.crouchHeight, r * 0.9)) return null
+    if (world.blocked(x + wx * t * 0.5, z + wz * t * 0.5, hi + 0.32, hi + BODY.crouchHeight, r * 0.8)) return null
+    return [tx, g, tz]
   }
 
   function move(p, b, ev) {
@@ -170,8 +183,9 @@ export function createSim(world, state) {
       const c = p.climb; c.t += DT
       const k = Math.min(1, c.t / c.T), u = Math.min(1, k / 0.72), v = clamp((k - 0.5) / 0.5, 0, 1), uy = 1 - (1 - u) ** 2, uv = v * v * (3 - 2 * v)
       pos[0] = lerp(c.a[0], c.b[0], uv); pos[1] = lerp(c.a[1], c.b[1], uy); pos[2] = lerp(c.a[2], c.b[2], uv)
-      p.crouch = approach(p.crouch, world.blocked(c.b[0], c.b[2], c.b[1] + 1.3, c.b[1] + BODY.height, BODY.radius * 0.9) ? 1 : k < 0.75 ? 0.6 : 0, 5 * DT)
-      if (k >= 1) { p.climb = null; p.ground = true; p.stepD = 0; const o = moving ? CLIMB.out * (b & BTN.SPRINT ? 1.8 : 1) : 0; vel[0] = wx * o; vel[1] = 0; vel[2] = wz * o; ev.push({ t: 'land', id: p.id, v: 1, pos: [...pos] }) }
+      p.crouch = approach(p.crouch, c.hop ? (k < 0.9 ? 1 : 0) : world.blocked(c.b[0], c.b[2], c.b[1] + 1.3, c.b[1] + BODY.height, BODY.radius * 0.9) ? 1 : k < 0.75 ? 0.6 : 0, 5 * DT)
+      if (k >= 1 && c.hop) { p.climb = null; p.ground = false; const l = Math.hypot(c.b[0] - c.a[0], c.b[2] - c.a[2]) || 1, o = HOP.out * (b & BTN.SPRINT ? 1.4 : 1); vel[0] = (c.b[0] - c.a[0]) / l * o; vel[1] = 0; vel[2] = (c.b[2] - c.a[2]) / l * o }      // 翻过去之后带着冲劲往下落
+      else if (k >= 1) { p.climb = null; p.ground = true; p.stepD = 0; const o = moving ? CLIMB.out * (b & BTN.SPRINT ? 1.8 : 1) : 0; vel[0] = wx * o; vel[1] = 0; vel[2] = wz * o; ev.push({ t: 'land', id: p.id, v: 1, pos: [...pos] }) }
       p.jumpHeld = !!(b & BTN.JUMP); return
     }
 
@@ -224,9 +238,9 @@ export function createSim(world, state) {
     } else p.jumpHeld = false
     // 腾空时往前够到边沿就翻上去：起跳的那一下，或者空中再按跳跃
     if (!p.ground && f > 0 && (p.leap || b & BTN.JUMP) && vel[1] < MOVE.jumpV * 0.8) {
-      const to = ledge(p, wx, wz)
-      if (to) {
-        p.climb = { t: 0, T: CLIMB.base + CLIMB.per * (to[1] - pos[1]), a: [...pos], b: to }; vel[0] = vel[1] = vel[2] = 0; p.run = 0; p.lie = 0; p.leap = false
+      const e = ledge(p, wx, wz)
+      if (e) {
+        const to = e.to; p.climb = { t: 0, T: CLIMB.base + (e.hop ? HOP.per * (to[1] - pos[1]) + HOP.per * Math.hypot(to[0] - pos[0], to[2] - pos[2]) - HOP.per : CLIMB.per * (to[1] - pos[1])), a: [...pos], b: to, hop: e.hop }; vel[0] = vel[1] = vel[2] = 0; p.run = 0; p.lie = 0; p.leap = false
         if (p.reloadT > (W.shell ? 0 : W.reload - W.reloadCommit)) p.reloadT = 0
         ev.push({ t: 'climb', id: p.id, pos: to, up: to[1] - pos[1] }); return
       }
@@ -235,6 +249,8 @@ export function createSim(world, state) {
     const ox = pos[0], oz = pos[2]
     pos[0] += vel[0] * DT; pos[2] += vel[2] * DT
     world.resolve(pos, vel, BODY.radius, height(), MOVE.stepH)
+    // 一步被推开一大截、中间还隔着墙：说明是从夹缝里被挤穿了，退回原地
+    { const dx = pos[0] - ox, dz = pos[2] - oz, l = Math.hypot(dx, dz); if (l > 0.3 && world.raycast([ox, pos[1] + 0.6, oz], [dx / l, 0, dz / l], l + BODY.radius).t < l + BODY.radius) { pos[0] = ox; pos[2] = oz; vel[0] = vel[2] = 0 } }
 
     const reach = p.ground ? MOVE.stepH : 0.02
     const g = world.groundAt(pos[0], pos[2], pos[1] + reach + 1e-4, BODY.radius * 0.7)
