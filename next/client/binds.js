@@ -4,9 +4,13 @@ import { binds } from './options.js'
 import { touch } from './touch.js'
 
 const held = new Set(), fresh = new Set()
-const match = (set, a) => binds[a].some((c) => c && (set.has(c) || (c === 'Wheel' && (set.has('WheelUp') || set.has('WheelDown')))))
+const match = (set, a) => binds[a].some((c) => c && (keys.safe || !/^Control/.test(c)) && (set.has(c) || (c === 'Wheel' && (set.has('WheelUp') || set.has('WheelDown')))))
+
+/* 浏览器快捷键会不会抢走 Ctrl：苹果电脑用的是 Command，一直没事；其他电脑要等全屏并锁住键盘 */
+const MAC = /Mac/.test(navigator.platform)
 
 export const keys = {
+  safe: MAC, guard(on) { this.safe = MAC || on },
   on: (a) => touch.on(a) || match(held, a) || match(fresh, a),
   hit: (a) => touch.hit(a) || match(fresh, a),
   end() { fresh.clear(); touch.end() },

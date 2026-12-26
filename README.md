@@ -64,7 +64,7 @@ Controles táctiles en el móvil
 | `W` `A` `S` `D` | Moverse |
 | Clic izquierdo / derecho | Disparar / apuntar |
 | `Shift` | Correr; dos toques seguidos, esprintar |
-| `C` o `Ctrl` | Agacharse; al correr, deslizarse |
+| `C` | Agacharse; al correr, deslizarse (`Ctrl` también, en pantalla completa) |
 | `Espacio` | Saltar; junto a un borde, trepar |
 | `Alt` | Caminar sin hacer ruido |
 | `1` `2`, `Q` o rueda | Cambiar de arma |
@@ -138,7 +138,7 @@ It is a free-for-all against up to nine AI enemies. The first to **40 kills** wi
 - **Deep settings**: key bindings, sensitivity, a crosshair you can share as a code, video, audio and interface.
 - **Computer and phone**, with mouse and keyboard or touch controls, in Spanish, English and Chinese.
 
-**Controls:** `WASD` move · left / right click fire / aim · `Shift` run, double-tap to sprint · `C` or `Ctrl` crouch, or slide while running · `Space` jump or climb · `Alt` walk quietly · `1` `2` switch weapon · `B` choose weapons · `R` reload · `Y` inspect · `Tab` scoreboard · `Esc` pause
+**Controls:** `WASD` move · left / right click fire / aim · `Shift` run, double-tap to sprint · `C` crouch, or slide while running (`Ctrl` also works in full screen) · `Space` jump or climb · `Alt` walk quietly · `1` `2` switch weapon · `B` choose weapons · `R` reload · `Y` inspect · `Tab` scoreboard · `Esc` pause
 
 **Run it locally:** `npm install`, then `npm run dev`, and open `http://localhost:5173/`.
 
@@ -164,7 +164,7 @@ Licensed under **CC BY-NC-SA 4.0** (see [LICENSE](LICENSE)). Third-party assets 
 - **设置很细**：按键、灵敏度、可用代码分享的准星、画面、声音和界面都能调。
 - **电脑和手机都能玩**，支持键鼠和触屏操作，有西班牙语、英语和中文。
 
-**操作：** `WASD` 移动 · 左键射击，右键开镜 · `Shift` 奔跑，连按两下冲刺 · `C` 或 `Ctrl` 下蹲，奔跑时滑铲 · `空格` 跳跃或攀爬 · `Alt` 静步 · `1` `2` 换枪 · `B` 选择武器 · `R` 换弹 · `Y` 检视 · `Tab` 计分板 · `Esc` 暂停
+**操作：** `WASD` 移动 · 左键射击，右键开镜 · `Shift` 奔跑，连按两下冲刺 · `C` 下蹲，奔跑时滑铲（全屏时也可以用 `Ctrl`） · `空格` 跳跃或攀爬 · `Alt` 静步 · `1` `2` 换枪 · `B` 选择武器 · `R` 换弹 · `Y` 检视 · `Tab` 计分板 · `Esc` 暂停
 
 **本地运行：** 先执行 `npm install`，再执行 `npm run dev`，然后打开 `http://localhost:5173/`。
 
