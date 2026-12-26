@@ -175,8 +175,8 @@ export class UI {
     e.textContent = this.sum; e.className = zone === 'head' ? 'head' : ''; e.style.animation = 'none'; e.getBoundingClientRect(); e.style.animation = ''
   }
   big(t, sub = '', extra = '') { this._set('big', t + sub + extra, () => { this.el.big.hidden = !t; this.el.big.className = extra ? 'x' : ''; this.el.big.innerHTML = t ? `<b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${extra}` : '' }) }
-  /* 开局倒数：键鼠玩家顺便看一眼按键 */
-  ready(n) { this.big(String(n), s('wait'), touchy() ? '' : `<dl>${this._keys(this._bound())}</dl>`) }
+  /* 开局倒数：顺便看一眼操作 */
+  ready(n) { this.big(String(n), s('wait'), touchy() ? `<p>${s('touchTip')}</p>` : `<dl>${this._keys(this._bound())}</dl>`) }
   /* 阵亡面板：被谁、用什么枪击倒，对方剩多少血，这条命里互相打了多少伤害 */
   fallen(k, q, how, can) {
     this._set('fall', k ? [k.id, how.lost, Math.ceil(k.hp), Math.ceil(k.armor), can, settings.lang].join() : '', () => {

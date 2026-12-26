@@ -50,11 +50,11 @@ export const MOVE = {
 export const RUN = {
   sprint: 1.2, dash: 1.36, dashT: 2.4, dashBack: 0.5,      // 速度倍率；冲刺能维持的秒数，松开后每秒恢复的比例
   accel: 34,
-  raise: { sidearm: 0.13, smg: 0.15, shotgun: 0.2, rifle: 0.2, sniper: 0.27, heavy: 0.32 }, raiseDash: 0.09,      // 从奔跑到能开火
+  raise: { sidearm: 0.13, smg: 0.12, shotgun: 0.2, rifle: 0.22, sniper: 0.27, heavy: 0.32 }, raiseDash: 0.09,      // 从奔跑到能开火
   again: 0.22,                                            // 开火后隔这么久才能重新跑起来
   land: 0.8,
 }
-export const SLIDE = { speed: 1.5, need: 0.95, time: 0.8, glide: 0.2, drag: 6.4, end: 2.6, steer: 5, rest: 0.4, rate: 11, spread: 0.4, jump: 8.2 }
+export const SLIDE = { speed: 1.5, need: 0.95, time: 0.8, glide: 0.2, drag: 6.4, end: 2.6, steer: 5, rest: 0.4, rate: 11, jump: 8.2 }
 export const CLIMB = { reach: 2.0, min: 0.55, near: 0.2, over: 0.42, base: 0.26, per: 0.19, out: 2.6 }
 
 
