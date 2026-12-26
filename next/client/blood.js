@@ -66,7 +66,7 @@ export class Blood {
           float th = pool > 0.5 ? mix(1.0, 0.25, grow) : mix(0.55, 0.30, grow), e = max(fwidth(d), mix(0.05, 0.13, h.y));
           float k = smoothstep(th - e, th + e, d); if (k < 0.004) discard;
           float thick = smoothstep(th, th + mix(0.42, 0.26, pool), d), dry = smoothstep(2.0, 16.0, age) * (1.0 - 0.6 * thick);
-          vec3 c = mix(vec3(0.15, 0.007, 0.005), vec3(0.042, 0.0017, 0.0014), thick); c = mix(c, vec3(0.085, 0.015, 0.009), dry * 0.7);
+          vec3 c = mix(vec3(0.25, 0.012, 0.009), vec3(0.092, 0.0036, 0.0028), thick) * (1.0 - pool * 0.45); c = mix(c, vec3(0.105, 0.012, 0.008), dry * 0.6);
           // 湿的地方有反光：厚度的起伏当成表面的坡度
           vec2 s = vec2(deep(u + vec2(0.012, 0.0)) - deep(u - vec2(0.012, 0.0)), deep(u + vec2(0.0, 0.012)) - deep(u - vec2(0.0, 0.012)));
           vec3 N = normalize(n - (tx * s.x + ty * s.y) * 0.9 + (tx * grain + ty * (n2(w * 3.7 + 0.4) - 0.5)) * 0.10), E = normalize(cameraPosition - p), H = normalize(E + nxSunW);
@@ -75,7 +75,7 @@ export class Blood {
           vec3 E0 = lo * nxAmb * 1.2; c *= E0 + sun * day * 0.318;
           c += wet * (sun * day * pow(max(dot(N, H), 0.0), 140.0) * 0.55 + E0 * (0.025 + 0.35 * pow(1.0 - max(dot(N, E), 0.0), 4.0)));
           k *= a.w * (1.0 - smoothstep(a.z - 4.0, a.z, age)) * exp(-distance(p, cameraPosition) * nxFog.w);
-          k *= mix(0.72, 0.97, thick) * mix(1.0, 0.86, h.y); gl_FragColor = vec4(c * k, k);
+          k *= mix(0.72 + pool * 0.12, 0.97, thick) * mix(1.0, 0.86, h.y); gl_FragColor = vec4(c * k, k);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -88,7 +88,7 @@ export class Blood {
       uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: `attribute vec4 ip, ic, iv; uniform float nxAmb; uniform vec3 sun; uniform mat4 nxSunMat; uniform highp sampler2DShadow nxSunMap; varying vec2 q; varying vec4 c; varying float k;
         void main(){ q = position.xy; c = ic; k = iv.w; vec4 m = viewMatrix * vec4(ip.xyz, 1.0); float near = smoothstep(0.12, 0.5, -m.z); c.a *= near;
-          vec3 z = (nxSunMat * vec4(ip.xyz, 1.0)).xyz * 0.5 + 0.5; c.rgb = (ic.rgb * nxAmb * 1.2 + sun * 0.17 * textureLod(nxSunMap, vec3(z.xy, z.z - 0.0002), 0.0)) * (k < 0.0 ? vec3(0.21, 0.0085, 0.0065) : vec3(0.34, 0.022, 0.017));
+          vec3 z = (nxSunMat * vec4(ip.xyz, 1.0)).xyz * 0.5 + 0.5; c.rgb = (ic.rgb * nxAmb * 1.2 + sun * 0.17 * textureLod(nxSunMap, vec3(z.xy, z.z - 0.0002), 0.0)) * (k < 0.0 ? vec3(0.12, 0.0045, 0.0035) : vec3(0.15, 0.0075, 0.0055));
           if (k < 0.0) { vec3 d = mat3(viewMatrix) * iv.xyz; vec2 n = normalize(vec2(-d.y, d.x) + 1e-5); float w = max(ip.w, -m.z / (projectionMatrix[1][1] * 1080.0) * 1.1); c.a *= min(1.0, ip.w / w * 1.6); m.xyz += d * position.y * 0.5; m.xy += n * position.x * w; }
           else { float a = iv.x; m.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * (position.xy * vec2(1.0, iv.y)) * ip.w; }
           gl_Position = projectionMatrix * m; }`,
@@ -137,12 +137,12 @@ export class Blood {
     const few = PHONE ? 0.55 : 1
     const puff = (p, v, s, grow, a, life) => this._add({ p: p.clone(), v, drag: 7, g: 1.4, s, grow, c: light, a, life, t: 0, r: rnd(0, 6.28), sy: rnd(0.6, 1), cell: 6 + (Math.random() * 2 | 0) })
     if (!self) {
-      for (let i = 0; i < (head ? 3 : 2); i++) puff(out, D.clone().multiplyScalar(rnd(1.5, 5)).add(V(rnd(-0.5, 0.5), rnd(-0.2, 0.7), rnd(-0.5, 0.5))), rnd(0.05, 0.09), rnd(0.2, 0.36) * (head ? 1.2 : 1), rnd(0.6, 0.85) * k, rnd(0.26, 0.46))
-      for (let i = 0; i < 2; i++) puff(P, D.clone().multiplyScalar(-rnd(0.8, 2.4)).add(V(rnd(-0.7, 0.7), rnd(0, 0.9), rnd(-0.7, 0.7))), 0.04, rnd(0.11, 0.2), 0.85 * k, rnd(0.2, 0.36))
+      for (let i = 0; i < (head ? 4 : 3); i++) puff(out, D.clone().multiplyScalar(rnd(1.2, 4.5)).add(V(rnd(-1.9, 1.9), rnd(-0.3, 1.6), rnd(-1.9, 1.9))), rnd(0.06, 0.1), rnd(0.24, 0.42) * (head ? 1.15 : 1), rnd(0.65, 0.9) * k, rnd(0.3, 0.52))
+      for (let i = 0; i < 3; i++) puff(P, D.clone().multiplyScalar(-rnd(0.8, 2.4)).add(V(rnd(-1.5, 1.5), rnd(-0.2, 1.4), rnd(-1.5, 1.5))), 0.045, rnd(0.14, 0.26), 0.9 * k, rnd(0.24, 0.42))
     }
-    const n = Math.round((head ? 22 : zone === 'legs' ? 12 : 16) * k * few), traced = Math.round((head ? 9 : 7) * k * few)
+    const n = Math.round((head ? 26 : zone === 'legs' ? 15 : 21) * k * few), traced = Math.round((head ? 9 : 7) * k * few)
     for (let i = 0; i < n; i++) {
-      const back = i % 5 > 2 && !self, v = D.clone().multiplyScalar(back ? -rnd(0.8, 3) : rnd(2, 8.5)).add(V(rnd(-1.5, 1.5), rnd(-0.6, 2.4), rnd(-1.5, 1.5))), p = back ? P : out, r = rnd(0.003, 0.0068)
+      const back = i % 5 > 2 && !self, v = D.clone().multiplyScalar(back ? -rnd(0.8, 3) : rnd(2, 8.5)).add(V(rnd(-2, 2), rnd(-0.6, 2.6), rnd(-2, 2))), p = back ? P : out, r = rnd(0.0035, 0.0085)
       this._add({ p: p.clone(), v, drag: 0.6, g: G, s: r, c: light, a: 1, life: i < traced ? this._fly(w, p, v, rnd(0.035, 0.085)) : rnd(0.25, 0.5), t: 0, drop: true })
     }
     // 主要的一片：近处有墙就喷在墙上，否则落在身后的地上

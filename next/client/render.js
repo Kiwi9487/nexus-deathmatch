@@ -81,7 +81,7 @@ export class Post {
         if (sharp > 0.0) { vec3 n = (g(v + vec2(px.x, 0.0)) + g(v - vec2(px.x, 0.0)) + g(v + vec2(0.0, px.y)) + g(v - vec2(0.0, px.y))) * 0.25; c = clamp(c + clamp(c - n, -0.12, 0.12) * sharp, 0.0, 1.0); }
         vec2 q = v - 0.5; float r2 = dot(q, q);
         if (low > 0.01) {                                  // 血量低：四周发虚、褪色，中间保持原样
-          float k = low * smoothstep(0.045, 0.40, r2); vec2 o = q * 0.022 * k, p = vec2(-o.y, o.x) * 0.7;
+          float k = low * smoothstep(0.045, 0.40, r2); vec2 o = q * 0.013 * k, p = vec2(-o.y, o.x) * 0.7;
           vec3 b = (g(v - o) + g(v + o) + g(v - o * 2.0) + g(v + p) + g(v - p)) * 0.2; c = mix(c, b, min(1.0, k * 2.2));
           c = mix(c, vec3(dot(c, vec3(0.3, 0.59, 0.11))) * vec3(1.0, 0.95, 0.93), k * 0.85);
         }
