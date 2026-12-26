@@ -138,7 +138,7 @@ function start(back) {
   ses.start({ name: s('you'), enemies: back ? back.players.slice(1).map((p) => p.name) : NAMES.slice(0, enemies()), level: prefs.level, load: prefs.loadout }, back); body.revive(); body.ghost(false); slot = -1; low = 0
   chars.forEach((c, i) => { c.revive(); c.root.visible = i < ses.state.players.length - 1 })
   look.yaw = ses.me.yaw; look.pitch = back ? ses.me.pitch : 0; latch = 0; camS = { step: 0, dead: 0, fov: 70 }; count = 0; fx.clear()
-  tally = {}; ui.menu(false); ui.el.panel.hidden = true; ui.battle(true); audio.start()
+  tally = {}; ui.menu(false); ui.el.panel.hidden = true; ui.battle(true); audio.fresh(); audio.clear()
   game.state = 'play'; if (!back) capture(true).then((ok) => { if (!ok && game.state === 'play') pause() })
 }
 let grab = 0, paused = 0
@@ -171,7 +171,7 @@ async function fullscreen(on) {
 document.addEventListener('fullscreenchange', () => { document.body.classList.toggle('full', !!document.fullscreenElement); if (!document.fullscreenElement) keys.guard(false) })
 function pause(view) { if (game.state !== 'play') return; game.state = 'pause'; paused = performance.now(); grab++; input.mouse.left = input.mouse.right = false; keys.clear(); if (view === 'arsenal') ui.arsenal('pause'); else ui.settings('pause'); if (document.pointerLockElement) document.exitPointerLock() }
 async function resume() {
-  audio.start(); ui.el.panel.classList.add('busy'); const ok = await capture(); ui.el.panel.classList.remove('busy'); if (!ok || game.state !== 'pause') return
+  audio.fresh(); ui.el.panel.classList.add('busy'); const ok = await capture(); ui.el.panel.classList.remove('busy'); if (!ok || game.state !== 'pause') return
   ui.el.panel.hidden = true; ui.view = null; ui.shown = null; keys.clear(); game.state = 'play'; if (!touch.enabled && document.pointerLockElement !== canvas) pause()
 }
 document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (!touch.enabled) input.setLocked(on); if (!on && game.state === 'play' && !touch.enabled) pause() })
