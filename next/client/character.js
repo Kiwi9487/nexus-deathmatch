@@ -293,7 +293,7 @@ export class Character {
     const R = this.rig, m = this.root.matrixWorld, P = {}
     const names = { pel: 'Pelvis', chest: 'Spine2', neck: 'Neck', head: 'Head', ls: 'LUpperArm', rs: 'RUpperArm', le: 'LForearm', re: 'RForearm', lh: 'LHand', rh: 'RHand', lp: 'LThigh', rp: 'RThigh', lk: 'LCalf', rk: 'RCalf', lf: 'LFoot', rf: 'RFoot' }
     const d = V(...dir), vel = V(...s.vel)
-    const push = { head: { head: 5.5, neck: 3.2, chest: 1.6 }, body: { chest: 3.4, neck: 2.4, pel: 1.4, ls: 2.6, rs: 2.2 }, legs: { lk: 3, rk: 3, pel: 0.5 } }[zone] || {}
+    const push = { head: { head: 4.2, neck: 3.2, chest: 2.6, ls: 2.2, rs: 2.2, pel: 1.7, lp: 1.7, rp: 1.7 }, body: { chest: 3.4, neck: 2.4, pel: 1.4, ls: 2.6, rs: 2.2 }, legs: { lk: 3, rk: 3, pel: 0.5 } }[zone] || {}
     for (const k in names) {
       const p = R.by[names[k]].p.clone(); if (k === 'head') p.add(V(0, 0.13, 0.03).applyQuaternion(R.by.Head.D))
       p.applyMatrix4(m)
@@ -301,9 +301,11 @@ export class Character {
       P[k] = { p, o: p.clone().addScaledVector(v, -1 / 90), r: k === 'pel' || k === 'chest' ? 0.13 : k === 'head' ? 0.12 : 0.06 }
     }
     const link = (a, b, k = 1, min = 0) => ({ a: P[a], b: P[b], l: P[a].p.distanceTo(P[b].p) * (min || 1), k, min: !!min })
+    const len = (a, b) => P[a].p.distanceTo(P[b].p), bend = (a, b, f, k) => ({ a: P[a], b: P[b], l: ((a === 'chest' ? 0 : len('chest', 'neck') + (a === 'head' ? len('neck', 'head') : 0)) + len('pel', 'chest') + len('pel', b[0] + 'p') * 0.5 + len(b[0] + 'p', b[0] + 'k') + (b[1] === 'f' ? len(b[0] + 'k', b) : 0)) * f, k, min: true })
     this.links = [
       ...[['pel', 'chest'], ['chest', 'neck'], ['neck', 'head'], ['chest', 'ls'], ['chest', 'rs'], ['neck', 'ls'], ['neck', 'rs'], ['ls', 'rs'], ['pel', 'lp'], ['pel', 'rp'], ['lp', 'rp'], ['chest', 'lp'], ['chest', 'rp'], ['ls', 'rp'], ['rs', 'lp'], ['ls', 'le'], ['le', 'lh'], ['rs', 're'], ['re', 'rh'], ['lp', 'lk'], ['lk', 'lf'], ['rp', 'rk'], ['rk', 'rf']].map(([a, b]) => link(a, b)),
-      link('head', 'ls', 0.4), link('head', 'rs', 0.4), link('head', 'pel', 0.5, 0.82), link('lp', 'lf', 0.6, 0.55), link('rp', 'rf', 0.6, 0.55), link('ls', 'lh', 0.5, 0.6), link('rs', 'rh', 0.5, 0.6), link('lk', 'rk', 0.5, 0.7), link('lf', 'rf', 0.4, 0.8),
+      link('head', 'ls', 0.4), link('head', 'rs', 0.4), link('head', 'pel', 0.5, 0.82), link('lp', 'lf', 0.6, zone === 'head' && !s.crouch ? 0.86 : 0.55), link('rp', 'rf', 0.6, zone === 'head' && !s.crouch ? 0.86 : 0.55), link('ls', 'lh', 0.5, 0.6), link('rs', 'rh', 0.5, 0.6), link('lk', 'rk', 0.5, 0.7), link('lf', 'rf', 0.4, 0.8),
+      ...['l', 'r'].flatMap((k) => [bend('chest', k + 'k', 0.72, 0.6), bend('neck', k + 'k', 0.72, 0.6), bend('head', k + 'f', 0.5, 0.35)]),                                  // 腰最多折到九十度左右，不会向后对折成一团
     ]
     // 每块骨头记住“死亡瞬间的方向 → 当前方向”，据此还原旋转
     this.P = P; this.D0 = {}; for (const b of R.bones) this.D0[b.name] = b.D.clone()
