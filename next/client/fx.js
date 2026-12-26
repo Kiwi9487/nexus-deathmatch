@@ -9,11 +9,11 @@ const MAX = 260, HOLES = 160, TRACERS = 48
 
 const DUST = {
   stone: { c: [0.62, 0.56, 0.48], n: 9, sparks: 3 }, brick: { c: [0.58, 0.44, 0.34], n: 9, sparks: 2 }, plaster: { c: [0.78, 0.72, 0.62], n: 11, sparks: 1 },
-  concrete: { c: [0.56, 0.54, 0.50], n: 9, sparks: 3 }, metal: { c: [0.35, 0.33, 0.31], n: 3, sparks: 14 }, wood: { c: [0.42, 0.28, 0.17], n: 8, sparks: 0 }, cloth: { c: [0.35, 0.34, 0.32], n: 7, sparks: 0 },
+  concrete: { c: [0.56, 0.54, 0.50], n: 9, sparks: 3 }, metal: { c: [0.35, 0.33, 0.31], n: 3, sparks: 14 }, wood: { c: [0.42, 0.28, 0.17], n: 8, sparks: 0 }, cloth: { c: [0.35, 0.34, 0.32], n: 7, sparks: 0 }, awning: { c: [0.5, 0.45, 0.38], n: 5, sparks: 0 },
 }
 
 /* 弹孔图集，四格：砖石崩开浅色的茬口，金属翻出一圈亮边，木头顺着纹理劈裂，布料只有一个小洞 */
-const CELL = { metal: 1, wood: 2, cloth: 3 }, CHIP = { brick: [0.98, 0.80, 0.66], plaster: [1.05, 1, 0.92], concrete: [0.92, 0.91, 0.88], wood: [1.5, 1.4, 1.25] }
+const CELL = { metal: 1, wood: 2, cloth: 3, awning: 3 }, CHIP = { brick: [0.98, 0.80, 0.66], plaster: [1.05, 1, 0.92], concrete: [0.92, 0.91, 0.88], wood: [1.5, 1.4, 1.25] }
 function holeTexture() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 128
   const g = c.getContext('2d')
@@ -126,7 +126,7 @@ export class Effects {
   }
   _add(o) { if (this.p.length >= MAX) this.p.shift(); this.p.push(o) }
   light(pos, power = 9) { U.nxFlash.value.set(pos.x, pos.y, pos.z, power); this.flashA = 0.05 }
-  enemyFlash(pos, k = 1) { this.fl.position.copy(pos); this.fl.material.rotation = Math.random() * 6.28; this.fl.scale.setScalar(rnd(0.34, 0.5) * k); this.fl.visible = true; this.flashT = 0.045; this.light(pos, 7 * k) }
+  enemyFlash(pos, k = 1) { this.fl.position.copy(pos); this.fl.material.rotation = Math.random() * 6.28; this.fl.scale.setScalar(rnd(0.34, 0.5) * k); this.fl.visible = true; this.flashT = 0.045; this.light(pos, 3.5 * k) }
   /* 枪口的烟：k 是这把枪的火药量，开镜时淡一些免得挡住目标；连射时（heat 越大）越来越薄，并往枪的外侧（side）散开，不在准星前聚成一团 */
   smoke(at, dir, k, amb, ads = 0, heat = 0, side = null) {
     const L = 0.35 + (amb || 0.5) * 1.1, c = [0.62 * L, 0.61 * L, 0.6 * L], n = k > 1.6 ? 4 : heat > 2 ? 1 : 2, thin = 1 / (1 + heat * 0.18)

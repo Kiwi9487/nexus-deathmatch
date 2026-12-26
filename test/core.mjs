@@ -185,14 +185,40 @@ for (const [id, map] of Object.entries(MAPS)) test(`地图 ${id}：出生点能�
   const pairs = w.spawns.length * (w.spawns.length - 1)
   const s = createState(9), sim = createSim(w, s), k = Math.max(...map.enemies) + 1, bots = []; s.phase = 'live'; s.timeLeft = 1e9
   for (let i = 0; i < k; i++) { addPlayer(s, i + 1, 'P' + i, true); bots.push(createBot(sim, v, i + 1, ['normal', 'hard', 'elite'][i % 3], i)) }
-  const still = s.players.map(() => 0); let worst = 0
+  const still = s.players.map(() => 0); let worst = 0, hops = 0
   for (let i = 0; i < 100 * 64 && s.phase === 'live'; i++) {
-    for (const e of sim.step(Object.fromEntries(bots.map((b, j) => [j + 1, b.think()])))) if (e.t === 'shot') bots.forEach((b, j) => { if (j + 1 !== e.id) b.hear(e.from, WEAPONS[e.gun].loud) })
+    for (const e of sim.step(Object.fromEntries(bots.map((b, j) => [j + 1, b.think()])))) { if (e.t === 'climb' && s.players[e.id - 1].climb?.hop) hops++; if (e.t === 'shot') bots.forEach((b, j) => { if (j + 1 !== e.id) b.hear(e.from, WEAPONS[e.gun].loud) }) }
     s.players.forEach((p, j) => { if (!p.alive) { still[j] = 0; return } assert.ok(Math.abs(p.pos[0]) < w.size[0] / 2 && Math.abs(p.pos[2]) < w.size[1] / 2 && p.pos[1] > -0.01, `出界 ${p.pos}`); still[j] = Math.hypot(p.vel[0], p.vel[2]) < 0.05 ? still[j] + 1 : 0; worst = Math.max(worst, still[j]) })
   }
   const kills = s.players.reduce((q, p) => q + p.kills, 0)
-  console.log(`   ${k} 人 ${(s.tick / 64) | 0} 秒 击杀 ${kills}，出生点互相看得见 ${(seen / pairs * 100).toFixed(0)}%，最长站住不动 ${(worst / 64).toFixed(1)} 秒`)
+  console.log(`   ${k} 人 ${(s.tick / 64) | 0} 秒 击杀 ${kills}，出生点互相看得见 ${(seen / pairs * 100).toFixed(0)}%，最长站住不动 ${(worst / 64).toFixed(1)} 秒，翻栏杆翻窗 ${hops} 次`)
   assert.ok(seen / pairs < (w.size[0] > 40 ? 0.26 : 0.7), '出生点太暴露'); assert.ok(kills > k); assert.ok(worst < 64 * 12, '有人卡住')
+})
+test('老城的碰撞和画面对得上：海面没有空气墙，栏杆缝能过子弹，雨棚挡头，木屋顶翻得上去，二楼的拱窗和栏杆翻得出去', () => {
+  const w = createWorld(MAPS.oldtown), ray = (o, d) => { const l = Math.hypot(...d); return w.raycast(o, d.map((v) => v / l), 90) }
+  assert.equal(ray([0, 1.6, 18], [0.1, 0, 1]).n, null, '朝海里平射打在了空气上')
+  assert.equal(ray([0.6, 1.6, 22.4], [0, -0.7, 1]).n, null, '海堤外面有看不见的地面')
+  let gap = 0; for (let i = 0; i < 200; i++) if (ray([5 + i * 0.015, 0.5, 20], [0, 0, 1]).n === null) gap++
+  assert.ok(gap > 80 && gap < 160, `栏杆空隙 ${gap / 200}`)
+  assert.ok(w.blocked(5, 22.75, 0.4, 1.7, 0.2), '栏杆挡不住人')
+  const act = (x, y, z, yaw, ticks, f) => { const s = createState(3); s.phase = 'live'; const sim = createSim(w, s), a = addPlayer(s, 1, 'A'); addPlayer(s, 2, 'B'); sim.spawn(a); a.equipT = 0; a.pos = [x, y, z]; a.vel = [0, 0, 0]; let top = y; for (let i = 0; i < ticks; i++) { sim.step({ 1: { seq: i + 1, buttons: f(i), yaw, pitch: 0 } }); top = Math.max(top, a.pos[1]) } return { p: a.pos, top } }
+  assert.ok(act(-6.8, 0, 15.75, 0, 60, () => BTN.JUMP).top < 0.6, '在摊位里起跳，头穿过了雨棚')
+  for (const [dx, dz, yaw] of [[0, 3.4, 0], [0, -3.4, Math.PI], [3.4, 0, Math.PI / 2], [-3.4, 0, -Math.PI / 2]]) assert.ok(act(-5.4 + dx, 0, 11.4 + dz, yaw, 110, (i) => BTN.FWD | (i % 40 < 20 ? BTN.JUMP : 0)).p[1] > 2.6, `翻不上木屋顶 ${dx},${dz}`)
+  assert.ok(act(1.4, 0.5, -1, -Math.PI / 2, 90, () => BTN.FWD).p[1] < 0.2, '走不出喷泉')
+  const hop = (i) => BTN.FWD | (i % 32 < 16 ? BTN.JUMP : 0)
+  for (let z = -8.5; z < 13; z += 3) for (const o of [-0.4, 0, 0.4]) for (const t of [0, 0.35]) assert.ok(act(-12.6, 4.29, z + o, -Math.PI / 2 + t, 110, hop).p[0] > -10.6, `敞廊的栏杆翻不出去 ${z} ${o} ${t}`)
+  for (const [x, y, z, yaw] of [[-16.6, 4.29, -5.5, Math.PI / 2], [-16.6, 4.29, 0.6, Math.PI / 2], [-16.6, 4.29, 9.5, Math.PI / 2], [15.4, 3.6, 3.5, Math.PI / 2], [15.4, 3.6, 0.5, Math.PI / 2]]) assert.ok(act(x, y, z, yaw, 110, hop).p[1] < y - 1, `窗洞翻不出去 ${x},${z}`)
+  assert.ok(act(0, 0, 21.8, Math.PI, 200, hop).p[2] < 23, '翻进了海里')
+})
+test('翻过栏杆、窗台、矮墙之后，不管落在哪里都走得出来，也出不了地图', () => {
+  for (const [id, map] of Object.entries(MAPS)) {
+    const w = createWorld(map), v = createNav(w), s = createState(3), sim = createSim(w, s), a = addPlayer(s, 1, 'A'), b = addPlayer(s, 2, 'B'), fall = new Map(); s.phase = 'live'; s.timeLeft = 1e9; let over = 0
+    const run = (pos, yaw) => { sim.spawn(a); a.equipT = 0; a.pos = [...pos]; a.vel = [0, 0, 0]; a.climb = null; b.pos = [0, -50, 0]; for (let i = 0; i < 170; i++) { for (const e of sim.step({ 1: { seq: s.tick + 1, buttons: i > 125 ? 0 : BTN.FWD | (i % 32 < 16 ? BTN.JUMP : 0), yaw, pitch: 0 } })) if (e.t === 'climb' && a.climb?.hop) over++; b.pos = [0, -50, 0]; b.vel = [0, 0, 0] } return [...a.pos] }
+    const back = (p) => { const j = v.nearest(p[0], p[2], p[1]); return j >= 0 && Math.hypot(v.X(j) - p[0], v.Z(j) - p[2]) < 0.6 && Math.abs(v.h[j] - p[1]) < 0.5 }
+    v.free.forEach((i, q) => { if (q % 7) return; const p = run([v.X(i), v.h[i], v.Z(i)], (q % 16) * Math.PI / 8); assert.ok(Math.abs(p[0]) < w.size[0] / 2 && Math.abs(p[2]) < w.size[1] / 2 && p[1] > -0.01, `${id} 出界 ${p}`); if (!back(p)) fall.set(p.map(Math.round).join(), p) })
+    for (const p of fall.values()) { let ok = false; for (let k = 0; k < 16 && !ok; k++) ok = back(run(p, k * Math.PI / 8)); assert.ok(ok, `${id} 困在 ${p}`) }
+    assert.ok(over > 10, `${id} 只翻过 ${over} 次`); console.log(`   ${id} 翻过 ${over} 次，落在路网外 ${fall.size} 处，都走得出来`)
+  }
 })
 test('崩溃后接回对局：比分、时间、位置都在，对局能继续打完', () => {
   const setup = { name: 'A', enemies: ['B', 'C', 'D'], level: 'hard', load: ['kv7', 'r44'] }, idle = () => ({ seq: 1, buttons: 0, yaw: 0, pitch: 0 })

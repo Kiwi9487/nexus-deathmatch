@@ -108,6 +108,7 @@ export class Blood {
 
   /* 在表面上留一块血迹：先看四角是不是都贴着同一个面，悬在边沿外就缩小，实在放不下就只留一小滴 */
   _mark(w, cell, P, N, up, sx, sy, mat, { wait = 0, a = 1, slow = 0.05, stay = STAY, center = 0, only = false } = {}) {
+    if (mat === 'water') return                                              // 血落在水面上留不住
     const n = V(...N), y = up.clone().addScaledVector(n, -up.dot(n)); if (y.lengthSq() < 1e-4) y.set(n.y, n.z, n.x).addScaledVector(n, -(n.x * n.y + n.y * n.z + n.z * n.x)); y.normalize()
     const x = V().crossVectors(y, n), q = V(), flat = (k) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([i, j]) => { q.copy(P).addScaledVector(x, i * sx * k * 0.36).addScaledVector(y, (j * 0.36 + center) * sy * k).addScaledVector(n, 0.05); const r = w.raycast([q.x, q.y, q.z], [-n.x, -n.y, -n.z], 0.1); return r.n && Math.abs(r.t - 0.05) < 0.02 && r.n[0] * n.x + r.n[1] * n.y + r.n[2] * n.z > 0.9 })
     let k = 1; while (!flat(k)) { k *= 0.62; if (k < 0.3) { if (only) return false; k = Math.min(0.3, 0.05 / Math.max(sx, sy)); break } }
