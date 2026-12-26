@@ -26,6 +26,7 @@ export const LOOK = {
   m91: { sight: 0.035, z: -0.1, hip: [-0.02, 0.026, 0.03], muzzle: [0, 0, -0.708], eject: [0.016, 0.014, -0.03], bolt: 0, kick: 3, shell: 1.2, sup: { p: [-0.038, -0.100, -0.13] }, mag: { axis: DOWN, gate: 0.055, p: [-0.045, -0.135, 0.02] }, cycle: { kind: 'bolt', part: 'bolt', travel: 0.075, knob: [0.086, -0.032, 0.013], t: [0.30, 0.92] } },
   s20: { rack: { at: [-0.084, 0.033, -0.08], travel: 0.07, part: 'charge' }, hold: 1, sight: 0.0760, z: -0.11, muzzle: [0, 0, -0.688], eject: [0.024, 0.005, -0.041], bolt: 0.06, kick: 2.2, shell: 1.2, sup: { p: [-0.040, -0.092, -0.17] }, mag: { axis: DOWN, gate: 0.045, p: [-0.045, -0.182, 0.045] } },
   h2: { rack: { at: [-0.075, -0.075, 0.035], travel: 0, part: 'catch' }, hold: 1, sight: 0.0727, z: -0.18, muzzle: [0, 0, -0.564], eject: [0.021, 0.004, -0.036], bolt: 0.055, kick: 0.95, sup: { p: [-0.039, -0.098, -0.145] }, mag: { axis: DOWN, gate: 0.045, p: [-0.075, -0.215, 0.05] }, reticle: [1, 0.55, 0.08] },
+  knife: { knife: true, sight: 0, z: 0, muzzle: [0, 0, -0.17], kick: 0, sup: {}, grip: 'saber' },      // 刀：动作在 blade.js
 }
 
 export class Arsenal {
