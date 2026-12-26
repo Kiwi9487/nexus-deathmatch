@@ -8,7 +8,7 @@ import { binds, drawCross, opt } from './options.js'
 import { keyName } from './binds.js'
 import { MATCH, BODY } from '../core/constants.js'
 import { MAPS } from '../core/maps/index.js'
-import { CLASSES, WEAPONS, gunOf } from '../core/weapons.js'
+import { WEAPONS, byClass, gunOf } from '../core/weapons.js'
 import { imageUrl, url } from './assets.js'
 
 const $ = (q, r = document) => r.querySelector(q)
@@ -40,7 +40,7 @@ export class UI {
         <div id="vital"><b></b><span></span><div class="bar"><div class="hp"><u></u><i></i></div><div class="ar"><i></i></div></div></div>
         <div id="ammo"><small></small><b></b><span></span><div class="slots"></div></div>
         <div id="note" hidden><span></span><div class="r"><i></i></div></div>
-        <div id="feed"></div><div id="kill">${BADGE}<p></p></div><div id="big" hidden></div><div id="fall" hidden></div><div id="picks" hidden></div><div id="vcur" hidden></div><div id="blink"></div><div id="fps" hidden></div><div id="board" hidden></div>
+        <div id="feed"></div><div id="kill">${BADGE}<p></p></div><div id="big" hidden></div><div id="down"><div id="fall" hidden></div><div id="picks" hidden></div></div><div id="vcur" hidden></div><div id="blink"></div><div id="fps" hidden></div><div id="board" hidden></div>
       </div>
       <div id="menu" class="layer" hidden></div><div id="panel" class="layer" hidden></div>
       <div id="load" class="layer"><div class="art"></div><h1>NEXUS</h1><div class="foot"><h2></h2><div class="bar"><i></i></div><div class="msg"></div></div></div><div id="toast" role="status" hidden></div>`
@@ -88,6 +88,7 @@ export class UI {
   arsenal(from) {
     const fresh = this.view !== 'arsenal'; this.from = from; this.view = 'arsenal'; this.el.panel.hidden = false
     const g = this.shown ||= prefs.loadout[0], w = WEAPONS[g], st = s('st'), d = w.dmg[0], n = w.pellets > 1 ? `×${w.pellets}` : '', rate = 1 / w.interval, load = w.shell ? w.shell.start + w.shell.each * w.mag : w.reload
+    const dead = from === 'pause' && !this.el.picks.hidden      // 阵亡时打开：选完直接重生
     const card = (k) => { const on = prefs.loadout.includes(k); return `<button data-do="pick:${k}" class="${on ? 'on' : ''}${k === g ? ' cur' : ''}" aria-pressed="${on}">${icon(k)}<b>${WEAPONS[k].name}</b></button>` }
     const bars = [[st[0], `${d[1]}${n}`, d[1] * w.pellets / 260], [st[1], `${d[2]}${n}`, d[2] * w.pellets / 300], [st[2], rate.toFixed(rate < 5 ? 1 : 0) + s('perS'), rate / 14], [st[3], w.mag, Math.sqrt(w.mag / 100)], [st[4], load.toFixed(1) + s('sec'), 1 - load / 5.5], [st[5], w.speed.toFixed(1) + s('mps'), (w.speed - 4) / 1.8]]
     const about = `<h2>${w.name}</h2><p>${s(w.cls)}</p><p>${s('gun')[g]}</p><dl>${bars.map(([a, b, k]) => `<div><dt>${a}</dt><dd>${b}</dd><i style="--k:${Math.max(0.04, Math.min(1, k)).toFixed(3)}"></i></div>`).join('')}</dl>`
@@ -95,18 +96,18 @@ export class UI {
       this.el.panel.querySelectorAll('[data-do^=pick]').forEach((b) => { const k = b.dataset.do.slice(5), on = prefs.loadout.includes(k); b.classList.toggle('on', on); b.classList.toggle('cur', k === g); b.setAttribute('aria-pressed', on) })
       const e = $('.about', this.el.panel); e.innerHTML = about; return
     }
-    this.el.panel.innerHTML = `<div id="arsenal"><div class="list"><header><h2>${s('arms')}</h2><p>${s(touchy() ? 'armsHintT' : 'armsHint')}</p></header>
-      ${CLASSES.map((c) => { const l = Object.keys(WEAPONS).filter((k) => WEAPONS[k].cls === c); return `<section style="--n:${l.length}"><h3>${s(c)}</h3><div>${l.map(card).join('')}</div></section>` }).join('')}</div>
-      <div class="show"><div class="turn"></div><div class="about">${about}</div><button class="go" data-do="${from === 'pause' ? 'resume' : 'close'}">${from === 'pause' ? s('resume') : s('done')}</button></div></div>`
+    this.el.panel.innerHTML = `<div id="arsenal"><div class="list"><header><h2>${s('arms')}</h2><p>${s(dead ? 'pickNext' : touchy() ? 'armsHintT' : 'armsHint')}</p></header>
+      ${byClass().map(({ cls, guns }) => `<section style="--n:${guns.length}"><h3>${s(cls)}</h3><div>${guns.map(card).join('')}</div></section>`).join('')}</div>
+      <div class="show"><div class="turn"></div><div class="about">${about}</div><button class="go" data-do="${from === 'pause' ? 'resume' : 'close'}">${s(dead ? 'again' : from === 'pause' ? 'resume' : 'done')}</button></div></div>`
   }
   /* 展示枪的空位在屏幕上的位置 */
   stand() { return $('.turn', this.el.panel).getBoundingClientRect() }
-  pick(g) { prefs.loadout[WEAPONS[g].slot] = g; this.shown = g; this.spin.pop = 0; savePrefs(); this.on.loadout(g); this.arsenal(this.from) }
+  pick(g) { prefs.loadout[WEAPONS[g].slot] = g; this.shown = g; this.spin.pop = 0; savePrefs(); this.on.loadout(g); if (!this.el.picks.hidden) this._load(); this.arsenal(this.from) }
   level(v) { prefs.level = v; savePrefs(); this.menu() }
   count(v) { prefs.crowd[prefs.map] = +v; savePrefs(); this.menu() }
   map(v) { if (v === prefs.map) return; prefs.map = v; savePrefs(); this.menu(); this.on.map(v) }
   // 不用 i18n 的 setLanguage：它会改写原版的存档
-  lang(v) { settings.lang = v; savePrefs(); window.dispatchEvent(new Event('nexus-language-change')); this.cache = {}; this.menu(this.view === 'menu' || this.from === 'menu' ? undefined : false); if (this.view !== 'menu') this.settings(this.from) }
+  lang(v) { settings.lang = v; savePrefs(); window.dispatchEvent(new Event('nexus-language-change')); this.cache = {}; if (!this.el.picks.hidden) this._load(); this.menu(this.view === 'menu' || this.from === 'menu' ? undefined : false); if (this.view !== 'menu') this.settings(this.from) }
   /* 按键一览：显示玩家自己绑定的键 */
   _bound() { const n = (a) => binds[a].filter(Boolean).slice(0, 1).map((c) => keyName(c, settings.lang)).join(''), g = (...l) => l.map(n).filter(Boolean); return [[g('fwd', 'left', 'back', 'right'), s('mv')], [g('fire', 'aim'), s('fa')], [g('sprint'), s('sp')], [g('crouch'), s('cr')], [g('jump'), s('jp')], [g('slot1', 'slot2', 'swap'), s('sw')], [g('arms'), s('ar')], [g('reload'), s('rl')]] }
   _keys(list) { return list.map(([a, b]) => `<div><dt>${a.map((k) => `<kbd>${k}</kbd>`).join('')}</dt><dd>${b}</dd></div>`).join('') }
@@ -179,32 +180,33 @@ export class UI {
   ready(n) { this.big(String(n), s('wait'), touchy() ? `<p>${s('touchTip')}</p>` : `<dl>${this._keys(this._bound())}</dl>`) }
   /* 阵亡面板：被谁、用什么枪击倒，对方剩多少血，这条命里互相打了多少伤害 */
   fallen(k, q, how, can) {
-    this._set('fall', k ? [k.id, how.lost, Math.ceil(k.hp), Math.ceil(k.armor), can, settings.lang].join() : '', () => {
+    this.el.picks.classList.toggle('can', !!can)
+    this._set('fall', k ? [k.id, how.lost, Math.ceil(k.hp), Math.ceil(k.armor), settings.lang].join() : '', () => {
       const e = this.el.fall, first = e.hidden; e.hidden = !k; this.el.hud.classList.toggle('dead', !!k); if (!k) return
       const line = (n, d) => (n ? `<b>${Math.round(d)}</b><span>${s('hitsN', { n })}</span>` : '<b>0</b>')
       e.innerHTML = `<div class="who"><p>${s('killedBy')}</p><h2>${esc(k.name)}</h2><div class="bar"><i style="transform:scaleX(${!how.lost ? Math.max(0, k.hp) / BODY.hp : 0})"></i></div><p>${!how.lost ? s('left', { n: Math.ceil(k.hp + k.armor) }) : s('gone')}</p></div>
         <div class="with">${icon(how.gun)}<p>${WEAPONS[how.gun].name}${how.head ? HEAD + s('head') : ''}</p></div>
-        <dl><div><dt>${s('dealt')}</dt><dd>${line(q?.outN, q?.out || 0)}</dd></div><div><dt>${s('took')}</dt><dd>${line(q?.inN, q?.in || 0)}</dd></div></dl>
-        <footer class="${can ? 'on' : ''}">${touchy() ? '' : `<kbd>${keyName(binds.fire.find(Boolean) || 'Space', settings.lang)}</kbd>${s('again')}`}</footer>`
+        <dl><div><dt>${s('dealt')}</dt><dd>${line(q?.outN, q?.out || 0)}</dd></div><div><dt>${s('took')}</dt><dd>${line(q?.inN, q?.in || 0)}</dd></div></dl>`
       if (first) { e.style.animation = 'none'; e.getBoundingClientRect(); e.style.animation = '' }
     })
   }
-  /* 阵亡后的选枪条：点一把就换好，点别处立即重生 */
+  /* 阵亡后屏幕底部的一条：下一条命带的枪，点它（或按选枪键）打开完整的选枪页；点别处立即重生 */
   picks(on) {
-    const e = this.el.picks; if (e.hidden === !on) return; e.hidden = !on; this.el.vcur.hidden = !on || touchy(); this.moved = 0; if (!on) return
-    const card = (k) => `<button data-do="quick:${k}" data-gun="${k}">${icon(k)}<b>${WEAPONS[k].name}</b></button>`, all = Object.keys(WEAPONS), side = (k) => WEAPONS[k].slot === 1
-    e.innerHTML = `<p>${s('pickNext')}</p><div>${all.filter((k) => !side(k)).map(card).join('')}</div><div>${all.filter(side).map(card).join('')}</div>`
-    this._picked(); const r = e.getBoundingClientRect(); this.vc = { x: r.left + r.width / 2, y: r.top - 40 }; this.point(0, 0)
+    const e = this.el.picks; if (e.hidden === !on) return; e.hidden = !on; this.el.vcur.hidden = true; this.moved = 0; this.hot = false; if (!on) return
+    this._load(); const r = e.getBoundingClientRect(); this.vc = { x: r.left + r.width / 2, y: r.top - 20 }
   }
-  _picked() { for (const b of this.el.picks.querySelectorAll('[data-gun]')) b.classList.toggle('on', prefs.loadout.includes(b.dataset.gun)) }
-  quick(g) { prefs.loadout[WEAPONS[g].slot] = g; savePrefs(); this.on.loadout(g); this._picked(); this.moved = performance.now() }
-  /* 鼠标锁定时自己画的光标 */
+  _load() {
+    const key = (a, or) => (touchy() ? '' : `<kbd>${keyName(binds[a].find(Boolean) || or, settings.lang)}</kbd>`)
+    this.el.picks.innerHTML = `<button class="swap" data-do="swap">${prefs.loadout.map((g) => `<i>${icon(g)}<b>${WEAPONS[g].name}</b><small>${s(WEAPONS[g].cls)}</small></i>`).join('')}<em>${key('arms', 'KeyB')}${s('swapGun')}</em></button><p class="again">${key('fire', 'Space')}${s('again')}</p>`
+  }
+  /* 鼠标锁定时自己画的光标：动了鼠标才出现 */
   point(dx, dy) {
-    const c = this.vc; if (!c) return; c.x = Math.max(4, Math.min(innerWidth - 4, c.x + dx)); c.y = Math.max(4, Math.min(innerHeight - 4, c.y + dy)); this.el.vcur.style.transform = `translate(${c.x}px, ${c.y}px)`
-    if (dx || dy) { const g = this.aimed(); if (g) this.moved = performance.now(); if (g !== this.hot) { this.hot = g; for (const b of this.el.picks.querySelectorAll('[data-gun]')) b.classList.toggle('hot', b.dataset.gun === g) } }
+    const c = this.vc; if (!c || !(dx || dy)) return
+    c.x = Math.max(4, Math.min(innerWidth - 4, c.x + dx)); c.y = Math.max(4, Math.min(innerHeight - 4, c.y + dy)); this.el.vcur.hidden = false; this.el.vcur.style.transform = `translate(${c.x}px, ${c.y}px)`
+    const on = this.aimed(); if (on) this.moved = performance.now(); if (on !== this.hot) { this.hot = on; $('.swap', this.el.picks).classList.toggle('hot', on) }
   }
-  aimed() { return this.vc && document.elementFromPoint(this.vc.x, this.vc.y)?.closest('[data-gun]')?.dataset.gun }
-  /* 正在挑枪：最近两秒半里碰过选枪条 */
+  aimed() { return !!this.vc && !!document.elementFromPoint(this.vc.x, this.vc.y)?.closest('.swap') }
+  /* 正要换枪：最近两秒半里指过换枪按钮，先不自动重生 */
   busy() { return performance.now() - (this.moved || -9999) < 2500 }
   /* 重生：从黑里睁开眼 */
   blink() { const e = this.el.blink; e.style.animation = 'none'; e.getBoundingClientRect(); e.style.animation = 'blink .38s ease-out' }
