@@ -56,8 +56,8 @@ export async function loadAssets(q, onProgress, from = base, guns = ['nx4', 'p9'
 }
 
 /* 其他敌人外形：进菜单后在后台下载，到一个用一个 */
-export const CAST = ['ranger', 'breaker', 'scout', 'warden']
-export const loadSkin = (id, q) => glb(`cast/${id}.${q.tex}.glb`).then((g) => { g.bare = id === 'breaker'; return g })      // 只有他挽着袖子
+export const CAST = { ct: [null, 'ranger', 'breaker', 'scout', 'warden'], t: ['raider', 'drifter', 'boss', 'viper'] }      // 警：头盔、制服、蓝臂章；匪：便装、胸挂、红臂带。null 是基本款
+export const loadSkin = (id, q) => glb(`cast/${id}.${q.tex}.glb`).then((g) => { g.side = CAST.t.includes(id) ? 't' : 'ct'; g.bare = id === 'breaker'; return g })      // 警方里只有他挽着袖子
 
 let bush
 /* 一张地图的全部画面资源；贴图池各图共用，按文件名去重 */

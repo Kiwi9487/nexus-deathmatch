@@ -2,6 +2,6 @@
 import snow from './snow.js'
 
 export const BOMB_MAPS = {
-  snow: { ...snow, grey: true, view: { ...snow.view, fog: [0.80, 0.88, 1.0, 0.0022], ambient: 1.15, wet: 0, rays: 0.16, lit: 0 }, menuYaw: 2.36, enemies: [5], crowd: 5,
+  snow: { ...snow, grey: true, view: { ...snow.view, fog: [0.80, 0.88, 1.0, 0.0022], ambient: 1.15, wet: 0, rays: 0.16, lit: 0 }, menu: { at: [12.6, -28.7], yaw: 2.36 }, enemies: [5], crowd: 5,
     sound: { beds: [['wind', null, 1]], calls: [['creak', 25, 60, 0.6]] } },
 }

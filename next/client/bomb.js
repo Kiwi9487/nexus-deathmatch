@@ -14,8 +14,6 @@ import { probeUniform } from './shading.js'
 import { touch } from './touch.js'
 
 const ORDERS = ['A', 'B', 'follow', 'stay', null], US = [0.12, 0.5, 1]
-/* 双方穿什么：进攻方和防守方各一组，一眼能分开 */
-export const SIDES = { atk: ['breaker', 'scout', null], def: ['warden', 'ranger', 'warden'] }
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2])
 
 export class Bomb {
