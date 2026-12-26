@@ -12,7 +12,7 @@ export const opt = {
   // 武器位置
   side: 'right', gunX: 0, gunY: 0, gunZ: 0, bob: 1,
   // 界面
-  hud: 1, feed: true, marker: true, dmg: false, rim: 'red', blood: true, pain: 1,
+  hud: 1, feed: true, marker: true, dmg: false, rim: 'red', rimW: 'normal', blood: true, pain: 1,
   // 声音
   hrtf: true,
 }
@@ -25,13 +25,15 @@ export const RANGE = {
   res: [50, 150, 5], bright: [0.7, 1.5, 0.02], sharp: [0, 1, 0.05], gunX: [-3, 3, 0.25], gunY: [-3, 3, 0.25], gunZ: [-3, 3, 0.25], bob: [0, 1.5, 0.05], hud: [0.75, 1.3, 0.05], pain: [0, 1, 0.05],
 }
 export const ENUM = {
-  adsMode: ['hold', 'tap'], adsTouch: ['hold', 'tap'], crouchMode: ['hold', 'tap'], walkMode: ['hold', 'tap'], runMode: ['tap', 'hold', 'auto'], cap: [0, 60, 90, 120, 144, 240], shadow: ['auto', 'high', 'medium', 'low'], mirror: ['auto', 'on', 'off'], aa: ['auto', '4', '2', '0'], side: ['right', 'left'], rim: ['red', 'purple', 'yellow', 'off'],
+  adsMode: ['hold', 'tap'], adsTouch: ['hold', 'tap'], crouchMode: ['hold', 'tap'], walkMode: ['hold', 'tap'], runMode: ['tap', 'hold', 'auto'], cap: [0, 60, 90, 120, 144, 240], shadow: ['auto', 'high', 'medium', 'low'], mirror: ['auto', 'on', 'off'], aa: ['auto', '4', '2', '0'], side: ['right', 'left'], rim: ['red', 'purple', 'yellow', 'green', 'cyan', 'pink', 'off'], rimW: ['thin', 'normal', 'thick'],
 }
 /* 改了要重新载入页面才生效的选项 */
 export const RELOAD = ['shadow', 'mirror', 'aa']
 /* 灵敏度为 1 时，每次鼠标计数转过的角度 */
 export const YAW = 0.0022 * 180 / Math.PI
-export const RIM = { red: [1, 0.10, 0.06], purple: [0.72, 0.12, 1], yellow: [1, 0.82, 0.05], off: [0, 0, 0] }
+export const RIM = { red: [1, 0.10, 0.06], purple: [0.72, 0.12, 1], yellow: [1, 0.82, 0.05], green: [0.12, 1, 0.10], cyan: [0.03, 0.85, 1], pink: [1, 0.16, 0.55], off: [0, 0, 0] }
+/* 设置页色块的颜色，和画面里看到的差不多 */
+export const RIM_CSS = { red: '#ff4a30', purple: '#c04dff', yellow: '#ffd92e', green: '#4dff45', cyan: '#3fe6ff', pink: '#ff5fae', off: 'transparent' }
 
 export const get = (k) => (k in opt ? opt[k] : settings[k])
 export function set(k, v) {
@@ -76,14 +78,15 @@ export function drawCross(el, gap) {
 }
 
 /* ---------- 设置页排布 ----------
- * 每行：[键, 种类]；种类 r 滑条、b 开关、e 枚举，其余由界面单独处理。when: touch / mouse / post 表示只在触屏、键鼠、中高画质下出现 */
+ * 每行：[键, 种类]；种类 r 滑条、b 开关、e 枚举、c 颜色，其余由界面单独处理。when: touch / mouse / post 表示只在触屏、键鼠、中高画质下出现 */
 export const PAGES = [
   { id: 'control', groups: [['aim', [['adsMode', 'e', 'mouse'], ['adsTouch', 'e', 'touch'], ['sens', 'r', 'mouse'], ['dpi', 'r', 'mouse'], ['turn', 'x', 'mouse'], ['touchSens', 'r', 'touch'], ['sensAds', 'r'], ['sensScope', 'r'], ['invertY', 'b']]],
     ['holds', [['runMode', 'e', 'mouse'], ['crouchMode', 'e', 'mouse'], ['walkMode', 'e', 'mouse'], ['assist', 'b', 'touch'], ['btnSize', 'r', 'touch'], ['btnAlpha', 'r', 'touch']]]] },
   { id: 'keys', when: 'mouse', groups: [['move', ['fwd', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'walk']], ['fight', ['fire', 'aim', 'reload', 'slot1', 'slot2', 'swap', 'arms', 'inspect', 'board']]] },
   { id: 'cross', groups: [['lines', [['xLen', 'r'], ['xWide', 'r'], ['xGap', 'r'], ['xAlpha', 'r'], ['xDyn', 'b'], ['xAds', 'b']]], ['dot', [['xDot', 'r'], ['xEdge', 'r'], ['xEdgeA', 'r']]]] },
+  { id: 'foe', groups: [['foe', [['rim', 'c'], ['rimW', 'e']]]] },
   { id: 'video', groups: [['picture', [['quality', 'x'], ['res', 'r'], ['adapt', 'b'], ['cap', 'e'], ['full', 'b', 'mouse'], ['showFps', 'b']]], ['view', [['fov', 'r'], ['bright', 'r'], ['sharp', 'r', 'post']]],
     ['detail', [['shadow', 'e'], ['mirror', 'e', 'post'], ['aa', 'e', 'post'], ['bloom', 'b', 'post'], ['rays', 'b', 'post'], ['grain', 'b', 'post']]]] },
   { id: 'sound', groups: [['mix', [['volume', 'r'], ['volSfx', 'r'], ['volUI', 'r'], ['volMusic', 'r'], ['hrtf', 'b']]]] },
-  { id: 'show', groups: [['hands', [['side', 'e'], ['gunX', 'r'], ['gunY', 'r'], ['gunZ', 'r'], ['bob', 'r']]], ['harm', [['blood', 'b'], ['pain', 'r']]], ['info', [['lang', 'x'], ['rim', 'e'], ['hud', 'r'], ['feed', 'b'], ['marker', 'b'], ['dmg', 'b']]]] },
+  { id: 'show', groups: [['hands', [['side', 'e'], ['gunX', 'r'], ['gunY', 'r'], ['gunZ', 'r'], ['bob', 'r']]], ['harm', [['blood', 'b'], ['pain', 'r']]], ['info', [['lang', 'x'], ['hud', 'r'], ['feed', 'b'], ['marker', 'b'], ['dmg', 'b']]]] },
 ]
