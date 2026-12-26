@@ -3,7 +3,7 @@ import * as THREE from 'three'
 import { settings } from '../../src/config.js'
 import { BTN } from '../core/constants.js'
 import { WEAPONS } from '../core/weapons.js'
-import { RULES, isAtk } from '../core/rounds.js'
+import { PRICE, RULES, isAtk } from '../core/rounds.js'
 import { clamp } from '../core/math.js'
 import { eyeHeight } from '../core/sim.js'
 import { BombUI } from './bomb-ui.js'
@@ -13,16 +13,37 @@ import { keys } from './binds.js'
 import { probeUniform } from './shading.js'
 import { touch } from './touch.js'
 
-const ORDERS = ['A', 'B', 'follow', 'stay', null], US = [0.12, 0.5, 1]
+const US = [0.12, 0.5, 1]
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2])
 
 export class Bomb {
   constructor({ ui, audio, stage, fx, kit, probes, amb }) {
-    Object.assign(this, { audio, stage, fx, kit, probes, amb, on: false }); this.ui = new BombUI(ui.el.hud, ui.root)
+    Object.assign(this, { audio, stage, fx, kit, probes, amb, on: false }); this.ui = new BombUI(ui.el.hud, ui.root, () => audio.play('click', { bus: 'ui', gain: 0.16, rate: 1.6 }))
     this.world = new THREE.Group(); this.world.visible = false; stage.scene.add(this.world); this.guns = new Map(); this._model(); this._blast()
   }
   /* back 为真时是接回一局 */
-  start(ses, layout) { this.ses = ses; this.on = this.world.visible = true; this.layout = layout; this.eyeId = ses.me.id; this.wait = 0; this.send = null; this.boomT = 0; this.shake = 0; this.tapped = 0; this.ui.siteAt = (p) => ses.sim.rules.siteAt(p); this.ui.show(true, layout); this.clear() }
+  start(ses, layout) { this.ses = ses; this.on = this.world.visible = true; this.layout = layout; this.eyeId = ses.me.id; this.wait = 0; this.send = null; this.boomT = 0; this.shake = 0; this.tapped = 0; this.ui.siteAt = (p) => ses.sim.rules.siteAt(p); this.ui.show(true, layout); this.clear(); if (ses.state.phase === 'buy') this._fence() }
+  /* 买枪阶段的边界：沿着活动范围的边，凡是能走过去的地方立一道半透明的光幕，走近才明显，开打时散掉 */
+  _fence() {
+    if (this.gate) { this.world.remove(this.gate); this.gate.geometry.dispose() } this.gate = null
+    const W = this.ses.world, P = [], S = 0.5, pens = this.ses.sim.rules.pens, floor = (x, z) => W.groundAt(x, z, W.navY + 3, 0.05), ok = (x, z) => { const y = floor(x, z); return Number.isFinite(y) && y > -5 && !W.blocked(x, z, y + 0.5, y + 1.6, 0.05) ? y : null }
+    for (const k in pens) { const has = (x, z) => pens[k].some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3])
+      for (const [x0, z0, x1, z1] of pens[k]) for (const [ax, az, bx, bz, nx, nz] of [[x0, z0, x1, z0, 0, -1], [x0, z1, x1, z1, 0, 1], [x0, z0, x0, z1, -1, 0], [x1, z0, x1, z1, 1, 0]]) {
+        const l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / S)), dx = (bx - ax) / n, dz = (bz - az) / n
+        for (let i = 0; i < n; i++) { const x = ax + dx * (i + 0.5), z = az + dz * (i + 0.5); if (has(x + nx * 0.3, z + nz * 0.3)) continue; const a = ok(x - nx * 0.35, z - nz * 0.35), c = ok(x + nx * 0.35, z + nz * 0.35); if (a === null || c === null || Math.abs(a - c) > 1) continue; const y = Math.min(a, c), h = 3.1, u = [x - dx / 2, z - dz / 2], v = [x + dx / 2, z + dz / 2]; P.push(u[0], y, u[1], 0, v[0], y, v[1], 0, v[0], y + h, v[1], 1, u[0], y, u[1], 0, v[0], y + h, v[1], 1, u[0], y + h, u[1], 1) } } }
+    if (!P.length) return; const g = new THREE.BufferGeometry(), n = P.length / 4; g.setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => P[(i / 3 | 0) * 4 + i % 3]), 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(Array.from({ length: n }, (_, i) => P[i * 4 + 3]), 1))
+    this.gate = new THREE.Mesh(g, this.gateMat ||= new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: { value: 0 }, a: { value: 1 } },
+      vertexShader: 'attribute float k; varying float h; varying vec3 w; void main(){ h = k; w = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float t; uniform float a; varying float h; varying vec3 w;
+        void main(){ float d = distance(cameraPosition, w), near = 1.0 - smoothstep(2.0, 16.0, d), y = h * 3.1, line = fract(y * 7.0 - t * 0.35), e = fwidth(y * 7.0);
+          float s = smoothstep(0.5 - e, 0.5, line) * (1.0 - smoothstep(0.5, 0.5 + e, line)), foot = exp(-y * 9.0), al = (0.05 + 0.16 * near + s * 0.22 * near + foot * 0.55) * (1.0 - smoothstep(0.55, 1.0, h)) * a;
+          gl_FragColor = vec4(vec3(0.62, 0.86, 1.0) * (0.75 + foot), al);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    })); this.gate.frustumCulled = false; this.gate.renderOrder = 4; this.world.add(this.gate)
+  }
   stop() { if (!this.on) return; this.on = this.world.visible = false; this.ui.show(false); this.clear() }
   clear() { for (const g of this.guns.values()) this.world.remove(g.root); this.guns.clear(); this.box.visible = false; this.ball.visible = false; this.boomT = 0 }
 
@@ -30,47 +51,56 @@ export class Bomb {
   /* 活着看自己；倒下后先放完倒地镜头，再接到队友的第一视角 */
   eye() { return this.ses.state.players.find((p) => p.id === this.eyeId) || this.ses.me }
   mates() { const me = this.ses.me; return this.ses.state.players.filter((p) => p.team === me.team && p !== me && p.alive) }
-  next() { const l = this.mates(), i = l.findIndex((p) => p.id > this.eyeId); if (l.length) this.eyeId = l[i < 0 ? 0 : i].id; return l.length > 0 }
+  /* d 为 1 往后换一个队友，-1 往前 */
+  next(d = 1) { const l = this.mates().sort((a, b) => (a.id - b.id) * d), k = l.find((p) => (p.id - this.eyeId) * d > 0) || l[0]; if (k) this.eyeId = k.id; return !!k }
+  get carrying() { return this.ses.sim.rules.carries(this.ses.me) }
   get watching() { return this.eyeId !== this.ses.me.id }
   /* deathT：倒地镜头放了多久；返回 true 表示刚切到另一个人 */
   follow(dt, deathT) {
     const me = this.ses.me, was = this.eyeId
     if (me.alive) this.eyeId = me.id
-    else if (this.eyeId === me.id) { if (deathT > 3 || (deathT > 0.6 && this.skip)) this.next() } else if (!this.eye().alive) { this.wait += dt; if (this.wait > 1.3) { this.wait = 0; this.next() } } else { this.wait = 0; if (this.skip) this.next() }
-    this.skip = false; return was !== this.eyeId
+    else if (this.eyeId === me.id) { if (deathT > 3 || (deathT > 0.6 && this.skip)) this.next(this.skip || 1) } else if (!this.eye().alive) { this.wait += dt; if (this.wait > 1.3) { this.wait = 0; this.next() } } else { this.wait = 0; if (this.skip) this.next(this.skip) }
+    this.skip = 0; return was !== this.eyeId
   }
 
   /* ---------- 输入 ---------- */
   buyable() { return this.on && this.ses.state.phase === 'buy' && this.ses.me.alive }
-  toggleShop() { if (this.ui.shopOn) this.ui.open(false); else if (this.buyable()) { this.ui.orders(false); this.ui.open(true); this.audio.play('click', { bus: 'ui', gain: 0.5 }) } }
-  shop(id) { if (id === 'close') return this.ui.open(false); const me = this.ses.me; if (me.bag.some((x) => x.item === id)) { if (touch.enabled) this.send = { buy: 'sell:' + id } } else this.send = { buy: id } }
-  sell(id) { if (id && id !== 'close') this.send = { buy: 'sell:' + id } }
-  order(i) { const k = ORDERS[+i]; this.send = { order: k }; this.last = +i; this.ui.orders(false) }
+  toggleShop() { if (this.ui.shopOn) this.ui.open(false); else if (this.buyable()) { this.ui.open(true); this.audio.play('click', { bus: 'ui', gain: 0.5 }) } }
+  /* 点一下：买；买不起就向队友要。give.谁.什么 是替队友买 */
+  shop(id) {
+    if (id === 'close') return this.ui.open(false); if (id === 'ready') return void (this.send = { ready: true }); if (id.startsWith('give.')) return void (this.send = { buy: id.replaceAll('.', ':') })
+    const me = this.ses.me, w = WEAPONS[id], slot = w?.slot, own = me.bag.find((x) => x.slot === slot); if (own?.item === id) { if (touch.enabled) this.sell(id) } else if (me.money + (own?.cost || 0) < PRICE[id]) this.ask(id); else this.send = { buy: id }
+  }
+  sell(id) { if (id && id in PRICE) this.send = { buy: 'sell:' + id } }
+  ask(id) { if (id && WEAPONS[id] && this.ses.me.load[WEAPONS[id].slot] !== id) this.send = { buy: 'ask:' + id }; else if (id) this.audio.play('dry', { bus: 'ui', gain: 0.6 }) }
   /* 每帧一次，在转视角之前；返回 true 表示鼠标归商店用 */
   sense(input) {
     const U = this.ui; if (U.shopOn && !this.buyable()) U.open(false)
     if (keys.hit('use')) this.tapped |= BTN.USE; if (keys.hit('drop')) this.tapped |= BTN.DROP      // 按得再快也算数：先记着，等下一条指令带走
-    if (keys.hit('order') && this.ses.me.alive) { U.orders(!U.orderOn, this.last); if (U.orderOn) U.open(false) }
     if (touch.enabled && keys.hit('arms')) this.toggleShop()
-    if (!this.ses.me.alive) { U.orders(false); if (keys.hit('fire') || keys.hit('jump')) this.skip = true }
+    if (!this.ses.me.alive) { if (keys.hit('fire') || keys.hit('jump')) this.skip = 1; else if (keys.hit('aim')) this.skip = -1 }      // 左键下一个，右键上一个
+    if (keys.hit('ready') && this.ses.state.phase === 'buy') this.send = { ...this.send, ready: true }
     if (!U.shopOn || touch.enabled) return U.shopOn
-    const { dx, dy } = input.consumeLook(); U.point(dx, dy)
-    if (keys.hit('fire') && U.hot) this.shop(U.hot); if (keys.hit('aim')) this.sell(U.hot)
+    const { dx, dy } = input.consumeLook(); U.shop.point(dx, dy)
+    if (keys.hit('fire') && U.hot) this.shop(U.hot); if (keys.hit('aim')) this.sell(U.hot); if (keys.hit('use')) { this.ask(U.hot); this.tapped &= ~BTN.USE }
     return true
   }
-  /* 指令菜单开着时，数字键选指令 */
-  digit(code) { if (!this.on || !this.ui.orderOn) return false; const i = +code.slice(5) - 1; if (/^Digit[1-5]$/.test(code)) { this.order(i); this.swallow = performance.now(); return true } return false }
-  get busy() { return performance.now() - (this.swallow || -999) < 120 }
-  command(c) { if (this.ui.shopOn) c.buttons &= BTN.USE; if (keys.on('use')) c.buttons |= BTN.USE; if (keys.on('drop')) c.buttons |= BTN.DROP; c.buttons |= this.tapped; this.tapped = 0; delete c.load; if (this.send) { Object.assign(c, this.send); this.send = null } }
+  command(c) {
+    if (this.ui.shopOn) c.buttons &= ~(BTN.FIRE | BTN.ADS | BTN.RELOAD); if (keys.on('use')) c.buttons |= BTN.USE; if (keys.on('slot4')) c.buttons |= BTN.PLANT      // 开着商店也能走动
+    if (touch.enabled && keys.on('use') && this.carrying && this.ses.sim.rules.siteAt(this.ses.me.pos)) { c.buttons |= BTN.PLANT; if (this.ses.me.cur !== 3) c.slot = 3 }
+    if (keys.on('drop')) c.buttons |= BTN.DROP; c.buttons |= this.tapped; this.tapped = 0; delete c.load; if (this.send) { Object.assign(c, this.send); this.send = null }
+  }
 
   /* ---------- 事件 ---------- */
   /* 返回 true 表示不用再走死斗那套 */
   react(e, at) {
     const st = this.ses.state, me = this.ses.me, rd = st.rd, A = this.audio, U = this.ui, own = (id) => id === me.id, who = st.players.find((p) => p.id === e.id), ui = (n, o = {}) => A.play(n, { bus: 'ui', ...o })
     switch (e.t) {
-      case 'round': { const k = b(isAtk(st, me) ? 'atk' : 'def'); this.clear(); this.last = undefined; U.orders(false); U.banner(e.swapped ? b('swap', { k: k.toLowerCase() }) : b('round', { n: rd.n }) + ' · ' + k, b(isAtk(st, me) ? 'atkTask' : 'defTask'), 'us', 4.2); this.cd = 0; return true }
+      case 'round': { this._fence(); const k = b(isAtk(st, me) ? 'atk' : 'def'); this.clear(); U.banner(e.swapped ? b('swap', { k: k.toLowerCase() }) : b('round', { n: rd.n }) + ' · ' + k, b(isAtk(st, me) ? 'atkTask' : 'defTask'), 'us', 4.2); this.cd = 0; return true }
       case 'go': U.open(false); ui('go', { gain: 0.6 }); return true
       case 'buy': if (own(e.id)) { ui('draw', { gain: 0.6 }); ui('gear', { gain: 0.5, delay: 0.05 }) } return true
+      case 'gift': if (own(e.to)) { ui('draw', { gain: 0.6 }); ui('gear', { gain: 0.5, delay: 0.05 }) } else if (own(e.id)) ui('gear', { gain: 0.6 }); return true
+      case 'ask': case 'say': case 'reply': return true
       case 'sold': if (own(e.id)) ui('gear', { gain: 0.6 }); return true
       case 'deny': if (own(e.id)) ui('dry', { gain: 0.6 }); return true
       case 'drop': case 'bombdrop': A.play('drop', at(e.pos, { gain: 1.1, delay: 0.2 })); return true
@@ -168,6 +198,7 @@ export class Bomb {
   frame(dt, cam, fresh) {
     const st = this.ses.state, me = this.ses.me; this._talk(); if (fresh) this._spot(cam); this._items(cam)
     if (this.boomT) { this.boomT += dt; const t = this.boomT; if (t > 0.3 && this.dust) this._dust(); this.ball.material.uniforms.t.value = t; if (t < 0.45) this.fx.light(this.ball.position, 60 * (1 - t / 0.5)); if (t > 5) { this.boomT = 0; this.ball.visible = false } }
+    if (this.gate) { const u = this.gateMat.uniforms; u.t.value += dt; u.a.value = st.phase === 'buy' ? 1 : Math.max(0, u.a.value - dt * 2.5); this.gate.visible = u.a.value > 0 }
     if (this.shake > 0.004) { const k = this.shake * 0.05; cam.rotation.x += (Math.random() - 0.5) * k; cam.rotation.y += (Math.random() - 0.5) * k; cam.rotation.z += (Math.random() - 0.5) * k * 0.7; this.shake *= Math.exp(-dt * 3.4) }
     if (st.phase === 'buy') { const t = Math.ceil(st.phaseT); if (t !== this.cd && t <= 3 && t > 0) this.audio.play('beep', { bus: 'ui', gain: 0.6 }); this.cd = t }
     this.ui.frame(me, this.eye(), st, this.ses.teams[me.team], cam, dt)

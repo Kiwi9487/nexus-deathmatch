@@ -4,6 +4,7 @@ import { AIM, BTN, DT } from './constants.js'
 import { WEAPONS, gunOf } from './weapons.js'
 import { RAD, clamp, lerp, rand, wrap } from './math.js'
 import { eyeHeight, hitboxes } from './sim.js'
+import { RULES } from './rounds.js'
 
 /* react 反应秒数；view 视野半角；err0/err1 刚瞄上/稳定后的误差（度）；settle 稳定所需秒数；comp 压枪比例；
  * stop 开枪前急停的概率；cover 残血或换弹时找掩体的概率；hold 架枪概率；hear 听力倍率；chase 追击记忆秒数；
@@ -38,7 +39,7 @@ const HABIT = {
 function team5(level, r) { const L = { ...LEVEL[level], ...TEAM[level] }, k = 0.85 + rand(r) * 0.35, q = 0.85 + rand(r) * 0.35; return { ...L, err0: L.err0 * k, err1: L.err1 * k, react: L.react.map((v) => v * q) } }
 /* 每类枪的舒适距离：远了就靠近，近了就拉开 */
 const SIDE = ['p9', 'p9', 'p9', 'r44', 'r44', 'm8', 'e50']
-const REACH = { shotgun: [0, 6], smg: [2, 14], rifle: [4, 40], heavy: [5, 32], sniper: [10, 90], sidearm: [2, 16] }
+const REACH = { shotgun: [0, 6], smg: [2, 14], rifle: [4, 40], heavy: [5, 32], sniper: [10, 90], sidearm: [2, 16], melee: [0, 1.5], item: [0, 99] }
 
 /* 给每张地图挑一批落脚点，量好各自的视野、居高临下的程度和暴露程度，所有敌人共用 */
 function survey(W, nav) {
@@ -59,8 +60,8 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
   const spots = nav.spots ||= survey(sim.world, nav)
   let seq = 0, path = [], goal = null, repath = 0, seenT = 0, lostT = 9, last = null, foe = null, aimHead = false, need = 0.4, load = null
   let eX = 0, eY = 0, errT = 0, burst = 0, pause = 0, side = 1, sideT = 0, yaw = 0, pitch = 0, vy = 0, vp = 0, wasAlive = false, stuck = 0, jump = 0, held = 0, hide = null, hideT = 0, camp = 0, stopping = true, duck = false, sweep = 0, slowT = 0, tap = 0, hp = 100, slip = 0, quick = false, ty = 0, tp = 0, task = 0, shopT = 0, still = 0
-  const H = brain ? HABIT[level] : null, self = { fidget: 0.4 + rand(r) * 1.2, hop: rand(r) < 0.45 ? 0 : rand(r) * 2, corner: 0.75 + rand(r) * 0.4, greedy: 0.8 + rand(r) * 0.35, a: rand(r) * 99, b: rand(r) * 99 }
-  let look = null, lookT = 0, act = '', actT = 3, actB = 0, panic = false, hold = 0, hopT = 4, eyesT = 0
+  const H = brain ? HABIT[level] : null, self = { fidget: 0.4 + rand(r) * 1.2, hop: rand(r) < 0.45 ? 0 : rand(r) * 2, corner: 0.75 + rand(r) * 0.4, greedy: 0.8 + rand(r) * 0.35, knife: rand(r) < 0.75, a: rand(r) * 99, b: rand(r) * 99 }
+  let look = null, lookT = 0, act = '', actT = 3, actB = 0, panic = false, hold = 0, hopT = 4, eyesT = 0, toy = 0, toyT = 0, shopped = false, again = 0
   /* 每个人偏好的走线：一张平滑的随机起伏 */
   const taste = brain ? (x, z) => 0.55 + 0.3 * Math.sin(x * 0.55 + self.a + Math.sin(z * 0.31 + self.b)) + 0.25 * Math.sin(z * 0.62 + self.b + Math.sin(x * 0.27 + self.a)) : undefined
   const enemy = brain ? (q) => q.team !== me().team : (q) => q.id !== id
@@ -109,7 +110,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
   function upstairs(p) { return p.pos[1] > 1.6 }
   function reset(p) {
     yaw = p.yaw; pitch = 0; path = []; last = null; lostT = 9; seenT = 0; repath = 0; vy = vp = 0; goal = null; hide = null; camp = 0; burst = 0; hp = p.hp
-    shopT = R(0.6, 5); task = 0; look = null; lookT = 0; actB = 0; actT = R(0.5, 4); panic = false; hold = 0; hopT = R(1, 6); eyesT = R(0, 2); still = 0; if (brain) { load = [...p.load]; load.slot = p.load[0] ? 0 : 1; return }
+    shopT = R(0.8, 7); shopped = false; toy = 0; toyT = R(0.5, 4); task = 0; look = null; lookT = 0; actB = 0; actT = R(0.5, 4); panic = false; hold = 0; hopT = R(1, 6); eyesT = R(0, 2); still = 0; if (brain) { load = [...p.load]; load.slot = p.load[0] ? 0 : p.load[1] ? 1 : 2; return }
     const g = L.guns[Math.floor(rand(r) * L.guns.length)]
     load = WEAPONS[g].slot ? [p.load[0], g] : [g, SIDE[Math.floor(rand(r) * SIDE.length)]]
     load.slot = WEAPONS[g].slot
@@ -122,7 +123,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
     if (!wasAlive) { wasAlive = true; reset(p) }
     yaw = p.yaw; pitch = p.pitch                               // 压住的后坐力会并进视角，以模拟里的为准
     const w = gunOf(p), [rMin, rMax] = w.reach || REACH[w.cls]
-    if (brain) load.slot = p.load[0] ? 0 : 1
+    if (brain) load.slot = p.load[0] ? 0 : p.load[1] ? 1 : 2
     let b = 0, slot = load.slot
     if (seq % 4 === 0) {
       let best = null, bd = 1e9
@@ -142,6 +143,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
     if (p.hp < hp && !foe && p.hp > 0) { const k = s.players.filter((q) => q.alive && enemy(q)).sort((a, c) => dist2(a, p) - dist2(c, p))[0]; if (k && rand(r) < 0.25 + L.hear * 0.5) { const e = brain ? 1 + Math.sqrt(dist2(k, p)) * 0.12 : 0; last = [k.pos[0] + R(-e, e), k.pos[1], k.pos[2] + R(-e, e)]; lostT = 0; repath = 0; if (brain && rand(r) < H.panic) panic = true } }
     hp = p.hp
     if (foe?.alive) { seenT += DT; lostT = 0; last = [...foe.pos] } else { seenT = Math.max(0, seenT - DT * 2); lostT += DT; foe = null }
+    if (s.phase === 'buy') { last = null; lostT = 9; foe = null; hide = null }
     if (s.phase !== 'live') seenT = 0                          // 倒计时里不许预瞄，开战后双方同时开始反应
     const danger = lostT < 2.5 && last, weak = p.hp < 40 || p.reloadT > 0 || p.mag === 0
     hideT -= DT
@@ -176,7 +178,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
       if (w.cls === 'shotgun' && dist > 5) b = (b & ~BTN.BACK) | BTN.FWD
       if (w.scope ? dist > 4 : dist > 11 && ready && !(panic && dist < 20)) b |= BTN.ADS
       if (duck && burst > 0 && dist > 6) b |= BTN.CROUCH
-      if (p.mag === 0 && !w.shell && w.slot === 0 && dist < 12 && L.comp > 0.5) slot = 1                                          // 打空就切手枪
+      if (p.mag === 0 && !w.shell && w.slot === 0 && p.load[1] && dist < 12 && L.comp > 0.5) slot = 1                                          // 打空就切手枪
       if (hide) b = (b & ~(BTN.FWD | BTN.BACK | BTN.LEFT | BTN.RIGHT | BTN.CROUCH)) | steer(p, yaw)
     } else {
       if (brain && seenT > 0 && burst >= 0 && !hold && last) hold = rand(r) < H.wait && p.hp > 25 ? R(0.7, 2.6) : -1      // 人不见了：先架住那个口子等一等，还是直接追
@@ -203,6 +205,10 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
         b = walk(p, b, hunt)
       }
     }
+    // 没有敌人的时候：买枪时换着把玩手里的东西，刚开打那几秒拿着刀跑得快些；要装包、要丢包就把包拿在手上
+    if (brain && !foe) {
+      if (J?.toss || (J?.use && J.k === 'plant' && dist2(p, { pos: J.goal }) < 9)) { slot = 3; if (p.cur === 3 && !p.equipT) b |= J.toss ? BTN.DROP : BTN.PLANT } else if (s.phase === 'buy') { if ((toyT -= DT) < 0) { toyT = R(1.2, 6); toy = rand(r) < 0.45 ? load.slot : rand(r) < 0.6 ? 2 : 1 } if (p.load[toy]) slot = toy } else if (self.knife && s.phase === 'live' && s.timeLeft > RULES.round - 5 - self.fidget * 3 && lostT > 5 && path.length && !p.climb) slot = 2
+    }
     slip -= DT; if (slip > 0) b |= BTN.CROUCH
     jump -= DT; if (jump > 0) b |= BTN.JUMP
     // 视角：带惯性的跟踪，看起来像人手在甩枪
@@ -210,7 +216,8 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
     vy += (wrap(ty - yaw) * k * 12 - vy * c) * DT; vp += ((tp - pitch) * k * 12 - vp * c) * DT
     yaw = wrap(yaw + clamp(vy, -cap, cap) * DT); pitch = clamp(pitch + clamp(vp, -cap * 0.7, cap * 0.7) * DT, -1.4, 1.4)
     const cmd = { seq, buttons: b, yaw, pitch, slot, load: [load[0], load[1]] }
-    if (brain && s.phase === 'buy' && (shopT -= DT) < 0) { cmd.buy = brain.shop(p); shopT = cmd.buy ? R(0.3, 0.9) : 1e9 }
+    if (J?.bag) cmd.bag = true
+    if (brain && s.phase === 'buy' && (shopT -= DT) < 0) { if (!shopped) { cmd.buy = brain.shop(p); shopped = !cmd.buy } if (shopped) cmd.buy = brain.wish(p) || brain.gift(p); shopT = shopped ? R(1.2, 3.5) : R(0.3, 0.9) }
     return cmd
   }
   /* 眼前的拐角：两条相邻视线的远近突然变了，那里就可能藏着人。挑一个离行进方向近、又没太远的 */
@@ -239,9 +246,9 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
   function fidget(p, w, b) {
     actT -= DT
     if (actT <= 0) {
-      if (actB) { actB = 0; actT = R(1.5, 7) / (H.fidget * self.fidget + 0.2) } else {
+      if (actB && again) { actB = actB & BTN.LEFT ? BTN.RIGHT : BTN.LEFT; actT = again; again = 0 } else if (actB) { actB = 0; actT = R(1.5, 7) / (H.fidget * self.fidget + 0.2) } else {
         const k = rand(r), calm = lostT > 7
-        if (k < 0.5) { actB = rand(r) < 0.5 ? BTN.LEFT : BTN.RIGHT; if (rand(r) < 0.35) actB |= BTN.WALK; actT = R(0.08, 0.3) } else if (k < 0.75) { actB = BTN.CROUCH; actT = rand(r) < 0.4 ? R(0.12, 0.3) : R(0.6, 3.5) } else if (k < 0.85 && calm) { actB = BTN.INSPECT; actT = 0.1 } else if (k < 0.92 && calm && rand(r) < H.hop * self.hop) { actB = BTN.JUMP; actT = 0.1 } else actT = R(0.5, 2)
+        if (k < 0.5) { actB = rand(r) < 0.5 ? BTN.LEFT : BTN.RIGHT; actT = R(0.08, 0.3); if (rand(r) < 0.35) actB |= BTN.WALK; else if (rand(r) < 0.7) again = actT * R(0.9, 1.1) } else if (k < 0.75) { actB = BTN.CROUCH; actT = rand(r) < 0.4 ? R(0.12, 0.3) : R(0.6, 3.5) } else if (k < 0.85 && calm) { actB = BTN.INSPECT; actT = 0.1 } else if (k < 0.92 && calm && rand(r) < H.hop * self.hop) { actB = BTN.JUMP; actT = 0.1 } else actT = R(0.5, 2)
       }
     }
     return b | actB
@@ -284,7 +291,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
     const defuse = J.k === 'defuse' && l < 1.1 && !hide
     if (J.wait || here || defuse) {
       path = []; repath = 0
-      if (J.use) { tp = -0.6; return b & ~BTN.RELOAD | BTN.USE | BTN.CROUCH }
+      if (J.use) { tp = -0.6; return b & ~BTN.RELOAD | (J.k === 'plant' ? BTN.PLANT : BTN.USE) | BTN.CROUCH }
       const q = last && lostT < 4 ? last : J.look, buy = sim.state.phase === 'buy'
       if (q) { ty = Math.atan2(-(q[0] - p.pos[0]), -(q[2] - p.pos[2])); tp = clamp(Math.atan2(q[1] + 1.4 - p.pos[1] - eyeHeight(p), Math.max(2, Math.hypot(q[0] - p.pos[0], q[2] - p.pos[2]))), -0.6, 0.6) } else if (J.yaw !== undefined) ty = J.yaw
       if (buy) idle(p); else if (lostT > 2.5) eyes(p, ty, true)

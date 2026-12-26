@@ -5,10 +5,13 @@ import { createWorld } from '../core/world.js'
 import { createNav } from '../core/nav.js'
 import { createBot } from '../core/bot.js'
 import { addPlayer, createSim, createState } from '../core/sim.js'
-import { WEAPONS } from '../core/weapons.js'
+import { WEAPONS, withKnife } from '../core/weapons.js'
 import { NAKED, RULES, setupRounds } from '../core/rounds.js'
 import { createTeam } from '../core/tactics.js'
 import { RAD, wrap } from '../core/math.js'
+
+/* 接回旧存档：那时还没有刀，也没有这些新字段 */
+const renew = (p) => { p.load = withKnife(p.load); p.mags = [p.mags[0] || 0, p.mags[1] || 0, 0]; p.last ??= p.cur ? 0 : 1 }
 
 export class LocalSession {
   setMap(layout) { this.layout = layout; this.world = createWorld(layout); this.nav = createNav(this.world); this.events = [] }
@@ -19,7 +22,7 @@ export class LocalSession {
     this.me = addPlayer(this.state, 1, name, false, NAKED); this.me.team = 0
     all.forEach(([n, t], i) => { addPlayer(this.state, i + 2, n, true, NAKED).team = t })
     for (const p of this.state.players) Object.assign(p, { money: RULES.start, bag: [], use: null, armor: 0 })
-    if (back) { Object.assign(this.state, back); this.me = this.state.players[0] }
+    if (back) { Object.assign(this.state, back); this.me = this.state.players[0]; this.state.players.forEach(renew); this.state.rd.bag ||= [null, null] }
     this.sim = createSim(this.world, this.state)
     this.teams = [0, 1].map((t) => createTeam(this.sim, this.nav, this.layout, t, level, seed + 31 * t))
     this.bots = all.map(([, t], i) => createBot(this.sim, this.nav, i + 2, level, seed + i * 77, this.teams[t]))
@@ -32,7 +35,7 @@ export class LocalSession {
     this.me = addPlayer(this.state, 1, name, false, load)
     this.bots = enemies.map((n, i) => { addPlayer(this.state, i + 2, n, true); return createBot(this.sim, this.nav, i + 2, level, seed + i * 77) })
     if (back) {
-      Object.assign(this.state, back); this.me = this.state.players[0]
+      Object.assign(this.state, back); this.me = this.state.players[0]; this.state.players.forEach(renew)
       for (const p of this.state.players) if (p.alive) p.invuln = Math.max(p.invuln, MATCH.invuln); else p.respawnT = Math.min(p.respawnT, 0.05)      // 镜头接不回阵亡画面，直接重生
     } else for (const p of this.state.players) this.sim.spawn(p)
     this.events = []; this.acc = 0

@@ -68,7 +68,7 @@ test('跳上装卸台、走上台阶', () => {
   assert.ok(MOVE.jumpV ** 2 / (2 * MOVE.gravity) > 0.8)
 })
 test('每把枪：射速、弹匣、伤害都按表执行', () => {
-  for (const w of Object.values(WEAPONS)) {
+  for (const w of Object.values(WEAPONS).filter((w) => w.mag)) {
     const { sim, a, b } = fresh(); place(a, -2, 9.5, Math.PI); place(b, 13, -10); a.load = w.slot ? ['nx4', w.id] : [w.id, 'p9']; a.cur = w.slot; a.gun = w.id; a.mag = w.mag; a.mags = a.load.map((g) => WEAPONS[g].mag)
     const at = []; for (let i = 0; i < 64 * 14 && at.length < w.mag; i++) { a.recP = a.recY = 0; if (sim.step({ 1: { seq: i + 1, buttons: w.mode === 'auto' || i % 2 ? BTN.FIRE : 0, yaw: Math.PI, pitch: 0 } }).some((e) => e.t === 'shot')) at.push(i) }
     assert.equal(at.length, w.mag, w.id); const rate = (at.at(-1) - at[0]) * DT / (w.mag - 1); assert.ok(Math.abs(rate - w.interval) < DT * 1.1, `${w.id} 间隔 ${rate.toFixed(3)} 应为 ${w.interval.toFixed(3)}`)
@@ -170,7 +170,7 @@ test('敌人水平逐级变强', () => {
   }
 })
 test('多人混战：四种水平、多种枪同场，不报错不出界', () => {
-  const s = createState(5), sim = createSim(world, s), ids = Object.keys(WEAPONS), side = ids.filter((g) => WEAPONS[g].slot), main = ids.filter((g) => !WEAPONS[g].slot); s.phase = 'live'; s.timeLeft = 1e9
+  const s = createState(5), sim = createSim(world, s), ids = Object.keys(WEAPONS), side = ids.filter((g) => WEAPONS[g].slot === 1), main = ids.filter((g) => !WEAPONS[g].slot); s.phase = 'live'; s.timeLeft = 1e9
   const lv = ['easy', 'normal', 'hard', 'elite', 'normal', 'hard', 'easy', 'elite', 'normal', 'hard'], bots = lv.map((l, i) => { const p = addPlayer(s, i + 1, 'P' + i, true); p.load = [main[i % main.length], side[i % 2]]; p.gun = p.load[i === 4 ? 1 : 0]; p.mag = WEAPONS[p.gun].mag; return createBot(sim, nav, i + 1, l, i) }), used = new Set()
   for (let i = 0; i < 90 * 64 && s.phase === 'live'; i++) {
     for (const e of sim.step(Object.fromEntries(bots.map((b, k) => [k + 1, b.think()])))) if (e.t === 'shot') { used.add(e.gun); bots.forEach((b, k) => { if (k + 1 !== e.id) b.hear(e.from, WEAPONS[e.gun].loud) }) }
@@ -234,7 +234,7 @@ test('崩溃后接回对局：比分、时间、位置都在，对局能继续�
   for (let i = 0; i < 64 * 40; i++) old.advance(DT, idle)
   old.me.kills = 12; const json = snapshot(old.state)
   const now = new LocalSession(); now.setMap(layout); now.start({ ...setup, load: ['nx4', 'p9'] }, restore(json))
-  assert.equal(now.me, now.state.players[0]); assert.equal(now.me.kills, 12); assert.equal(now.state.timeLeft, old.state.timeLeft); assert.deepEqual(now.me.load, ['kv7', 'r44'])
+  assert.equal(now.me, now.state.players[0]); assert.equal(now.me.kills, 12); assert.equal(now.state.timeLeft, old.state.timeLeft); assert.deepEqual(now.me.load, ['kv7', 'r44', 'knife'])
   now.state.players.forEach((p, i) => { assert.equal(p.kills, old.state.players[i].kills); assert.deepEqual(p.pos, old.state.players[i].pos) })
   let end = false; for (let i = 0; i < 64 * 500 && !end; i++) { now.advance(DT, idle); end = now.drain().some((e) => e.t === 'end') }
   assert.ok(end, '接回后对局没有结束'); assert.ok(now.state.players.slice(1).some((p) => p.kills > 0))

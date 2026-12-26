@@ -6,7 +6,7 @@ export const DT = 1 / TICK_RATE
 export const HISTORY_TICKS = 32          // 命中回溯窗口（0.5 秒），联机时用于延迟补偿
 
 export const BTN = {
-  FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, JUMP: 16, CROUCH: 32, WALK: 64, FIRE: 128, ADS: 256, RELOAD: 512, INSPECT: 1024, SPRINT: 2048, DASH: 4096, RISE: 8192, USE: 16384, DROP: 32768,      // USE：装弹、拆弹、捡枪；DROP：丢枪、丢包（只在 5v5 里有用）
+  FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, JUMP: 16, CROUCH: 32, WALK: 64, FIRE: 128, ADS: 256, RELOAD: 512, INSPECT: 1024, SPRINT: 2048, DASH: 4096, RISE: 8192, USE: 16384, DROP: 32768, PLANT: 65536,      // USE：装弹、拆弹、捡枪；DROP：丢枪、丢包（只在 5v5 里有用）
 }
 
 export const MATCH = {

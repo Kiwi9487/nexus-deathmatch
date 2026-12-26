@@ -42,16 +42,18 @@ export function set(k, v) {
 export function loadOptions(d) { if (d && typeof d === 'object') for (const k in opt) if (typeof d[k] === typeof opt[k]) set(k, d[k]) }
 
 /* ---------- 按键 ---------- */
-export const ACTIONS = ['fwd', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'walk', 'fire', 'aim', 'reload', 'slot1', 'slot2', 'swap', 'arms', 'inspect', 'board', 'use', 'drop', 'order']
-const KEYS = { fwd: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], jump: ['Space', ''], sprint: ['ShiftLeft', ''], crouch: ['KeyC', 'ControlLeft'], walk: ['AltLeft', ''], fire: ['Mouse0', ''], aim: ['Mouse2', ''], reload: ['KeyR', ''], slot1: ['Digit1', ''], slot2: ['Digit2', ''], swap: ['KeyQ', 'Wheel'], arms: ['KeyB', ''], inspect: ['KeyY', ''], board: ['Tab', ''], use: ['KeyE', ''], drop: ['KeyG', ''], order: ['KeyZ', ''] }
+export const ACTIONS = ['fwd', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'walk', 'fire', 'aim', 'reload', 'slot1', 'slot2', 'slot3', 'slot4', 'swap', 'arms', 'inspect', 'board', 'use', 'drop', 'ready']
+const KEYS = { fwd: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], jump: ['Space', ''], sprint: ['ShiftLeft', ''], crouch: ['KeyC', 'ControlLeft'], walk: ['AltLeft', ''], fire: ['Mouse0', ''], aim: ['Mouse2', ''], reload: ['KeyR', ''], slot1: ['Digit1', ''], slot2: ['Digit2', ''], slot3: ['Digit3', ''], slot4: ['Digit4', ''], swap: ['KeyQ', 'Wheel'], arms: ['KeyB', ''], inspect: ['KeyY', ''], board: ['Tab', ''], use: ['KeyF', ''], drop: ['KeyG', ''], ready: ['KeyP', ''] }
 export const binds = structuredClone(KEYS)
 export function resetBinds() { Object.assign(binds, structuredClone(KEYS)) }
 export function loadBinds(d) {
   if (!d || typeof d !== 'object') return
   // 旧存档里 Shift 是静步：没改过的换成新的默认键，自己改过的保留
   if (!d.sprint) { d = { ...d }; const same = (a, v) => Array.isArray(d[a]) && d[a].join() === v; if (same('walk', 'ShiftLeft,')) d.walk = KEYS.walk; if (same('crouch', 'ControlLeft,KeyC')) d.crouch = KEYS.crouch; const used = ACTIONS.flatMap((a) => d[a] || []); d.sprint = KEYS.sprint.map((c) => (used.includes(c) ? '' : c)) }
+  // 拾取从 E 换到了 F：没改过的跟着换
+  if (!d.slot4 && Array.isArray(d.use) && d.use.join() === 'KeyE,' && !ACTIONS.some((a) => a !== 'use' && d[a]?.includes?.('KeyF'))) d = { ...d, use: KEYS.use }
   // 后来新增的动作：默认键已经被玩家用在别处时留空
-  { const used = ACTIONS.flatMap((a) => (Array.isArray(d[a]) ? d[a] : [])); for (const a of ['use', 'drop', 'order']) if (!d[a]) binds[a] = KEYS[a].map((c) => (used.includes(c) ? '' : c)) }
+  { const used = ACTIONS.flatMap((a) => (Array.isArray(d[a]) ? d[a] : [])); for (const a of ['slot3', 'slot4', 'use', 'drop', 'ready']) if (!d[a]) binds[a] = KEYS[a].map((c) => (used.includes(c) ? '' : c)) }
   for (const a of ACTIONS) if (Array.isArray(d[a]) && d[a].length === 2 && d[a].every((x) => typeof x === 'string' && /^[A-Za-z0-9]{0,24}$/.test(x))) binds[a] = [...d[a]]
 }
 /* 绑定一个键：别的动作占用着就让给新的，返回被抢走的动作名 */
@@ -82,7 +84,7 @@ export function drawCross(el, gap) {
 export const PAGES = [
   { id: 'control', groups: [['aim', [['adsMode', 'e', 'mouse'], ['adsTouch', 'e', 'touch'], ['sens', 'r', 'mouse'], ['dpi', 'r', 'mouse'], ['turn', 'x', 'mouse'], ['touchSens', 'r', 'touch'], ['sensAds', 'r'], ['sensScope', 'r'], ['invertY', 'b']]],
     ['holds', [['runMode', 'e', 'mouse'], ['crouchMode', 'e', 'mouse'], ['walkMode', 'e', 'mouse'], ['assist', 'b', 'touch'], ['btnSize', 'r', 'touch'], ['btnAlpha', 'r', 'touch']]]] },
-  { id: 'keys', when: 'mouse', groups: [['move', ['fwd', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'walk']], ['fight', ['fire', 'aim', 'reload', 'slot1', 'slot2', 'swap', 'arms', 'inspect', 'board']], ['bomb', ['use', 'drop', 'order']]] },
+  { id: 'keys', when: 'mouse', groups: [['move', ['fwd', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'walk']], ['fight', ['fire', 'aim', 'reload', 'slot1', 'slot2', 'slot3', 'swap', 'arms', 'inspect', 'board']], ['bomb', ['use', 'slot4', 'drop', 'ready']]] },
   { id: 'cross', groups: [['lines', [['xLen', 'r'], ['xWide', 'r'], ['xGap', 'r'], ['xAlpha', 'r'], ['xDyn', 'b'], ['xAds', 'b']]], ['dot', [['xDot', 'r'], ['xEdge', 'r'], ['xEdgeA', 'r']]]] },
   { id: 'video', groups: [['picture', [['quality', 'x'], ['res', 'r'], ['adapt', 'b'], ['cap', 'e'], ['full', 'b', 'mouse'], ['showFps', 'b']]], ['view', [['fov', 'r'], ['bright', 'r'], ['sharp', 'r', 'post']]],
     ['detail', [['shadow', 'e'], ['mirror', 'e', 'post'], ['aa', 'e', 'post'], ['bloom', 'b', 'post'], ['rays', 'b', 'post'], ['grain', 'b', 'post']]]] },

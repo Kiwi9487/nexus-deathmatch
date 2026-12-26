@@ -70,13 +70,19 @@ export const WEAPONS = Object.fromEntries([
     spreadHip: 0.75, spreadAds: 0.4, spreadSlide: 2.7, spreadMove: 3, spreadWalk: 1.1, spreadCrouch: 0.55, bloom: -0.02, bloomMax: 0.3, rec: { first: 0.35, up: 0.55, peak: 0.62, rise: 9, hold: 0.05, drift: 0.09, sway: 0.42, freq: 0.34 } }),
   def({ id: 'h6', name: 'ANVIL', cls: 'heavy', mag: 100, interval: 1 / 13, dmg: [[0, 95, 38, 32], [30, 77, 31, 26]], speed: 4.9, reload: 4.6, reloadCommit: 3.6, equip: 1.1, adsZoom: 1.2, adsTime: 0.3,
     spreadHip: 0.9, spreadAds: 0.55, spreadSlide: 2.8, spreadMove: 3.2, spreadWalk: 1.2, spreadCrouch: 0.5, bloom: -0.015, bloomMax: 0.25, rec: { first: 0.3, up: 0.5, peak: 0.55, rise: 10, hold: 0.04, drift: -0.08, sway: 0.42, freq: 0.3 } }),
+  // 手里拿的另外两样：近战和炸弹。mag 为 0 的不走开枪那一套
+  def({ id: 'knife', name: 'KNIFE', cls: 'melee', slot: 2, mode: 'semi', mag: 0, interval: 0.6, dmg: [[0, 50, 50, 50]], range: 1.8, speed: 6.15, equip: 0.4, loud: 6, rec: {} }),
+  def({ id: 'c4', name: 'C4', cls: 'item', slot: 3, mode: 'semi', mag: 0, interval: 1, dmg: [[0, 0, 0, 0]], range: 1, speed: 6.15, equip: 0.45, loud: 6, rec: {} }),
 ].map((w) => [w.id, w]))
 
 export const CLASSES = ['rifle', 'smg', 'shotgun', 'sniper', 'heavy', 'sidearm']
 /* 按种类分组，供选枪界面用：CLASSES 决定先后，没列进去的新种类排在最后 */
-export const byClass = () => [...new Set([...CLASSES, ...Object.values(WEAPONS).map((w) => w.cls)])].map((cls) => ({ cls, guns: Object.keys(WEAPONS).filter((k) => WEAPONS[k].cls === cls) })).filter((g) => g.guns.length)
+export const byClass = () => [...new Set([...CLASSES, ...Object.values(WEAPONS).filter((w) => w.slot < 2).map((w) => w.cls)])].map((cls) => ({ cls, guns: Object.keys(WEAPONS).filter((k) => WEAPONS[k].cls === cls) })).filter((g) => g.guns.length)
 export const DEFAULT_LOADOUT = ['nx4', 'p9']
 export const validLoadout = (l) => Array.isArray(l) && l.length === 2 && WEAPONS[l[0]]?.slot === 0 && WEAPONS[l[1]]?.slot === 1
+/* 手里拿的东西：0 主武器、1 副武器、2 近战、3 炸弹（只在 5v5 里） */
+export const gunAt = (p, i) => (i === 3 ? 'c4' : p.load[i])
+export const withKnife = (l) => [l[0], l[1], 'knife']
 export const gunOf = (p) => WEAPONS[p.gun]
 export function damageAt(w, dist, zone) {
   let r = w.dmg[0]; for (const q of w.dmg) if (dist >= q[0]) r = q

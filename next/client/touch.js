@@ -59,7 +59,7 @@ export const touch = {
   build() {
     const b = (act, key) => `<button class="tbtn" data-btn="${act}">${s(key)}</button>`
     root.innerHTML = `<div id="move-zone" data-zone="move"></div><div id="look-zone" data-zone="look"></div><div id="board-zone" data-btn="board"></div><div id="joy-base"><div id="joy-knob"></div></div>
-      <div id="action-cluster">${b('fire', 'ctlFire')}${b('aim', 'ctlAim')}${b('jump', 'ctlJump')}${b('crouch', 'ctlCrouch')}${b('reload', 'ctlReload')}${b('swap', 'ctlSwitch')}</div>${b('pause', 'ctlPause')}${['use', 'arms', 'order', 'drop'].map((k) => `<button class="tbtn b5" data-btn="${k}">${t5({ use: 'use', arms: 'shop', order: 'order', drop: 'give' }[k])}</button>`).join('')}`
+      <div id="action-cluster">${b('fire', 'ctlFire')}${b('aim', 'ctlAim')}${b('jump', 'ctlJump')}${b('crouch', 'ctlCrouch')}${b('reload', 'ctlReload')}${b('swap', 'ctlSwitch')}</div>${b('pause', 'ctlPause')}${['use', 'arms', 'drop'].map((k) => `<button class="tbtn b5" data-btn="${k}">${t5({ use: 'use', arms: 'shop', drop: 'give' }[k])}</button>`).join('')}`
     base = root.querySelector('#joy-base'); knob = root.querySelector('#joy-knob')
   },
   /* 每帧一次：暂停时放开所有手指；阵亡时只是不起作用，没松开的摇杆重生后接着用 */

@@ -284,6 +284,8 @@ export class ViewModel {
       const far = { ...this.support, p: [this.support.p[0] - 0.10, this.support.p[1] - 0.26, this.support.p[2] + 0.14] }
       pose.l = mixPose(far, this.support, out3(lin(u, 0.25, 0.7)))
     }
+    // 蹲下装包：把炸弹放低、按到地上
+    this.set = damp(this.set || 0, s.use?.k === 'plant' ? 1 : 0, 7, dt); if (this.set > 0.002 && L.both) { const k = this.set, t = Math.sin(time * 9) * 0.003; p.y -= k * (0.05 + t); p.z -= k * 0.06; e[0] += k * 0.30 + t * 2 }
     // 攀爬：枪收到右下方，左手撑住边沿，把身体按上去
     let vault = 0; if (s.climb) { const c = s.climb, k = Math.min(1, c.t / c.T); this.clb = { ...c, k }; vault = seg(k, 0, 0.16) * (1 - seg(k, 0.80, 1)) } else if (this.clb) { this.clb = null; this.land.v -= 0.12 }
     this.vlt = damp(this.vlt || 0, s.climb ? 1 : 0, s.climb ? 20 : 11, dt); if (this.vlt > 0.002) { const k = this.vlt, u = this.clb ? Math.sin(this.clb.k * Math.PI) : 0; p.x += k * 0.045; p.y += k * -0.075 - u * 0.02; p.z += k * 0.05; e[0] += k * -0.40; e[1] += k * 0.42; e[2] += k * 0.35 + u * 0.12 }
@@ -315,9 +317,9 @@ export class ViewModel {
     const M = this.gun.matrix.compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(e[0], e[1], e[2], 'YXZ')), V(1, 1, 1))
     this.gun.matrixWorldNeedsUpdate = true
     // 空出来的左手：先在镜头坐标里定位置，再换算到枪的坐标
-    if ((da > 0.01 && s.reloadT <= 0) || vault > 0.01) {
+    if ((da > 0.01 && s.reloadT <= 0 && !L.both) || vault > 0.01) {
       const inv = M.clone().invert(), turn = new THREE.Quaternion().setFromRotationMatrix(inv), put = (h, at, f, n) => ({ ...h, p: at.applyMatrix4(inv).toArray(), f: V(...(f || h.f)).applyQuaternion(turn).toArray(), n: V(...(n || h.n)).applyQuaternion(turn).toArray() })
-      if (da > 0.01) { const g = Math.sin(ph + 0.3) * B; pose.l = arcPose(pose.l, put(POSES.fist, V(-0.20 + g * 0.03, -0.30 + Math.max(0, g) * 0.10 - Math.max(0, -g) * 0.05, -0.27 - g * 0.13), [0.30, 0.55 + g * 0.25, -0.8]), da, [-0.05, -0.05, 0]) }
+      if (da > 0.01 && !L.both) { const g = Math.sin(ph + 0.3) * B; pose.l = arcPose(pose.l, put(POSES.fist, V(-0.20 + g * 0.03, -0.30 + Math.max(0, g) * 0.10 - Math.max(0, -g) * 0.05, -0.27 - g * 0.13), [0.30, 0.55 + g * 0.25, -0.8]), da, [-0.05, -0.05, 0]) }
       if (vault > 0.01 && this.clb) {
         const c = this.clb, d = V(c.b[0] - c.a[0], 0, c.b[2] - c.a[2]).normalize(), rt = V(-d.z, 0, d.x), iq = this.root.quaternion.clone().invert()
         const at = (c.hop ? V(c.a[0], c.b[1] + 0.02, c.a[2]).addScaledVector(d, 0.6) : V(c.b[0], c.b[1] + 0.035, c.b[2]).addScaledVector(d, -0.24)).addScaledVector(rt, -0.24)      // 翻栏杆时手按在栏杆顶上.sub(this.root.position).applyQuaternion(iq); if (this.root.scale.x < 0) at.x = -at.x - 0.1
