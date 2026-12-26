@@ -239,4 +239,11 @@ test('崩溃后接回对局：比分、时间、位置都在，对局能继续�
   let end = false; for (let i = 0; i < 64 * 500 && !end; i++) { now.advance(DT, idle); end = now.drain().some((e) => e.t === 'end') }
   assert.ok(end, '接回后对局没有结束'); assert.ok(now.state.players.slice(1).some((p) => p.kills > 0))
 })
+test('着色器里读阴影贴图只用 texture：在 Windows 上，顶点着色器用 textureLod 读会让 Chrome 的显卡进程退出', () => {
+  const dir = new URL('../next/client/', import.meta.url)
+  for (const f of fs.readdirSync(dir)) if (f.endsWith('.js')) {
+    const src = fs.readFileSync(new URL(f, dir), 'utf8'), maps = [...src.matchAll(/sampler2DShadow\s+(\w+)/g)].map((m) => m[1])
+    for (const m of new Set([...maps, 'nxSunMap', 'nxDynMap', 'nxDynMap2', 'nxSelfMap'])) assert.ok(!new RegExp(`textureLod\\w*\\(\\s*${m}\\b`).test(src), `${f} 用 textureLod 读 ${m}`)
+  }
+})
 console.log(`\n${n} 项通过`)

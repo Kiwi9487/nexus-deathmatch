@@ -88,7 +88,7 @@ export class Blood {
       uniforms: this.u, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: `attribute vec4 ip, ic, iv; uniform float nxAmb; uniform vec3 sun; uniform mat4 nxSunMat; uniform highp sampler2DShadow nxSunMap; varying vec2 q; varying vec4 c; varying float k;
         void main(){ q = position.xy; c = ic; k = iv.w; vec4 m = viewMatrix * vec4(ip.xyz, 1.0); float near = smoothstep(0.12, 0.5, -m.z); c.a *= near;
-          vec3 z = (nxSunMat * vec4(ip.xyz, 1.0)).xyz * 0.5 + 0.5; c.rgb = (ic.rgb * nxAmb * 1.2 + sun * 0.17 * textureLod(nxSunMap, vec3(z.xy, z.z - 0.0002), 0.0)) * (k < 0.0 ? vec3(0.12, 0.0045, 0.0035) : vec3(0.15, 0.0075, 0.0055));
+          vec3 z = (nxSunMat * vec4(ip.xyz, 1.0)).xyz * 0.5 + 0.5; c.rgb = (ic.rgb * nxAmb * 1.2 + sun * 0.17 * texture(nxSunMap, vec3(z.xy, z.z - 0.0002))) * (k < 0.0 ? vec3(0.12, 0.0045, 0.0035) : vec3(0.15, 0.0075, 0.0055));
           if (k < 0.0) { vec3 d = mat3(viewMatrix) * iv.xyz; vec2 n = normalize(vec2(-d.y, d.x) + 1e-5); float w = max(ip.w, -m.z / (projectionMatrix[1][1] * 1080.0) * 1.1); c.a *= min(1.0, ip.w / w * 1.6); m.xyz += d * position.y * 0.5; m.xy += n * position.x * w; }
           else { float a = iv.x; m.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * (position.xy * vec2(1.0, iv.y)) * ip.w; }
           gl_Position = projectionMatrix * m; }`,
