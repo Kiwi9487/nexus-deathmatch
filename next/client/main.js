@@ -31,8 +31,8 @@ import { ViewModel } from './viewmodel.js'
 loadPrefs()
 const NAMES = ['VEGA', 'ORION', 'NOX', 'LYRA', 'ATLAS', 'RHEA', 'CORVUS', 'TALOS', 'IRIS']
 const canvas = document.getElementById('stage'), audio = new Audio()
-// 来电、切后台会让手机把声音挂起，下一次触碰或按键时恢复
-for (const t of ['pointerup', 'touchend', 'keydown']) addEventListener(t, () => { if (audio.ctx && audio.ctx.state !== 'running') audio.start() }, { passive: true, capture: true })
+// 来电、切后台会让手机把声音挂起：回到页面时、下一次触碰或按键时恢复
+for (const t of ['pointerup', 'touchend', 'keydown']) addEventListener(t, () => { if (audio.ctx && (audio.dead || audio.ctx.state !== 'running')) audio.start() }, { passive: true, capture: true })
 const game = { state: 'load', pause }                       // touch.js 读取 state 与 pause()
 const avatar = { alive: false }
 const probes = new Probes()
@@ -53,7 +53,7 @@ let broken = false
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault(); if (broken) return; broken = true
   const data = inMatch() ? record() : { tier: document.body.dataset.tier }
-  grab++; game.state = 'load'; if (document.pointerLockElement) document.exitPointerLock(); audio.ctx?.suspend().catch(() => {}); ui.battle(false); ui.cover(); ui.loading(0, s('gpuLost'))
+  grab++; game.state = 'load'; if (document.pointerLockElement) document.exitPointerLock(); audio.sleep(); ui.battle(false); ui.cover(); ui.loading(0, s('gpuLost'))
   let done = false; const go = () => { if (done) return; done = true; if (!keep.reload(data)) ui.fail(s('gpuDead'), true) }
   canvas.addEventListener('webglcontextrestored', () => setTimeout(go, 300)); setTimeout(go, 6000)
 })
@@ -173,7 +173,7 @@ async function resume() {
 document.addEventListener('pointerlockchange', () => { const on = document.pointerLockElement === canvas; if (!touch.enabled) input.setLocked(on); if (!on && game.state === 'play' && !touch.enabled) pause() })
 addEventListener('pointerdown', (e) => { if (touch.enabled && game.state === 'play' && camS.dead && !e.target.closest?.('#picks')) latch |= BTN.FIRE })      // 触屏：阵亡后点一下立刻重生
 addEventListener('beforeunload', (e) => { if (game.state === 'play' && !touch.enabled) { e.preventDefault(); e.returnValue = true } })      // 蹲着前进时误按 Ctrl+W，先问一声再关
-document.addEventListener('visibilitychange', () => { if (document.hidden) pause() })
+document.addEventListener('visibilitychange', () => { if (document.hidden) { pause(); audio.sleep() } else if (!broken) audio.wake() })
 const isArms = (c) => c && binds.arms.includes(c)
 addEventListener('keydown', (e) => { if (e.repeat) return
   if (game.state === 'pause' && performance.now() - paused > 250 && !ui.want && (e.code === 'Escape' || (isArms(e.code) && ui.view === 'arsenal'))) resume()
