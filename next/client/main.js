@@ -340,7 +340,7 @@ function contacts(list, eye) {
   const N = U.nxChars.value; N.forEach((v) => { v.w = 0 })
   list.map((c) => ({ c, d: c.root.position.distanceToSquared(eye) })).sort((a, b) => a.d - b.d).slice(0, N.length).forEach(({ c }, i) => { const p = c.dead ? c.P.pel.p : c.root.position; N[i].set(p.x, p.y - (c.dead ? 0.12 : 0), p.z, 1) })
 }
-const mid = (p, t) => ({ ...p, pos: [lerp(p.prev.x, p.pos[0], t), lerp(p.prev.y, p.pos[1], t), lerp(p.prev.z, p.pos[2], t)], crouch: lerp(p.prev.crouch, p.crouch, t), ads: lerp(p.prev.ads, p.ads, t), low: lerp(p.prev.low, p.low, t), climb: p.climb && { ...p.climb, t: p.climb.t - (1 - t) / 64 }, yaw: p.prev.yaw + wrap(p.yaw - p.prev.yaw) * t, pitch: lerp(p.prev.pitch, p.pitch, t), recP: lerp(p.prev.recP, p.recP, t), recY: lerp(p.prev.recY, p.recY, t) })
+const mid = (p, t) => (!p.prev ? { ...p } : { ...p, pos: [lerp(p.prev.x, p.pos[0], t), lerp(p.prev.y, p.pos[1], t), lerp(p.prev.z, p.pos[2], t)], crouch: lerp(p.prev.crouch, p.crouch, t), ads: lerp(p.prev.ads, p.ads, t), low: lerp(p.prev.low, p.low, t), climb: p.climb && { ...p.climb, t: p.climb.t - (1 - t) / 64 }, yaw: p.prev.yaw + wrap(p.yaw - p.prev.yaw) * t, pitch: lerp(p.prev.pitch, p.pitch, t), recP: lerp(p.prev.recP, p.recP, t), recY: lerp(p.prev.recY, p.recY, t) })
 /* 自己换弹、举枪时的机械声，由手部动作在碰到零件的那一刻触发 */
 const CUE = { magout: ['magout', 0.55], magin: ['magin', 0.7], tap: ['gear', 0.5], bolt: ['bolt', 0.5], slide1: ['drop', 0.5], pump: ['pump', 0.5, 1.15], shell: ['shell', 0.6] }
 function battle(dt, over) {
@@ -349,13 +349,13 @@ function battle(dt, over) {
   if (game.state !== 'pause') { t = ses.advance(dt, command, settle); if (ses.me.ads > 0.6 && !camS.scoped && gunOf(ses.me).scope) audio.play('scope', { gain: 0.5 }); camS.scoped = ses.me.ads > 0.6; for (const e of ses.drain()) react(e) }
   if (game.state === 'pause') { dt = 0; t = ses.acc * 64 }
   avatar.alive = me.alive; if (me.alive && picking) { picking = false; ui.picks(false) }
-  const m = mid(me, me.prev ? t : 1)
+  const m = mid(me, t)
   // 镜头：台阶平滑、后坐力直接作用于视线，准星指哪打哪
   camS.step = damp(camS.step + (me.ground && Math.abs(m.pos[1] - (camS.y ?? m.pos[1])) > 0.03 && Math.abs(m.pos[1] - (camS.y ?? 0)) < 0.5 ? (camS.y - m.pos[1]) : 0), 0, 14, dt); camS.y = m.pos[1]
   cam.position.set(m.pos[0], m.pos[1] + eyeHeight(m) + clamp(camS.step, -0.4, 0.4) + vm.land.x * 0.25, m.pos[2])
   let zoom = 1
   if (camS.dead && body.dead) {
-    camS.dead += dt; const q = ses.state.players.find((p) => p.id === camS.killer); body.update(m, dt, time); zoom = dcam.update(dt, cam, body, q && mid(q, q.prev ? t : 1))
+    camS.dead += dt; const q = ses.state.players.find((p) => p.id === camS.killer); body.update(m, dt, time); zoom = dcam.update(dt, cam, body, q && mid(q, t))
     if (dcam.out && !camS.out) { camS.out = true; body.ghost(true); hurt.wipe() }
     if (dcam.t > FREEZE && !dcam.lost && !camS.shut) { camS.shut = true; audio.play('freeze', { bus: 'ui', gain: 0.85 }) }
   }
@@ -381,7 +381,7 @@ function battle(dt, over) {
   // 敌人
   ses.state.players.forEach((p, i) => {
     if (!i) return
-    const c = chars[i - 1]; c.update(mid(p, p.prev ? t : 1), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); c.detail(c.root.position.distanceTo(cam.position) * cam.fov / baseFov()); if (c.root.visible) casters.push(c.root)
+    const c = chars[i - 1]; c.update(mid(p, t), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); c.detail(c.root.position.distanceTo(cam.position) * cam.fov / baseFov()); if (c.root.visible) casters.push(c.root)
   })
   contacts(casters.map((r) => (r === body.root ? body : chars.find((c) => c.root === r))), cam.position)
   fx.update(dt, me.alive ? vm.muzzle(cam, stage.vcam, MUZZLE) : null); audio.listener(cam); audio.space(openness(cam.position), dt); if (dt) audio.life(dt, cam.position)
