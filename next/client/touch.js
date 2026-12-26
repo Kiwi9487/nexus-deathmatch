@@ -1,0 +1,76 @@
+/* 触屏操作：左边浮动摇杆移动，右边滑动转视角，右下角一组按钮。
+ * 每根手指单独记账：按住任何一个战斗按钮以后继续拖动，也会转视角，所以开火的同时能一直调准星。
+ * 原版的触屏层在 src/touch.js，两边互不影响。 */
+import { input } from '../../src/input.js'
+import { s } from './strings.js'
+
+const LOOK = 1.8                         // 手指每移动 1 像素折算成多少鼠标计数
+const R = 56, FOLLOW = 1.5               // 摇杆半径；手指超出半径的这个倍数后，底座跟着走，回拉时马上有反应
+const DEAD = 0.2, SLANT = Math.sin(Math.PI / 8)      // 八个方向各占 45 度，稍微推歪仍然是直走
+const SLOP = 6                           // 按钮上先拖过这么多像素才开始转视角，点一下不会带偏准星
+const CLUSTER = ['fire', 'aim', 'jump', 'crouch', 'reload', 'swap']
+
+// 仅在主输入是触屏时启用，带触屏的笔记本仍用键鼠
+const coarse = () => matchMedia('(pointer: coarse)').matches || (!matchMedia('(pointer: fine)').matches && navigator.maxTouchPoints > 0)
+
+const fingers = new Map(), fresh = new Set(), dirs = new Set()
+let game, player, root, base, knob, live = false, lit = {}
+
+function stick(f, x, y) {
+  let dx = x - f.x, dy = y - f.y, len = Math.hypot(dx, dy)
+  if (len > R * FOLLOW) { const k = 1 - R * FOLLOW / len; f.x += dx * k; f.y += dy * k; dx = x - f.x; dy = y - f.y; len = R * FOLLOW }
+  const k = len > R ? R / len : 1, ux = dx / (len || 1), uy = dy / (len || 1)
+  touch.push = Math.min(1, len / R); dirs.clear()
+  if (touch.push > DEAD) { if (uy < -SLANT) dirs.add('fwd'); if (uy > SLANT) dirs.add('back'); if (ux < -SLANT) dirs.add('left'); if (ux > SLANT) dirs.add('right') }
+  base.style.opacity = 1; base.style.transform = `translate(${f.x - R}px, ${f.y - R}px)`; knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`
+}
+function drop(id) {
+  const f = fingers.get(id); if (!f) return
+  fingers.delete(id); if (f.act === 'move') { dirs.clear(); touch.push = 0; base.style.opacity = 0 }
+}
+function release() { for (const id of [...fingers.keys()]) drop(id); fresh.clear() }
+
+function down(e) {
+  const act = e.target.dataset?.btn || e.target.dataset?.zone; if (!act || !live) return
+  e.preventDefault()
+  if (act === 'pause') return game.pause()
+  if (act === 'move' && [...fingers.values()].some((f) => f.act === 'move')) return
+  const f = { act, x: e.clientX, y: e.clientY, look: act === 'look', wait: CLUSTER.includes(act) }
+  fingers.set(e.pointerId, f); fresh.add(act); if (act === 'move') stick(f, f.x, f.y)
+}
+function move(e) {
+  const f = fingers.get(e.pointerId); if (!f) return
+  if (f.act === 'move') return stick(f, e.clientX, e.clientY)
+  const dx = e.clientX - f.x, dy = e.clientY - f.y
+  if (f.wait) { if (Math.hypot(dx, dy) < SLOP) return; f.wait = false; f.look = true } else if (f.look && live) input.setLook(dx * LOOK, dy * LOOK)
+  f.x = e.clientX; f.y = e.clientY
+}
+
+export const touch = {
+  enabled: false, push: 0,               // push：摇杆推了多少，0 到 1
+  init(o) {
+    game = o.game; player = o.player; this.enabled = coarse(); if (!this.enabled) return
+    document.body.classList.add('touch'); input.enableTouch(); root = document.getElementById('touch-ui'); this.build()
+    root.addEventListener('pointerdown', down); addEventListener('pointermove', move); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => drop(e.pointerId))
+    root.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault() }, { passive: false })      // 不让浏览器弹出放大镜、选字，也不会在松手时误点到刚打开的面板
+    addEventListener('nexus-language-change', () => this.build())
+  },
+  build() {
+    const b = (act, key) => `<button class="tbtn" data-btn="${act}">${s(key)}</button>`
+    root.innerHTML = `<div id="move-zone" data-zone="move"></div><div id="look-zone" data-zone="look"></div><div id="board-zone" data-btn="board"></div><div id="joy-base"><div id="joy-knob"></div></div>
+      <div id="action-cluster">${b('fire', 'ctlFire')}${b('aim', 'ctlAim')}${b('jump', 'ctlJump')}${b('crouch', 'ctlCrouch')}${b('reload', 'ctlReload')}${b('swap', 'ctlSwitch')}</div>${b('pause', 'ctlPause')}`
+    base = root.querySelector('#joy-base'); knob = root.querySelector('#joy-knob')
+  },
+  /* 每帧一次：暂停时放开所有手指；阵亡时只是不起作用，没松开的摇杆重生后接着用 */
+  update() {
+    if (!this.enabled) return
+    if (game.state !== 'play' && fingers.size) release()
+    const on = game.state === 'play' && player.alive; if (on !== live) { live = on; fresh.clear(); root.classList.toggle('active', on) }
+    for (const e of root.querySelectorAll('.tbtn')) e.classList.toggle('on', this.on(e.dataset.btn) || !!lit[e.dataset.btn])
+  },
+  /* 开着的状态（瞄准、下蹲）让按钮保持亮着 */
+  light(state) { lit = state },
+  on(a) { if (!live) return false; if (dirs.has(a) || fresh.has(a)) return true; for (const f of fingers.values()) if (f.act === a) return true; return false },
+  hit: (a) => live && fresh.has(a),
+  end() { fresh.clear() },
+}
