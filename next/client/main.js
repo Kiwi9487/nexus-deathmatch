@@ -15,7 +15,8 @@ import { Audio, beats } from './audio.js'
 import { Alive } from './alive.js'
 import { CAST, loadAssets, loadMap, loadSkin, texturesOf } from './assets.js'
 import { Character } from './character.js'
-import { DeathCam, FREEZE } from './deathcam.js'
+import { Corpses } from './corpses.js'
+import { DeathCam, INSIDE, LEAVE } from './deathcam.js'
 import { Blood } from './blood.js'
 import { Effects, tracerOf } from './fx.js'
 import { Hurt } from './hurt.js'
@@ -41,7 +42,7 @@ for (const t of ['pointerup', 'touchend', 'keydown']) addEventListener(t, () => 
 const game = { state: 'load', pause }                       // touch.js 读取 state 与 pause()
 const avatar = { alive: false }
 const probes = new Probes()
-let five, lobby, stage, vm, fx, blood, hurt, alive, ses, kit, mapId, chars = [], body, poser, arsenal, slot = -1, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, dcam = new DeathCam(), tally = {}, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0, low = 0
+let five, lobby, stage, vm, fx, blood, hurt, alive, ses, kit, mapId, chars = [], body, poser, arsenal, slot = -1, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, dcam = new DeathCam(), corpses, tally = {}, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0, low = 0
 
 const ui = new UI(document.getElementById('ui'), {
   click: () => { audio.start(); audio.play('click', { bus: 'ui', gain: 0.6 }) },
@@ -86,6 +87,7 @@ async function boot() {
     const [a, m] = await Promise.all([loadAssets(stage.q, (p) => { pa = p; show() }, undefined, [...prefs.loadout, 'knife']), loadMap(place(), layoutOf(place()), stage.q, probes, (p) => { pm = p; show() })])
     kit = { ...a, probes }; arsenal = a.arsenal; vm = new ViewModel(kit, stage.q, stage.view); fx = new Effects(stage.scene, vm.flashTex); blood = new Blood(stage.scene, glow, a.blood); hurt = stage.hurt = new Hurt(blood.map); alive = new Alive(stage.scene, stage.q, stage.suns[0]); ses = new LocalSession()
     five = new Bomb({ ui, audio, stage, fx, kit, probes, amb, skin: (id) => skinOf(id - 2)?.id }); ui.five = five
+    corpses = new Corpses({ max: stage.q.post ? 8 : 4, make: () => { const c = new Character(kit, stage.q); stage.scene.add(c.root); c.ground = (x, z, y) => ses.world.groundAt(x, z, y); c.rimU.value.set(...RIM[opt.rim], 0); return c } })
     body = new Character(kit, stage.q, true); body.root.visible = false; stage.scene.add(body.root)
     input.attach(canvas); touch.init({ game, player: avatar })
     pick(stage.q.tex === 'hi' ? 3 : 2); await enter(m, place())
@@ -116,10 +118,11 @@ async function skins() {
 /* 进入一张已下载的地图：换场景、碰撞与导航，补足敌人，预编译着色器并各画一帧，避免第一次开枪时卡顿 */
 async function enter(m, id) {
   const map = layoutOf(id); mapId = id; stage.setMap(m); blood.u.sun.value.set(...m.view.sun.slice(1)).multiplyScalar(m.view.sun[0]); lobby ||= new Lobby(stage); lobby.set(map.menu); audio.scene(map.sound); ses.setMap(map); resize()
-  while (chars.length < (map.mode === 'bomb' ? 9 : Math.max(...map.enemies))) { const c = new Character(kit, stage.q); stage.scene.add(c.root); chars.push(c) }
-  for (const c of [...chars, body]) c.ground = (x, z, y) => ses.world.groundAt(x, z, y)                        // 上楼梯时脚踩在台阶上
+  while (chars.length < (map.mode === 'bomb' ? 9 : Math.max(...map.enemies))) chars.push(corpses.take()); corpses.fill()
+  body.ground = (x, z, y) => ses.world.groundAt(x, z, y)                        // 上楼梯时脚踩在台阶上
   apply(); dress(); poser = chars[0]; IDLE.pos = [map.menu.at[0], map.floorAt?.(...map.pose) || 0, map.menu.at[1]]
   for (const c of [...chars, body]) c.root.visible = true
+  chars[0].shield(1); chars[0].detail(3)                                         // 护膜的着色器也先编译好
   // 贴图在载入时就分批传进显存：打起来不会边走边传，内存里的副本也能马上释放
   for (let i = 0; i < m.textures.length; i++) { stage.r.initTexture(m.textures[i]); if (i % 12 === 11) await new Promise((r) => setTimeout(r)) }
   await stage.warm(); ui.loading(0.97)
@@ -127,7 +130,7 @@ async function enter(m, id) {
   blood.burst({ raycast: (o, d, m) => ({ t: m, n: null }) }, [0, -5, 0], [1, 0, 0], 'body', [1, 1, 1]); blood.update(0.001); hurt.hit(1, 0, 1, true); hurt.update(0.001, 1, true, 0)
   vm.equip('knife'); for (const t of texturesOf(vm.m.group)) stage.r.initTexture(t)
   menuScene(0.016); vm.update({ gun: prefs.loadout[0], mag: 1, pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, crouch: 0, ads: 0, ground: true, reloadT: 0, equipT: 0 }, { dx: 0, dy: 0 }, stage.camera, 0.016, 0)
-  stage.render(0, { showView: true, casters: [poser.root, body.root], near: poser.root.position }); fx.clear(); blood.clear(); hurt.wipe(true); vm.flash = 0
+  chars[0].shield(1); chars[0].detail(3); vm.shield(1); stage.render(0, { showView: true, casters: [poser.root, body.root], near: poser.root.position }); fx.clear(); blood.clear(); hurt.wipe(true); vm.flash = 0; chars[0].shield(0); vm.shield(0)
 }
 async function switchMap(id) {
   if (game.state !== 'menu' || id === mapId) return
@@ -143,7 +146,7 @@ function resize() { stage?.resize(innerWidth, innerHeight, opt.res) }
 function apply(k) {
   audio.volumes(); ui.rev++; if (k === 'res' || k === 'adapt' || k === 'all') resize(); if (k === 'full' || k === 'all' && document.fullscreenElement && !touch.enabled) fullscreen(opt.full)
   const b = document.documentElement.style; b.setProperty('--hud', opt.hud); b.setProperty('--btn', opt.btnSize); b.setProperty('--btn-a', opt.btnAlpha)
-  for (const c of chars) c.rimU.value.set(...RIM[opt.rim], c.rimU.value.w)
+  for (const c of [...chars, ...corpses.free, ...corpses.list]) c.rimU.value.set(...RIM[opt.rim], c.rimU.value.w)
 }
 addEventListener('resize', resize)
 addEventListener('orientationchange', () => setTimeout(resize, 250))
@@ -151,15 +154,15 @@ addEventListener('orientationchange', () => setTimeout(resize, 250))
 /* ---------- 流程 ---------- */
 function toMenu() {
   keep.clear()
-  five.stop(); game.state = 'menu'; avatar.alive = false; ui.battle(false); ui.el.panel.hidden = ui.el.ask.hidden = true; ui.menu(true); fx.clear(); blood.clear(); hurt.wipe(true)
+  five.stop(); corpses.clear(chars); game.state = 'menu'; avatar.alive = false; ui.battle(false); ui.el.panel.hidden = ui.el.ask.hidden = true; ui.menu(true); fx.clear(); blood.clear(); hurt.wipe(true)
   chars.forEach((c, i) => { c.revive(); c.root.visible = i === 0 }); body.root.visible = false; stage.dead = 0; U.nxChars.value.forEach((v) => { v.w = 0 })
   if (document.pointerLockElement) document.exitPointerLock()
 }
 /* back：崩溃前记下的对局状态，有就从那里接着打 */
 function start(back) {
-  slot = -1; picking = rise = false; const bomb = prefs.mode === 'bomb'
+  corpses.clear(chars); corpses.keep = prefs.mode === 'bomb'; slot = -1; picking = rise = false; const bomb = prefs.mode === 'bomb'
   if (bomb) ses.startRounds({ name: s('you'), mates: NAMES.slice(0, 4), enemies: NAMES.slice(4, 9), level: prefs.level, first: prefs.long ? 13 : 7, atk: Math.random() < 0.5 ? 0 : 1 }, back)
-  else ses.start({ name: s('you'), enemies: back ? back.players.slice(1).map((p) => p.name) : NAMES.slice(0, enemies()), load: prefs.loadout }, back); body.revive(); body.ghost(false); slot = -1; low = 0
+  else ses.start({ name: s('you'), enemies: back ? back.players.slice(1).map((p) => p.name) : NAMES.slice(0, enemies()), load: prefs.loadout }, back); body.revive(); slot = -1; low = 0
   chars.forEach((c, i) => { c.revive(); c.root.visible = i < ses.state.players.length - 1 })
   look.yaw = ses.me.yaw; look.pitch = back ? ses.me.pitch : 0; latch = 0; camS = { step: 0, dead: 0, fov: 70 }; count = 0; fx.clear(); blood.clear(); hurt.wipe(true)
   tally = {}; ui.menu(false); ui.el.panel.hidden = true; ui.battle(true); if (bomb) five.start(ses, layoutOf(mapId)); else five.stop(); dress(); audio.fresh(); audio.clear()
@@ -308,11 +311,12 @@ function bleed(e, who, mine, c) {
 }
 function react(e) {
   // 5v5 里自己倒下后看的是队友：他开枪、换弹、中弹都当成第一视角来表现
-  const self = ses.me, me = five.on && e.t !== 'kill' ? five.eye() : self, mine = e.id === me.id, who = ses.state.players[e.id - 1], c = mine ? null : chars[e.id - 2], name = (id) => (id === self.id ? s('you') : ses.state.players.find((p) => p.id === id).name)
+  const self = ses.me, me = e.t !== 'kill' ? viewer() : self, mine = e.id === me.id, who = ses.state.players[e.id - 1], c = mine ? null : chars[e.id - 2], name = (id) => (id === self.id ? s('you') : ses.state.players.find((p) => p.id === id).name)
   const at = (p, o = {}) => ({ pos: p, muffle: covered(p) ? 1500 : 0, ...o })
-  if (five.on && five.react(e, at)) { if (e.t === 'round') { dress(); fx.clear(); blood.clear(); hurt.wipe(true) } return }
+  if (five.on && five.react(e, at)) { if (e.t === 'round') { corpses.clear(chars); dress(); fx.clear(); blood.clear(); hurt.wipe(true) } return }
   const own = (o, p = who?.pos) => (mine ? o : at(p, { ...o, gain: (o.gain || 1) * 1.6 }))
   if (e.t === 'shot') {
+    strafe(e)
     const from = new THREE.Vector3(), w = WEAPONS[e.gun], quiet = w.loud < 20
     if (mine) {
       vm.fire(e.i); vm.muzzle(stage.camera, stage.vcam, from); audio.shot(e.gun); fx.light(from, quiet ? 0.4 : 1.5); body.fire(); fx.smoke(from, V(e.dir), quiet ? 0.45 : w.pellets > 1 || vm.L.kick > 2 ? 2.2 : 1, amb(e.from), me.ads, camS.heat, new THREE.Vector3(opt.side === 'left' ? -1 : 1, 0.3, 0).applyQuaternion(stage.camera.quaternion)); camS.heat = Math.min(9, (camS.heat || 0) + (w.interval > 0.4 ? 3 : 1)); camS.cool = 0
@@ -338,11 +342,13 @@ function react(e) {
   } else if (e.t === 'kill') {
     if (e.by) ui.kill(name(e.by), name(e.id), e.zone === 'head', e.by === me.id, e.gun, five.on && (ses.state.players[e.by - 1].team === me.team ? 'us' : 'them'))
     if (e.by === me.id) { ui.killed(name(e.id), e.zone === 'head', me.streak, beats(me.streak)); audio.kill(me.streak, e.zone === 'head'); if (navigator.vibrate) navigator.vibrate(beats(me.streak) ? [45, 80, 45, 220, 45, 65, 220] : me.streak > 2 ? [30, 30, 45] : 35) }
-    if (c) { c.root.visible = true; c.update(who, 0, time); c.die(ses.world, who, e.dir, e.zone); c.pool = 0.9; audio.play('body', at(who.pos, { gain: 0.9, delay: 0.42 })) } else {
-      camS.dead = 0.0001; camS.killer = e.by; camS.shut = camS.out = false; camS.how = { gun: e.gun, head: e.zone === 'head' }; camS.tally = { ...tally[e.by] }; body.pool = 0.9; audio.fall(e.zone === 'head')
-      const w = { ...who, yaw: look.yaw, pitch: look.pitch }; body.update(w, 0, time); body.die(ses.world, w, e.dir, e.zone); dcam.start(stage.camera, body.P.pel.p, ses.state.players.find((p) => p.id === e.by), e.dir, e.zone === 'head', ses.world)
+    const by = ses.state.players[e.by - 1], how = { gun: e.gun || 'c4', zone: e.zone || 'body', at: e.at, heavy: !!by?.swing?.k, dist: by ? Math.hypot(by.pos[0] - who.pos[0], by.pos[2] - who.pos[2]) : 3 }
+    if (c) { c.root.visible = true; c.update(who, 0, time); c.die(ses.world, who, e.dir, how); corpses.add(c); lie(c); audio.play('body', at(who.pos, { gain: 0.9, delay: 0.42 })) } else {
+      camS.dead = 0.0001; camS.killer = e.by; camS.how = { gun: e.gun, head: e.zone === 'head' }; camS.tally = { ...tally[e.by] }; camS.shut = camS.out = false; audio.fall(e.zone === 'head')
+      const w = { ...who, yaw: look.yaw, pitch: look.pitch }, b = camS.corpse = corpses.take(body.skin); b.revive(); b.hurts = body.hurts; b.update(w, 0, time); b.die(ses.world, w, e.dir, how); corpses.add(b); lie(b); dcam.start(stage.camera, b, by && by !== who ? by : null, e.dir, e.zone === 'head', ses.world)
       audio.play('body', { gain: 0.8, delay: 0.3 }) }
-  } else if (e.t === 'spawn') { if (e.id !== self.id) { chars[e.id - 2].revive(); delete tally[e.id] } else { tally = {}; body.revive(); body.ghost(false); ui.fallen(null); ui.blink(); audio.clear(); look.yaw = five.on ? (me.team === ses.state.rd.atk ? -Math.PI / 2 : Math.PI / 2) : me.yaw; look.pitch = 0; camS.dead = 0; camS.step = 0; hurt.wipe(true); audio.play('gear', { gain: 0.8 }); audio.play('draw', { gain: 0.6, delay: 0.1 }) } } else if (e.t === 'step') {
+    if (five.on) five.fell(who, c || camS.corpse)
+  } else if (e.t === 'spawn') { if (e.id !== self.id) { rise1(e.id - 2); delete tally[e.id] } else { tally = {}; body.revive(); camS.corpse = null; ui.fallen(null); ui.blink(); audio.clear(); look.yaw = five.on ? (me.team === ses.state.rd.atk ? -Math.PI / 2 : Math.PI / 2) : me.yaw; look.pitch = 0; camS.dead = 0; camS.step = 0; hurt.wipe(true); audio.play('gear', { gain: 0.8 }); audio.play('draw', { gain: 0.6, delay: 0.1 }) } } else if (e.t === 'step') {
     const m = ground(e.pos), wet = wetAt(e.pos), n = wet ? 'stepWet' : m === 'metal' ? 'stepMetal' : m === 'wood' ? 'stepWood' : 'step'
     if (wet && e.loud) fx.splash(e.pos, amb(e.pos), 0.35)
     audio.play(n, mine ? { gain: e.loud ? 0.32 : 0.1 } : at(e.pos, { gain: e.loud ? 1.8 : 0.35 })); if (e.loud && Math.random() < 0.6) audio.play('gear', mine ? { gain: 0.14 } : at(e.pos, { gain: 0.4 }))
@@ -357,6 +363,21 @@ function react(e) {
   else if (e.t === 'climb') audio.play('climb', mine ? { gain: 0.6 } : at(who.pos, { gain: 1.3 }))
   else if (e.t === 'go') { audio.play('go', { bus: 'ui', gain: 0.6 }); count = -1 } else if (e.t === 'end') finish()
 }
+/* 尸体刚倒下：血从伤口流出来（blood.js），以后都跟着它走 */
+function lie(c) { c.pool = 0.9 }
+/* 复活：死斗里尸体还躺着，就换一个新的角色上场 */
+function rise1(i) {
+  const c = chars[i]; if (!c.dead) return c.revive(); if (five.on) corpses.drop(c); else if (corpses.list.includes(c)) { const n = corpses.take(c.next || c.skin); if (n === c) corpses.drop(c); chars[i] = n; n.rimU.value.copy(c.rimU.value); c.rimU.value.w = 0; if (poser === c) poser = n }
+  chars[i].revive(); chars[i].setVisible(true)
+}
+/* 现在从谁的眼睛里看：活着是自己；阵亡后镜头飞到了就是击杀者；5v5 里再往后是队友 */
+const hunter = () => (camS.dead && !dcam.lost && camS.killer ? ses.state.players.find((p) => p.id === camS.killer && p.alive) : null)
+function viewer() { const h = camS.dead && dcam.inside && hunter(); return h || (five.on ? five.eye() : ses.me) }
+/* 子弹扫到地上的尸体：身体会动一下，也会溅血 */
+function strafe(e) {
+  if (!corpses.list.length) return
+  for (const r of [e, ...(e.more || [])]) { const d = r.dir, o = e.from, l = Math.hypot(r.to[0] - o[0], r.to[1] - o[1], r.to[2] - o[2]), h = corpses.ray(o, d, l); if (!h) continue; const at = o.map((v, i) => v + d[i] * h.t), w = WEAPONS[e.gun]; h.c.poke(at, d, w.cls === 'sniper' ? 2.6 : w.pellets > 1 ? 0.5 : 1.1); fx.body(at, d, 'body', amb(at)); if (opt.blood) blood.burst(ses.world, at, d, 'body', glow(V(at), UP), 0.45, false) }
+}
 const won = () => ses.state.winner === (five.on ? ses.me.team : ses.me.id)
 function finish() { game.state = 'end'; keep.clear(); audio.play(won() ? 'win' : 'lose', { bus: 'ui', gain: 0.7, delay: 0.5, fixed: true }); avatar.alive = false; if (document.pointerLockElement) document.exitPointerLock(); setTimeout(() => { if (game.state === 'end') { ui.battle(false); ui.result(ses.me, ses.state, five) } }, five.on ? 2200 : 900) }
 
@@ -364,8 +385,10 @@ function finish() { game.state = 'end'; keep.clear(); audio.play(won() ? 'win' :
 /* 离镜头最近的几个角色在脚下留接触阴影 */
 function contacts(list, eye) {
   const N = U.nxChars.value; N.forEach((v) => { v.w = 0 })
-  list.map((c) => ({ c, d: c.root.position.distanceToSquared(eye) })).sort((a, b) => a.d - b.d).slice(0, N.length).forEach(({ c }, i) => { const p = c.dead ? c.P.pel.p : c.root.position; N[i].set(p.x, p.y - (c.dead ? 0.12 : 0), p.z, 1) })
+  list.map((c) => ({ c, d: c.root.position.distanceToSquared(eye) })).sort((a, b) => a.d - b.d).slice(0, N.length).forEach(({ c }, i) => { const p = c.root.position; N[i].set(p.x, p.y - (c.dead ? 0.12 : 0), p.z, c.dead ? 1 - c.goneU.value : 1) })
 }
+/* 护膜还剩多少：最后三分之一秒散开 */
+const guard = (p) => (p.alive && p.invuln > 0 && ses.state.phase === 'live' ? clamp(p.invuln / 0.33, 0, 1) : 0)
 const V3 = new THREE.Vector3(), FACE = new THREE.Vector3()
 const mid = (p, t) => (!p.prev ? { ...p } : { ...p, pos: [lerp(p.prev.x, p.pos[0], t), lerp(p.prev.y, p.pos[1], t), lerp(p.prev.z, p.pos[2], t)], crouch: lerp(p.prev.crouch, p.crouch, t), ads: lerp(p.prev.ads, p.ads, t), low: lerp(p.prev.low, p.low, t), swing: p.swing && { ...p.swing, t: Math.max(0, p.swing.t - (1 - t) / 64) }, climb: p.climb && { ...p.climb, t: p.climb.t - (1 - t) / 64 }, yaw: p.prev.yaw + wrap(p.yaw - p.prev.yaw) * t, pitch: lerp(p.prev.pitch, p.pitch, t), recP: lerp(p.prev.recP, p.recP, t), recY: lerp(p.prev.recY, p.recY, t) })
 /* 自己换弹、举枪时的机械声，由手部动作在碰到零件的那一刻触发 */
@@ -391,58 +414,65 @@ function battle(dt, over) {
   if (game.state !== 'pause') { t = ses.advance(dt, command, settle); if (ses.me.ads > 0.6 && !camS.scoped && gunOf(ses.me).scope) audio.play('scope', { gain: 0.5 }); camS.scoped = ses.me.ads > 0.6; for (const e of ses.drain()) react(e) }
   if (game.state === 'pause') { dt = 0; t = ses.acc * 64 }
   avatar.alive = me.alive; if (me.alive && picking) { picking = false; ui.picks(false) }
-  if (five.on) { if (five.follow(dt, me.alive ? 0 : camS.dead ? dcam.t : 9)) { if (!me.alive) { camS.dead = 0; camS.y = undefined; camS.step = 0; body.revive(); body.ghost(false); ui.fallen(null); ui.blink(); stage.hurt = 0; audio.clear() } } me = five.eye() }
+  if (five.on) { if (five.follow(dt, me.alive ? 0 : camS.dead ? dcam.t : 9, dcam.stay)) { if (!me.alive) { camS.dead = 0; camS.y = undefined; camS.step = 0; ui.fallen(null); ui.blink(); audio.clear() } } me = five.eye() }
+  // 阵亡后：镜头离开身体时，目标就是击杀者的第一视角；飞进他眼睛以后，手里的枪、准星、声音也都换成他的
+  const hunt = hunter(), fly = !!hunt && dcam.t + dt >= LEAVE; if (fly) { if (!camS.fly) { camS.fly = true; camS.y = undefined; camS.step = 0 } me = hunt } else camS.fly = false
   const watch = me !== ses.me, m = mid(me, t), gaze = watch ? { yaw: m.yaw, pitch: m.pitch } : look
   if (me.use) m.low = 1
   // 镜头：台阶平滑、后坐力直接作用于视线，准星指哪打哪
   camS.step = damp(camS.step + (me.ground && Math.abs(m.pos[1] - (camS.y ?? m.pos[1])) > 0.03 && Math.abs(m.pos[1] - (camS.y ?? 0)) < 0.5 ? (camS.y - m.pos[1]) : 0), 0, 14, dt); camS.y = m.pos[1]
   cam.position.set(m.pos[0], m.pos[1] + eyeHeight(m) + clamp(camS.step, -0.4, 0.4) + vm.land.x * 0.25, m.pos[2])
   let zoom = 1
-  if (camS.dead && body.dead) {
-    camS.dead += dt; const q = ses.state.players.find((p) => p.id === camS.killer); body.update(m, dt, time); zoom = dcam.update(dt, cam, body, q && mid(q, t))
-    if (dcam.out && !camS.out) { camS.out = true; body.ghost(true); hurt.wipe() }
-    if (dcam.t > FREEZE && !dcam.lost && !camS.shut) { camS.shut = true; audio.play('freeze', { bus: 'ui', gain: 0.85 }) }
-  }
-  if (!camS.dead) cam.rotation.set(gaze.pitch + m.recP * RAD * (me.alive ? 1 : 0), gaze.yaw + m.recY * RAD * (me.alive ? 1 : 0), 0, 'YXZ')
+  if (!camS.dead || fly) cam.rotation.set(gaze.pitch + m.recP * RAD * (me.alive ? 1 : 0), gaze.yaw + m.recY * RAD * (me.alive ? 1 : 0), 0, 'YXZ')
   // 奔跑、滑铲、攀爬时镜头跟着身体走：视野略微张开，滑铲侧倾，攀爬时先抬头再压过边沿；晃动幅度跟随“镜头晃动”设置
   { const al = me.alive, q = clamp(1 - m.ads * 1.4, 0, 1), cl = al && m.climb ? clamp(m.climb.t / m.climb.T, 0, 1) : 0, B = vm.bobA * opt.bob * q
     camS.wide = damp(camS.wide || 0, !al ? 0 : me.slide ? 1.5 : me.run, 7, dt); camS.tilt = damp(camS.tilt || 0, al && me.slide ? 1 : 0, me.slide ? 10 : 7, dt); camS.jog = damp(camS.jog || 0, al ? me.run : 0, 8, dt)
-    if (!camS.dead) { const j = camS.jog * B; cam.rotation.z += camS.tilt * 0.052 * q + Math.sin(vm.bob) * 0.0065 * j + Math.sin(cl * Math.PI) * 0.055 * opt.bob; cam.rotation.x += (Math.sin(cl * Math.PI * 2) * 0.05 - Math.sin(cl * Math.PI) * 0.20 * clamp(1 + gaze.pitch * 1.2, 0, 1)) * Math.min(1, opt.bob) + Math.sin(vm.bob * 2) * 0.0022 * j; cam.position.y -= Math.abs(Math.sin(vm.bob)) * 0.018 * j } }
-  cam.rotation.z += hurt.update(dt, me.hp, me.alive, time)
-  const b = baseFov(), a = m.ads * m.ads * (3 - 2 * m.ads)
+    if (!camS.dead || fly) { const j = camS.jog * B; cam.rotation.z += camS.tilt * 0.052 * q + Math.sin(vm.bob) * 0.0065 * j + Math.sin(cl * Math.PI) * 0.055 * opt.bob; cam.rotation.x += (Math.sin(cl * Math.PI * 2) * 0.05 - Math.sin(cl * Math.PI) * 0.20 * clamp(1 + gaze.pitch * 1.2, 0, 1)) * Math.min(1, opt.bob) + Math.sin(vm.bob * 2) * 0.0022 * j; cam.position.y -= Math.abs(Math.sin(vm.bob)) * 0.018 * j } }
+  corpses.update(dt, (c) => chars.includes(c))
+  if (camS.dead && camS.corpse) {
+    camS.dead += dt; zoom = dcam.update(dt, cam, { alive: !!hunt, corpse: chars[camS.killer - 2] })
+    if (dcam.out && !camS.out) { camS.out = true; hurt.wipe() }
+    if (dcam.t > LEAVE && !dcam.lost && !camS.shut) { camS.shut = true; audio.play('freeze', { bus: 'ui', gain: 0.85 }) }
+    if (fly && dcam.inside) { const w = gunOf(me); m.equipT = Math.max(m.equipT, w.equip * clamp(1 - (dcam.t - INSIDE + 0.1) / 0.42, 0, 1)) }      // 进到他眼里时，枪从下面举上来
+  }
+  const eyes = me.alive && (!camS.dead || fly && dcam.inside), seen = eyes ? me : ses.me; ui.dim(camS.dead ? dcam.dark : 0)      // eyes：现在是第一人称
+  cam.rotation.z += hurt.update(dt, camS.dead ? 0 : me.hp, me.alive && !camS.dead, time)
+  const b = baseFov(), a = m.ads * m.ads * (3 - 2 * m.ads) * (fly ? clamp((dcam.u - 0.8) / 0.2, 0, 1) : 1)
   camS.fov = 2 * Math.atan(Math.tan(b * RAD / 2) / lerp(1, gunOf(me).adsZoom, me.alive ? a : 0) * zoom * (1 + 0.032 * camS.wide * (1 - a))) / RAD; cam.fov = camS.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld()
   stage.vcam.fov = lerp(54, 50, a); stage.vcam.updateProjectionMatrix()
   if (keys.hit('inspect') && me.alive && !watch) vm.startInspect()
-  if (!over.show) vm.update({ ...m, yaw: gaze.yaw }, mv, cam, dt, time)
+  if (!over.show) { vm.update({ ...m, yaw: gaze.yaw }, mv, cam, dt, time); vm.shield(guard(me)) }
   if (camS.heat > 0 && dt) {
     if (!gunOf(me).mag) camS.heat = 0; camS.cool += dt; if (camS.cool > 0.18) { if (camS.heat > 4 && me.alive && !over.show && m.ads < 0.5 && (camS.puff = (camS.puff || 0) - dt) <= 0) { camS.puff = 0.045; const q = new THREE.Vector3(); vm.muzzle(cam, stage.vcam, q); fx.wisp(q, amb(m.pos), Math.min(1, (camS.heat - 4) / 3)) } camS.heat -= dt * 3.5 }
   }
-  for (const k of vm.cues.splice(0)) { const [n, g, r = 1] = CUE[k]; audio.part(n, gunOf(ses.me).id, { gain: g, rate: r }) }
+  for (const k of vm.cues.splice(0)) { const [n, g, r = 1] = CUE[k]; audio.part(n, gunOf(me).id, { gain: g, rate: r }) }
   // 自己的身体：低头能看见腿，影子投在地上。身体略微后移，不挡视线
-  const feet = clamp(-cam.rotation.x, 0, 1.4), back = 0.17 + feet * 0.12, casters = []
-  body.root.visible = me.alive || body.dead; if (body.dead) casters.push(body.root)
-  if (me.alive) { body.update({ ...m, yaw: gaze.yaw, pitch: gaze.pitch, pos: [m.pos[0] + Math.sin(gaze.yaw) * back, m.pos[1] + camS.step, m.pos[2] + Math.cos(gaze.yaw) * back] }, dt, time); casters.push(body.root) }
+  const feet = clamp(-cam.rotation.x, 0, 1.4), back = 0.17 + feet * 0.12, cast = []
+  body.root.visible = eyes
+  if (eyes) { body.update({ ...m, yaw: gaze.yaw, pitch: gaze.pitch, pos: [m.pos[0] + Math.sin(gaze.yaw) * back, m.pos[1] + camS.step, m.pos[2] + Math.cos(gaze.yaw) * back] }, dt, time); cast.push(body) }
   // 敌人
   const show = foe && model(cam)
   ses.state.players.forEach((p, i) => {
     if (!i) return
-    const c = chars[i - 1]; if (show?.i === i) { c.update(show.s, real, time); c.rimU.value.w = opt.rim === 'off' ? 0 : 0.5; c.detail(3); c.root.visible = true; casters.push(c.root); return }
-    if (five.on) { const h = p === me && p.alive; if (!c.dead || h) c.root.visible = !h } c.rimU.value.set(...(five.on && five.rim(p) || RIM[opt.rim]), c.rimU.value.w); c.update(p.use?.k === 'defuse' || huddle(p, ses.state.players) ? { ...mid(p, t), low: 1 } : mid(p, t), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); const far = c.root.position.distanceTo(cam.position); c.detail(far * cam.fov / baseFov(), far < 3 || V3.copy(c.root.position).sub(cam.position).dot(cam.getWorldDirection(FACE)) > far * 0.3); if (c.root.visible) casters.push(c.root)
+    const c = chars[i - 1]; if (show?.i === i) { c.update(show.s, real, time); c.rimU.value.w = opt.rim === 'off' ? 0 : 0.5; c.detail(3); c.root.visible = true; cast.push(c); return }
+    if (c.dead) return                                        // 倒下的归 corpses 管
+    c.root.visible = p.alive && !(eyes && p === me); c.shield(guard(p)); c.rimU.value.set(...(five.on && five.rim(p) || RIM[opt.rim]), c.rimU.value.w); c.update(p.use?.k === 'defuse' || huddle(p, ses.state.players) ? { ...mid(p, t), low: 1 } : mid(p, t), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); const far = c.root.position.distanceTo(cam.position); c.detail(far * cam.fov / baseFov(), far < 3 || V3.copy(c.root.position).sub(cam.position).dot(cam.getWorldDirection(FACE)) > far * 0.3); if (c.root.visible) cast.push(c)
   })
-  contacts(casters.map((r) => (r === body.root ? body : chars.find((c) => c.root === r))), cam.position); if (five.on) casters.push(...five.shadows())
-  fx.update(dt, me.alive ? vm.muzzle(cam, stage.vcam, MUZZLE) : null); audio.listener(cam); audio.space(openness(cam.position), dt); if (dt) audio.life(dt, cam.position)
-  low = me.alive && me.hp <= 35 ? low - dt : 0; if (low < 0) { low = 0.95; audio.play('beat', { gain: 0.55 }); hurt.beat() }
-  blood.update(dt); for (const c of [...chars, body]) if (c.dead && c.pool > 0 && (c.pool -= dt) <= 0 && opt.blood) blood.pool(ses.world, c.P.chest.p.clone().lerp(c.P.pel.p, 0.35), 1.35 + Math.random() * 0.35)      // 倒下躺稳后，身下洇开一滩
-  stage.dead = damp(stage.dead, me.alive ? 0 : 0.2, 9, dt)
+  for (const c of corpses.list) { const far = c.root.position.distanceTo(cam.position), ahead = V3.copy(c.root.position).sub(cam.position).dot(cam.getWorldDirection(FACE)); c.rimU.value.w = 0; c.setVisible(c.goneU.value < 1 && ahead > -1.6 && !(c === camS.corpse && camS.dead && !dcam.out && !dcam.inside)); c.detail(far * cam.fov / baseFov()); if (c.goneU.value < 0.5) cast.push(c) }
+  const casters = cast.map((c) => c.root); contacts(cast, cam.position); if (five.on) casters.push(...five.shadows())
+  fx.update(dt, eyes ? vm.muzzle(cam, stage.vcam, MUZZLE) : null); audio.listener(cam); audio.space(openness(cam.position), dt); if (dt) audio.life(dt, cam.position)
+  low = me.alive && !camS.dead && me.hp <= 35 ? low - dt : 0; if (low < 0) { low = 0.95; audio.play('beat', { gain: 0.55 }); hurt.beat() }
+  blood.update(dt); for (const c of corpses.list) if (c.pool > 0 && (c.pool -= dt) <= 0 && opt.blood) blood.pool(ses.world, c.P.chest.p.clone().lerp(c.P.pel.p, 0.35), 1.35 + Math.random() * 0.35)      // 倒下躺稳后，身下洇开一滩
+  stage.dead = damp(stage.dead, eyes ? 0 : 0.2, 9, dt)
   // 界面
   const gap = gunOf(me).light ? innerHeight * 0.007 : Math.tan(spreadDeg(me) * RAD) / Math.tan(cam.fov * RAD / 2) * innerHeight / 2
-  ui.frame(me, ses.state, { ads: m.ads, gap, yaw: cam.rotation.y, pos: cam.position }, dt)
+  ui.frame(five.on ? seen : ses.me, ses.state, { by: seen, ads: m.ads, gap, yaw: cam.rotation.y, pos: cam.position }, dt)
   const cd = Math.ceil(ses.state.phaseT)
-  if (ses.state.phase === 'countdown') { if (cd !== count) { count = cd; audio.play('beep', { bus: 'ui', gain: 0.8 }) } ui.ready(cd) } else if (five.on) { const q = !ses.me.alive && camS.dead && dcam.t > 0.35 && camS.how?.gun ? ses.state.players.find((p) => p.id === camS.killer) : null; ui.fallen(q, camS.tally, q && { ...camS.how, lost: dcam.lost }, false) } else if (!me.alive && game.state !== 'end') { ui.fallen(dcam.t > 0.35 ? ses.state.players.find((p) => p.id === me.killer) : null, camS.tally, { ...camS.how, lost: dcam.lost }, me.respawnT < MATCH.respawn - MATCH.skip); const on = dcam.t > 0.35; if (on !== picking) { picking = on; ui.picks(on) } ui.big('') } else ui.big('')
+  if (ses.state.phase === 'countdown') { if (cd !== count) { count = cd; audio.play('beep', { bus: 'ui', gain: 0.8 }) } ui.ready(cd) } else if (five.on) { const q = !ses.me.alive && camS.dead && dcam.t > 0.35 && camS.how?.gun ? ses.state.players.find((p) => p.id === camS.killer) : null; ui.fallen(q, camS.tally, q && { ...camS.how, lost: dcam.lost }, false) } else if (!ses.me.alive && game.state !== 'end') { const me = ses.me; ui.fallen(dcam.t > 0.35 ? ses.state.players.find((p) => p.id === me.killer) : null, camS.tally, { ...camS.how, lost: dcam.lost }, me.respawnT < MATCH.respawn - MATCH.skip, me.respawnT); const on = dcam.t > 0.35; if (on !== picking) { picking = on; ui.picks(on) } ui.big('') } else ui.big('')
   ui.board(keys.on('board'), ses.state, ses.me, five); if (five.on) five.frame(dt, cam, game.state === 'play')
-  const scoped = gunOf(me).scope && m.ads > 0.72, ahead = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
+  const scoped = eyes && gunOf(me).scope && m.ads > 0.72, ahead = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
   alive.update(dt); stage.look(probes, dt)
-  stage.render(time, { showView: me.alive && !scoped && !over.veil && !foe, casters, near: new THREE.Vector3(m.pos[0], m.pos[1] + 0.6, m.pos[2]), far: new THREE.Vector3(m.pos[0], m.pos[1] + 1, m.pos[2]).addScaledVector(ahead, 9), ...over })
+  stage.render(time, { showView: eyes && !scoped && !over.veil && !foe, casters, near: camS.dead && !eyes && camS.corpse ? camS.corpse.root.position.clone() : new THREE.Vector3(m.pos[0], m.pos[1] + 0.6, m.pos[2]), far: new THREE.Vector3(m.pos[0], m.pos[1] + 1, m.pos[2]).addScaledVector(ahead, 9), ...over })
 }
 const IDLE = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, crouch: 0, ads: 0, ground: true, reloadT: 0 }
 /* 主菜单的镜头：人物胯部以上占满右半边，侧身抱枪、看着镜头；机位和站位每张地图单独选（core/maps 的 menu），左边要留出干净的背景放标题。
@@ -486,5 +516,5 @@ function step(dt, ms = 16) {
   if (ms < 250) stage.adapt(ms)
 }
 // 自动测试用的把手：冻结循环后可逐帧推进
-window.__nx = { frozen: false, step, game, look, input, rayPlayer, get ses() { return ses }, get five() { return five }, get stage() { return stage }, get vm() { return vm }, get chars() { return chars }, get body() { return body }, get blood() { return blood }, get hurt() { return hurt }, get lobby() { return lobby }, IDLE, prefs, ui, start, audio }
+window.__nx = { frozen: false, step, game, look, input, rayPlayer, get ses() { return ses }, get five() { return five }, get stage() { return stage }, get vm() { return vm }, get chars() { return chars }, get corpses() { return corpses }, get dcam() { return dcam }, get camS() { return camS }, get body() { return body }, get blood() { return blood }, get hurt() { return hurt }, get lobby() { return lobby }, IDLE, prefs, ui, start, audio }
 boot()

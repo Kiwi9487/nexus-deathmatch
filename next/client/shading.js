@@ -470,7 +470,7 @@ export const HAZE = `
 `
 
 /* 给标准材质装上样板的光照。mode: 'lightmap' | 'vertex' | 'probe' */
-export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, rimK = 1, spec = 2.4, solo = false, surface = false, wet = false, glass = false, sway = false, ssr = 0, ao = 0, body = '', slab = -1, bay = false, wound = null, gore = false } = {}) {
+export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, rimK = 1, spec = 2.4, solo = false, surface = false, wet = false, glass = false, sway = false, ssr = 0, ao = 0, body = '', slab = -1, bay = false, wound = null, gore = false, gone = null } = {}) {
   mat.defines = { ...mat.defines, NX_TAPS: taps, NX_SPEC: spec.toFixed(2), [{ lightmap: 'NX_LIGHTMAP', vertex: 'NX_VERTEX_IRR', probe: 'NX_PROBE' }[mode]]: '' }
   if (rim) mat.defines.NX_RIM = ''
   if (wet) mat.defines.NX_WET = ''
@@ -514,7 +514,12 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + STAIN_PARS + (body ? '' : ' uniform sampler2D nxNoise;')).replace('#include <lights_physical_fragment>', STAIN)
     }
   }
-  mat.customProgramCacheKey = () => (wound ? 'x' : '') + (gore ? 'k' : '') + mode + taps + spec + (rim ? 'r' + rimK : '') + (solo ? 's' + solo : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '') + (ao ? 'o' : '') + body + 'b' + slab + bay
+  // 尸体淡出：按像素随机一点点漏掉，不用改成半透明，遮挡关系不会乱
+  if (gone) {
+    const f = mat.onBeforeCompile
+    mat.onBeforeCompile = (s) => { f(s); s.uniforms.nxGone = gone; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float nxGone;').replace('#include <clipping_planes_fragment>', 'if (nxGone > 0.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) < nxGone * 1.02) discard;\n#include <clipping_planes_fragment>') }
+  }
+  mat.customProgramCacheKey = () => (gone ? 'd' : '') + (wound ? 'x' : '') + (gore ? 'k' : '') + mode + taps + spec + (rim ? 'r' + rimK : '') + (solo ? 's' + solo : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '') + (ao ? 'o' : '') + body + 'b' + slab + bay
   return mat
 }
 

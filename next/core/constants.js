@@ -12,10 +12,10 @@ export const BTN = {
 export const MATCH = {
   firstTo: 30,                            // 死斗：先拿到这么多击杀的人赢；时间到了就是击杀最多的人
   timeSec: 300,
-  respawn: 1.9,                           // 看完倒地和击杀者的镜头
-  skip: 0.8,                              // 过了这么久，重新按开火或跳跃就立刻重生
+  respawn: 3,                             // 阵亡后自动复活；够看完倒地，再从击杀者眼里看一会儿
+  skip: 0.5,                              // 过了这么久，重新按开火或跳跃就立刻复活
   pick: 12,                               // 阵亡后挑枪最多多等这么久
-  invuln: 1.0,
+  invuln: 1.0,                            // 复活后的无敌时间，一开火就结束；真人和 AI 一样
   countdown: CFG.match.countdown,
 }
 

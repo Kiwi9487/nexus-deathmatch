@@ -7,6 +7,7 @@ import { opt } from './options.js'
 import { refine } from './skin.js'
 import { patch, probeUniform } from './shading.js'
 import { rifleMaterial } from './character.js'
+import { shieldMaterial } from './shield.js'
 import { clamp, damp, lerp } from '../core/math.js'
 import { WEAPONS } from '../core/weapons.js'
 import { stride } from '../core/sim.js'
@@ -135,6 +136,12 @@ export class ViewModel {
   }
   /* 逐发装填时把枪翻过来，装弹口朝着自己 */
   _present(p, e, k) { const v = this.L.load; p.x += v[0] * k; p.y += v[1] * k; p.z += v[2] * k; e[0] += v[3] * k; e[1] += v[4] * k; e[2] += v[5] * k }
+  /* 复活后的无敌护膜：手和枪上也裹一层，自己看得见还剩多久 */
+  shield(k) {
+    if (!k && !this.film) return; const wrap = (root) => { const l = []; root.traverse((o) => { if (o.isMesh && !o.material.transparent) l.push(o) }); return l.map((o) => { const c = o.clone(false); if (o.isSkinnedMesh) c.skeleton = o.skeleton; c.material = this.film; c.renderOrder = 8; o.parent.add(c); return c }) }
+    this.film ||= shieldMaterial(this.shieldU = { value: 0 }, { swell: 0.0016, attr: 'normal' }); this.shieldU.value = k; if (k) { this.armFilm ||= wrap(this.arms); this.m.film ||= wrap(this.m.group) }
+    for (const o of [...(this.armFilm || []), ...(this.m.film || [])]) o.visible = k > 0
+  }
   onShell() { this.shellBack = 1; this._jolt(0.10, 0.35, 0.5) }
   onReload(empty) { this.shellBack = 0; this.empty = empty; this.rt = 0 }
   /* 手碰到枪的那一下：给弹簧一个冲量，枪会真的晃一晃 */

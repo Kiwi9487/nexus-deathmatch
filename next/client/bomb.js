@@ -56,13 +56,16 @@ export class Bomb {
   next(d = 1) { const l = this.mates().sort((a, b) => (a.id - b.id) * d), k = l.find((p) => (p.id - this.eyeId) * d > 0) || l[0]; if (k) this.eyeId = k.id; return !!k }
   get carrying() { return this.ses.sim.rules.carries(this.ses.me) }
   get watching() { return this.eyeId !== this.ses.me.id }
-  /* deathT：倒地镜头放了多久；返回 true 表示刚切到另一个人 */
-  follow(dt, deathT) {
+  /* deathT：倒地镜头放了多久，stay：放多久才转到队友；返回 true 表示刚切到另一个人 */
+  follow(dt, deathT, stay = 3) {
     const me = this.ses.me, was = this.eyeId
     if (me.alive) this.eyeId = me.id
-    else if (this.eyeId === me.id) { if (deathT > 3 || (deathT > 0.6 && this.skip)) this.next(this.skip || 1) } else if (!this.eye().alive) { this.wait += dt; if (this.wait > 1.3) { this.wait = 0; this.next() } } else { this.wait = 0; if (this.skip) this.next(this.skip) }
+    else if (this.eyeId === me.id) { if (deathT > stay || (deathT > 0.6 && this.skip)) this.next(this.skip || 1) } else if (!this.eye().alive) { this.wait += dt; if (this.wait > 1.3) { this.wait = 0; this.next() } } else { this.wait = 0; if (this.skip) this.next(this.skip) }
     this.skip = 0; return was !== this.eyeId
   }
+
+  /* 有人倒下：掉在地上的枪和尸体手里松开的是同一把，跟着它落地 */
+  fell(p, corpse) { const g = this.ses.state.rd.drops.findLast((g) => g.from === p.id && g.age < 0.1); if (g && corpse?.gunId === g.gun) { (this.falls ||= new Map()).set(g.uid, corpse); corpse.gun.visible = false } }
 
   /* ---------- 输入 ---------- */
   buyable() { return this.on && this.ses.state.phase === 'buy' && this.ses.me.alive }
@@ -182,6 +185,7 @@ export class Bomb {
       const root = new THREE.Group(), probe = probeUniform(); this.probes.sample(g.pos[0], g.pos[2], probe.value, g.pos[1]); for (const o of src.children) { const c = o.clone(); c.material = rifleMaterial(o.material, this.stage.q, probe); root.add(c) }
       root.rotation.set(0, g.uid * 2.4, Math.PI / 2, 'YXZ'); root.position.set(g.pos[0], g.pos[1] + 0.035, g.pos[2]); this.world.add(root); this.guns.set(g.uid, { root })
     }
+    if (this.falls) for (const [k, c] of this.falls) { const r = this.guns.get(k)?.root; if (!r || !c.rag) { this.falls.delete(k); continue } r.position.copy(c.gunP); r.quaternion.copy(c.gunQ) }
     for (const [k, g] of this.guns) if (!keep.has(k)) { this.world.remove(g.root); g.root.traverse((o) => o.isMesh && o.material.dispose()); this.guns.delete(k) }
     const on = B.st === 'loose' || B.st === 'live' || B.st === 'safe'; this.box.visible = on; if (on) { this.box.position.set(...B.pos); this.box.rotation.y = B.pos[0] * 3 }
     this.flash = Math.max(0, (this.flash || 0) - 0.09); const f = B.st === 'live' ? this.flash : 0; this.led.material.emissiveIntensity = 0.2 + f * 12; this.halo.scale.setScalar(0.02 + f * 0.55); this.halo.material.opacity = f; void cam
