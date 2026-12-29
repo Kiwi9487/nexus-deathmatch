@@ -124,5 +124,5 @@ export class Stage {
     } else if (this.scale < 1 && a.avg < Math.max(11.5, a.best * 1.12) && a.t > (a.wait || 0)) { a.up = a.t; this._scale(Math.min(1, this.scale + 0.05)) }
   }
   /* 换尺寸会清空画布，画完再换就会黑一帧：留到下一帧开画之前 */
-  _scale(s) { this.scale = s; this.todo = true }
+  _scale(s) { this.scale = Math.round(s * 100) / 100; this.todo = true }
 }
