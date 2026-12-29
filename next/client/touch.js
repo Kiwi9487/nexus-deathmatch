@@ -4,6 +4,7 @@
 import { input } from '../../src/input.js'
 import { s } from './strings.js'
 import { b as t5 } from './bomb-text.js'
+import { label } from './chat-text.js'
 
 const LOOK = 1.8                         // 手指每移动 1 像素折算成多少鼠标计数
 const R = 56, FOLLOW = 1.5               // 摇杆半径；手指超出半径的这个倍数后，底座跟着走，回拉时马上有反应
@@ -14,6 +15,7 @@ const CLUSTER = ['fire', 'aim', 'jump', 'crouch', 'reload', 'swap', 'inspect']
 // 仅在主输入是触屏时启用，带触屏的笔记本仍用键鼠
 const coarse = () => matchMedia('(pointer: coarse)').matches || (!matchMedia('(pointer: fine)').matches && navigator.maxTouchPoints > 0)
 
+const ZONES = ['move', 'look']                         // 在空处轻点一下算 tap，圆盘用它换一组
 const fingers = new Map(), fresh = new Set(), dirs = new Set()
 let game, player, root, base, knob, live = false, lit = {}
 
@@ -36,30 +38,31 @@ function down(e) {
   e.preventDefault()
   if (act === 'pause') return game.pause()
   if (act === 'move' && [...fingers.values()].some((f) => f.act === 'move')) return
-  const f = { act, x: e.clientX, y: e.clientY, look: act === 'look', wait: CLUSTER.includes(act) }
+  const f = { act, x: e.clientX, y: e.clientY, look: act === 'look', wait: CLUSTER.includes(act), t: e.timeStamp, x0: e.clientX, y0: e.clientY }
   fingers.set(e.pointerId, f); fresh.add(act); if (act === 'move') stick(f, f.x, f.y)
 }
 function move(e) {
   const f = fingers.get(e.pointerId); if (!f) return
   if (f.act === 'move') return stick(f, e.clientX, e.clientY)
-  const dx = e.clientX - f.x, dy = e.clientY - f.y
+  const dx = e.clientX - f.x, dy = e.clientY - f.y; if (f.act === 'chat') { touch.slide.x += dx; touch.slide.y += dy }
   if (f.wait) { if (Math.hypot(dx, dy) < SLOP) return; f.wait = false; f.look = true } else if (f.look && live) input.setLook(dx * LOOK, dy * LOOK)
   f.x = e.clientX; f.y = e.clientY
 }
 
 export const touch = {
   enabled: false, push: 0,               // push：摇杆推了多少，0 到 1
+  slide: { x: 0, y: 0 },                 // 按住“消息”的手指拖了多远，给圆盘用
   init(o) {
     game = o.game; player = o.player; this.enabled = coarse(); if (!this.enabled) return
     document.body.classList.add('touch'); input.enableTouch(); root = document.getElementById('touch-ui'); this.build()
-    root.addEventListener('pointerdown', down); addEventListener('pointermove', move); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => drop(e.pointerId))
+    root.addEventListener('pointerdown', down); addEventListener('pointermove', move); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { const f = fingers.get(e.pointerId); if (n === 'pointerup' && ZONES.includes(f?.act) && e.timeStamp - f.t < 260 && Math.hypot(e.clientX - f.x0, e.clientY - f.y0) < 14) fresh.add('tap'); drop(e.pointerId) })
     root.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault() }, { passive: false })      // 不让浏览器弹出放大镜、选字，也不会在松手时误点到刚打开的面板
     addEventListener('nexus-language-change', () => { this.build(); this.place() }); addEventListener('resize', () => this.place())
   },
   build() {
     const b = (act, key) => `<button class="tbtn" data-btn="${act}">${s(key)}</button>`
     root.innerHTML = `<div id="move-zone" data-zone="move"></div><div id="look-zone" data-zone="look"></div><div id="board-zone" data-btn="board"></div><div id="gun-zone" data-btn="inspect"></div><div id="joy-base"><div id="joy-knob"></div></div>
-      <div id="action-cluster">${b('fire', 'ctlFire')}${b('aim', 'ctlAim')}${b('jump', 'ctlJump')}${b('crouch', 'ctlCrouch')}${b('reload', 'ctlReload')}${b('swap', 'ctlSwitch')}</div>${b('pause', 'ctlPause')}${['use', 'arms', 'drop'].map((k) => `<button class="tbtn b5" data-btn="${k}">${t5({ use: 'use', arms: 'shop', drop: 'give' }[k])}</button>`).join('')}`
+      <div id="action-cluster">${b('fire', 'ctlFire')}${b('aim', 'ctlAim')}${b('jump', 'ctlJump')}${b('crouch', 'ctlCrouch')}${b('reload', 'ctlReload')}${b('swap', 'ctlSwitch')}</div>${b('pause', 'ctlPause')}${['use', 'arms', 'chat', 'drop'].map((k) => `<button class="tbtn b5" data-btn="${k}">${k === 'chat' ? label('chat') : t5({ use: 'use', arms: 'shop', drop: 'give' }[k])}</button>`).join('')}`
     base = root.querySelector('#joy-base'); knob = root.querySelector('#joy-knob')
   },
   /* 弹药数字那一块点一下就检视手里的枪，跟着界面大小和横竖屏走 */

@@ -170,4 +170,8 @@ THE SOFTWARE.
      (https://github.com/sgossner/VSCO-2-CE)
    - From Freesound: squashy555 (seagull on beach), richardemoore (waves on the shore)
 
+6. Radio voices (snd/voice.*): synthetic speech made for this game with Qwen3-TTS (Apache License 2.0,
+   https://github.com/QwenLM/Qwen3-TTS). The voices were designed from written descriptions; they do not imitate any real person.
+   Scripts: next/tools/voice.
+
 The NX-4 rifle, sound design, map layout and code are original to this project and follow the repository LICENSE.

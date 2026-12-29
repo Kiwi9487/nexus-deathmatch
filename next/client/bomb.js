@@ -12,17 +12,18 @@ import { rifleMaterial } from './character.js'
 import { keys } from './binds.js'
 import { probeUniform } from './shading.js'
 import { touch } from './touch.js'
+import { Chat } from './chat.js'
 
 const US = [0.12, 0.5, 1]
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2])
 
 export class Bomb {
-  constructor({ ui, audio, stage, fx, kit, probes, amb }) {
-    Object.assign(this, { audio, stage, fx, kit, probes, amb, on: false }); this.ui = new BombUI(ui.el.hud, ui.root, () => audio.play('click', { bus: 'ui', gain: 0.16, rate: 1.6 }))
+  constructor({ ui, audio, stage, fx, kit, probes, amb, skin }) {
+    Object.assign(this, { audio, stage, fx, kit, probes, amb, on: false }); this.ui = new BombUI(ui.el.hud, ui.root, () => audio.play('click', { bus: 'ui', gain: 0.16, rate: 1.6 })); this.chat = new Chat({ ui: this.ui, audio, stage, skin })
     this.world = new THREE.Group(); this.world.visible = false; stage.scene.add(this.world); this.guns = new Map(); this._model(); this._blast()
   }
   /* back 为真时是接回一局 */
-  start(ses, layout) { this.ses = ses; this.on = this.world.visible = true; this.layout = layout; this.eyeId = ses.me.id; this.wait = 0; this.send = null; this.boomT = 0; this.shake = 0; this.tapped = 0; this.ui.siteAt = (p) => ses.sim.rules.siteAt(p); this.ui.show(true, layout); this.clear(); if (ses.state.phase === 'buy') this._fence() }
+  start(ses, layout) { this.ses = ses; this.on = this.world.visible = true; this.layout = layout; this.eyeId = ses.me.id; this.wait = 0; this.send = null; this.boomT = 0; this.shake = 0; this.tapped = 0; this.ui.siteAt = (p) => ses.sim.rules.siteAt(p); this.ui.show(true, layout); this.chat.start(ses, layout); this.clear(); if (ses.state.phase === 'buy') this._fence() }
   /* 买枪阶段的边界：沿着活动范围的边，凡是能走过去的地方立一道半透明的光幕，走近才明显，开打时散掉 */
   _fence() {
     if (this.gate) { this.world.remove(this.gate); this.gate.geometry.dispose() } this.gate = null
@@ -44,7 +45,7 @@ export class Bomb {
         }`,
     })); this.gate.frustumCulled = false; this.gate.renderOrder = 4; this.world.add(this.gate)
   }
-  stop() { if (!this.on) return; this.on = this.world.visible = false; this.ui.show(false); this.clear() }
+  stop() { if (!this.on) return; this.on = this.world.visible = false; this.ui.show(false); this.chat.stop(); this.clear() }
   clear() { for (const g of this.guns.values()) this.world.remove(g.root); this.guns.clear(); this.box.visible = false; this.ball.visible = false; this.boomT = 0 }
 
   /* ---------- 看谁 ---------- */
@@ -80,6 +81,7 @@ export class Bomb {
     if (touch.enabled && keys.hit('arms')) this.toggleShop()
     if (!this.ses.me.alive) { if (keys.hit('fire') || keys.hit('jump')) this.skip = 1; else if (keys.hit('aim')) this.skip = -1 }      // 左键下一个，右键上一个
     if (keys.hit('ready') && this.ses.state.phase === 'buy') this.send = { ...this.send, ready: true }
+    if (!U.shopOn && this.chat.sense(input)) return 'look'
     if (!U.shopOn || touch.enabled) return U.shopOn
     const { dx, dy } = input.consumeLook(); U.shop.point(dx, dy)
     if (keys.hit('fire') && U.hot) this.shop(U.hot); if (keys.hit('aim')) this.sell(U.hot); if (keys.hit('use')) { this.ask(U.hot); this.tapped &= ~BTN.USE }
@@ -88,7 +90,7 @@ export class Bomb {
   command(c) {
     if (this.ui.shopOn) c.buttons &= ~(BTN.FIRE | BTN.ADS | BTN.RELOAD); if (keys.on('use')) c.buttons |= BTN.USE; if (keys.on('slot4')) c.buttons |= BTN.PLANT      // 开着商店也能走动
     if (touch.enabled && keys.on('use') && this.carrying && this.ses.sim.rules.siteAt(this.ses.me.pos)) { c.buttons |= BTN.PLANT; if (this.ses.me.cur !== 3) c.slot = 3 }
-    if (keys.on('drop')) c.buttons |= BTN.DROP; c.buttons |= this.tapped; this.tapped = 0; delete c.load; if (this.send) { Object.assign(c, this.send); this.send = null }
+    if (keys.on('drop')) c.buttons |= BTN.DROP; c.buttons |= this.tapped; this.tapped = 0; delete c.load; if (this.send) { Object.assign(c, this.send); this.send = null } this.chat.command(c)
   }
 
   /* ---------- 事件 ---------- */
@@ -100,8 +102,8 @@ export class Bomb {
       case 'go': U.open(false); ui('go', { gain: 0.6 }); return true
       case 'buy': if (own(e.id)) { ui('draw', { gain: 0.6 }); ui('gear', { gain: 0.5, delay: 0.05 }) } return true
       case 'gift': if (own(e.to)) { ui('draw', { gain: 0.6 }); ui('gear', { gain: 0.5, delay: 0.05 }) } else if (own(e.id)) ui('gear', { gain: 0.6 }); return true
-      case 'reply': this._talk(e); return true
-      case 'ask': case 'say': return true
+      case 'say': case 'reply': this.chat.react(e); return true
+      case 'ask': return true
       case 'sold': if (own(e.id)) ui('gear', { gain: 0.6 }); return true
       case 'deny': if (own(e.id)) ui('dry', { gain: 0.6 }); return true
       case 'drop': case 'bombdrop': A.play('drop', at(e.pos, { gain: 1.1, delay: 0.2 })); return true
@@ -115,11 +117,6 @@ export class Bomb {
       case 'stop': return true
     }
     return false
-  }
-  /* 队友说话：回话和报点都从 reply 事件来 */
-  _talk(q) {
-    const me = this.ses.me, p = this.ses.state.players.find((x) => x.id === q.id); if (!p || p.team !== me.team || p === me) return
-    const at = q.at ? this.layout.tac.names[q.at]?.[lang()] || q.at : ''; this.ui.say(p.name, b('say.' + q.k, { at, n: q.item ? WEAPONS[q.item]?.name || q.item : q.n })); this.audio.play('click', { bus: 'ui', gain: 0.22, rate: 1.5 })
   }
   /* 自己看见的敌人也报给队友 */
   _spot(cam) {
@@ -197,7 +194,7 @@ export class Bomb {
     if (this.gate) { const u = this.gateMat.uniforms; u.t.value += dt; u.a.value = st.phase === 'buy' ? 1 : Math.max(0, u.a.value - dt * 2.5); this.gate.visible = u.a.value > 0 }
     if (this.shake > 0.004) { const k = this.shake * 0.05; cam.rotation.x += (Math.random() - 0.5) * k; cam.rotation.y += (Math.random() - 0.5) * k; cam.rotation.z += (Math.random() - 0.5) * k * 0.7; this.shake *= Math.exp(-dt * 3.4) }
     if (st.phase === 'buy') { const t = Math.ceil(st.phaseT); if (t !== this.cd && t <= 3 && t > 0) this.audio.play('beep', { bus: 'ui', gain: 0.6 }); this.cd = t }
-    this.ui.frame(me, this.eye(), st, this.ses.teams[me.team], cam, dt)
+    this.ui.frame(me, this.eye(), st, this.ses.teams[me.team], cam, dt, this.chat.marks()); this.chat.frame(dt, cam, this.eye(), fresh)
   }
   rim(p) { return p.team === this.ses.me.team ? US : null }
 }

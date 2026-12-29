@@ -38,7 +38,7 @@ export class BombUI {
   }
 
   /* ---------- 每帧 ---------- */
-  frame(me, eye, state, team, cam, dt) {
+  frame(me, eye, state, team, cam, dt, marks = []) {
     const E = this.el, rd = state.rd, B = rd.bomb, set = this._set.bind(this), mates = state.players.filter((p) => p.team === me.team), foes = state.players.filter((p) => p.team !== me.team), atk = isAtk(state, me)
     const pips = (l, own) => l.map((p) => `<i class="${p.alive ? '' : 'off'}${p === me ? ' me' : ''}">${own ? `<u style="height:${p.alive ? p.hp : 0}%"></u>` : ''}</i>`).join('')
     set('us', mates.map((p) => (p.alive ? Math.ceil(p.hp / 5) : 0)).join(), () => { E.us.innerHTML = pips(mates, true) }); set('them', foes.map((p) => p.alive).join(), () => { E.them.innerHTML = pips(foes) })
@@ -55,7 +55,7 @@ export class BombUI {
     set('hint', this.shopOn ? '' : h, (v) => { E.hint.innerHTML = v })
     const u = eye.use, T = u && (u.k === 'plant' ? RULES.plant : RULES.defuse); set('use', u ? u.k : '', (v) => { E.work.hidden = !v; if (v) { E.work.className = 'work ' + v; E.work.firstChild.textContent = b(v === 'plant' ? 'planting' : 'defusing') } }); if (u) E.work.querySelector('i').style.transform = `scaleX(${Math.min(1, u.t / T)})`
     const seen = eye !== me && eye.alive; set('watch', seen ? eye.id + settings.lang : me.alive ? '' : 'x', (v) => { E.watch.hidden = !v; if (v) E.watch.innerHTML = seen ? `<span>${b('watch')}</span><b>${esc(eye.name)}</b>${mates.filter((p) => p.alive).length > 1 ? `<small>${document.body.classList.contains('touch') ? '' : a('fire')}${b('next')}${document.body.classList.contains('touch') ? '' : '<em></em>' + a('aim') + b('prev')}</small>` : ''}` : '' })
-    this._tags(mates, eye, B, cam); if ((this.n = (this.n || 0) + 1) % 3 === 0) this._map(me, eye, state, team)
+    this._tags(mates, eye, B, cam); if ((this.n = (this.n || 0) + 1) % 3 === 0) this._map(me, eye, state, team, marks)
     if (this.bt > 0 && (this.bt -= dt) <= 0) E.banner.hidden = true
     if (this.shopOn) this.shop.frame(me, state)
   }
@@ -88,12 +88,13 @@ export class BombUI {
     const all = [...P.open.map((l) => [poly(l), '#7d8791']), ...P.cave.map((l) => [poly(l), '#565f69']), ...Object.values(P.rooms || {}).map((r) => [Array.isArray(r[0]) ? poly(r) : rect(r.r || r), '#495159'])], t = P.tower; if (t) all.push([Array.isArray(t[0]) ? poly(t) : rect(t.r || t), '#9aa4ad'])
     g.lineJoin = 'round'; g.lineWidth = k * 2.4; g.strokeStyle = 'rgba(12,14,17,.7)'; for (const [q] of all) g.stroke(q); for (const [q, c] of all) { g.fillStyle = c; g.fill(q) }
   }
-  _map(me, eye, state, team) {
+  _map(me, eye, state, team, marks) {
     const c = this.el.map, g = c.getContext('2d'), k = this.mk, [sx, sz] = this.sz, X = (p) => (p[0] + sx / 2) * k, Y = (p) => (p[2] + sz / 2) * k, B = state.rd.bomb; g.clearRect(0, 0, c.width, c.height); g.drawImage(this.base, 0, 0)
     const arrow = (p, col, r) => { g.save(); g.translate(X(p.pos), Y(p.pos)); g.rotate(-p.yaw); g.beginPath(); g.moveTo(0, -r * 1.35); g.lineTo(r * 0.95, r * 0.9); g.lineTo(0, r * 0.4); g.lineTo(-r * 0.95, r * 0.9); g.closePath(); g.fillStyle = col; g.fill(); g.lineWidth = k * 0.5; g.strokeStyle = 'rgba(10,12,15,.85)'; g.stroke(); g.restore() }
     const dot = (p, col, r) => { g.beginPath(); g.arc(X(p), Y(p), r, 0, 7); g.fillStyle = col; g.fill(); g.lineWidth = k * 0.5; g.strokeStyle = 'rgba(10,12,15,.85)'; g.stroke() }
     for (const q of team.seen(2.5)) dot(q.pos, `rgba(255,86,66,${Math.max(0.35, 1 - q.age / 2.5)})`, k * 1.9)
     if (B.st === 'loose' && isAtk(state, me) || B.st === 'live') { g.fillStyle = '#ffb35c'; const r = k * (B.st === 'live' ? 2.2 + Math.sin(performance.now() / 120) * 0.5 : 1.9); g.fillRect(X(B.pos) - r, Y(B.pos) - r * 0.75, r * 2, r * 1.5) }
+    for (const q of marks) { g.beginPath(); g.arc(X(q.at), Y(q.at), k * (2.6 + (performance.now() / 260) % 2.2), 0, 7); g.lineWidth = k * 0.8; g.strokeStyle = q.k === 'enemy' ? '#ff6a55' : '#8fd0ff'; g.stroke() }
     for (const p of state.players) if (p.team === me.team && p.alive && p !== eye) { arrow(p, '#8fd0ff', k * 2.1); if (B.id === p.id && B.st === 'held') dot(p.pos, '#ffb35c', k * 0.9) }
     if (eye.alive) arrow(eye, '#ffffff', k * 2.7)
   }
