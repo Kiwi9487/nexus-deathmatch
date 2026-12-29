@@ -12,7 +12,7 @@ const FAR = 3.2, NEAR = 1.15
 export class DeathCam {
   /* body：尸体；killer：击杀者，没有就是 null；dir：子弹飞行方向；head：是否被爆头 */
   start(cam, body, killer, dir, head, world) {
-    Object.assign(this, { t: 0, lost: false, u: 0, dark: 0, world, body, head, killer: killer?.id ?? null, from: cam.position.clone(), q0: cam.quaternion.clone(), side: 0, arc: undefined, gap: undefined, exit: null })
+    Object.assign(this, { t: 0, lost: false, u: 0, dark: 0, world, body, head, killer: killer?.id ?? null, from: cam.position.clone(), q0: cam.quaternion.clone(), side: 0, arc: undefined, gap: undefined, w0: undefined, hid: 0, exit: null })
     // 被打的一瞬间视线朝子弹飞行方向甩一下
     const r = V(1, 0, 0).applyQuaternion(this.q0), f = V(0, 0, -1).applyQuaternion(this.q0), pel = body.P.pel.p
     this.jerk = [clamp(-(dir[0] * f.x + dir[2] * f.z), -1, 1) * (head ? 0.55 : 0.22), clamp(dir[0] * r.x + dir[2] * r.z, -1, 1) * (head ? 0.4 : 0.2)]
@@ -40,7 +40,7 @@ export class DeathCam {
     const t = this.t += dt, B = this.body, pel = B.P.pel.p, chest = B.P.chest.p, k = ease(t, 0.06, 0.75), eye = cam.position.clone(), rot = V().setFromEuler(cam.rotation.clone().reorder('YXZ'))
     // 1) 看着自己倒下：机位平滑跟着身体走，中间有墙就靠近一点
     const mid = V((pel.x + chest.x) / 2, (pel.y + chest.y) / 2, (pel.z + chest.z) / 2), a = mid.clone(); a.y += 0.25; const l = Math.max(NEAR, Math.min(FAR, this._free(a, a.clone().addScaledVector(this.spot, FAR)))); this.len = this.len === undefined || t < 0.02 ? l : this.len + (l - this.len) * (1 - Math.exp(-dt * 6))
-    const want = a.addScaledVector(this.spot, this.len), pos = this.from.clone().add(V(0, 0.10 * Math.sin(k * Math.PI), 0)).lerp(want, k), see = this.f0.clone().add(this.from).lerp(mid.setY(mid.y + 0.05), ease(t, 0.04, 0.55)); let zoom = 1
+    const want = a.addScaledVector(this.spot, this.len), pos = this.from.clone().add(V(0, 0.10 * Math.sin(k * Math.PI), 0)).lerp(want, k), see = this._turn(pos, want, mid.setY(mid.y + 0.05), ease(t, 0.03, 0.75)); let zoom = 1
     this.out = pos.distanceTo(B.P.head.p) > 0.55; this.dark = 0
     if (!alive && this.killer !== null && !this.lost) { this.lost = true; if (this.u > 0) this.exit = { p: this.last.clone(), q: this.lastQ.clone(), t: 0, corpse } }
     if (this.exit) return this._leave(dt, cam)
@@ -48,6 +48,11 @@ export class DeathCam {
     zoom = 1 - 0.10 * Math.sin(clamp(this.u, 0, 1) * Math.PI)
     const j = Math.sin(Math.min(1, t / 0.11) * Math.PI * 0.5) * Math.exp(-Math.max(0, t - 0.11) * 5) * (1 - k); if (j > 0.001 || k < 1) { cam.rotateX(this.jerk[0] * j); cam.rotateY(-this.jerk[1] * j); cam.rotateZ(this.jerk[1] * 0.7 * j + 0.05 * (1 - k) * Math.min(1, t * 8)) }
     this.last = cam.position.clone(); this.lastQ = cam.quaternion.clone(); return zoom
+  }
+  /* 视线从中弹时的方向匀匀地转到自己身上：按角度转，不会在最后一下猛地甩过去 */
+  _turn(pos, want, to, k) {
+    const d = V().subVectors(to, want), f = this.f0, y0 = Math.atan2(f.x, f.z), p0 = Math.asin(clamp(f.y, -1, 1)), y1 = Math.atan2(d.x, d.z), p1 = Math.atan2(d.y, Math.hypot(d.x, d.z)); let w = wrap(y1 - y0); if (this.w0 !== undefined) w += Math.round((this.w0 - w) / (2 * Math.PI)) * 2 * Math.PI; this.w0 = w
+    const y = y0 + w * k, p = p0 + (p1 - p0) * k; return V(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)).multiplyScalar(Math.max(1, d.length())).add(pos)
   }
   _look(cam, pos, see) { cam.position.copy(pos); cam.up.copy(UP); cam.lookAt(see); cam.rotation.reorder('YXZ') }
   /* 2) 飞向击杀者。eye 是他的眼睛，rot 是他的视线。
@@ -70,7 +75,9 @@ export class DeathCam {
     const r = (far + (Math.min(far, this.gap) - far) * ease(u, 0.2, 0.6)) * (1 - ease(u, 0.66, 1)), h = (base.y - eye.y) * (1 - ease(u, 0, 0.5)) + 0.1 * Math.sin(clamp((u - 0.2) / 0.8, 0, 1) * Math.PI)
     cam.position.set(eye.x + Math.sin(a) * r, eye.y + h, eye.z + Math.cos(a) * r); const k = ease(u, 0, 0.4), tilt = ease(u, 0.45, 0.95), down = Math.atan2(-h - 0.05, Math.max(0.5, r))
     cam.rotation.set((this.see0[1] + (down - this.see0[1]) * k) * (1 - tilt) + rot.x * tilt, a + wrap(this.see0[0] - a) * (1 - k), 0, 'YXZ')
-    this.dark = this.blind && !this.via ? Math.sin(clamp((u - 0.08) / 0.6, 0, 1) * Math.PI) : 0           // 中间隔着墙：穿过去的那一段压暗
+    // 中间隔着墙：穿过去的那一段压暗
+    const c = cam.position, wall = r > 0.5 && this._free(eye, c.clone().lerp(eye, 0.02), 0.02) < c.distanceTo(eye) * 0.98 - 0.1; this.hid += ((wall ? 1 : 0) - this.hid) * 0.3
+    this.dark = Math.max(this.hid, this.blind && !this.via ? Math.sin(clamp((u - 0.08) / 0.6, 0, 1) * Math.PI) : 0)
   }
   /* 3) 看着看着击杀者也倒了：从他的位置往后上方退开 */
   _leave(dt, cam) {
