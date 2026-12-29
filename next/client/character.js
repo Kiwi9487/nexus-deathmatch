@@ -6,6 +6,7 @@ import { POSES, Rig, basisQuat, mixPose, supportPose } from './rig.js'
 import { FP, mix, onBody, strike } from './blade.js'
 import { Legs, SIDES, footTable } from './legs.js'
 import { refine } from './skin.js'
+import { claim, edgeNormals, lineMaterial } from './outline.js'
 import { WOUNDS, patch, probeUniform, woundUniform } from './shading.js'
 import { clamp, damp, lerp, wrap } from '../core/math.js'
 import { BODY, SLIDE } from '../core/constants.js'
@@ -47,9 +48,9 @@ export class Character {
   wear(skin) { this.next = skin; if (!this.root.visible) this._dress(skin) }
   _dress(skin) {
     this.next = null; if (this.skin === skin) return
-    if (this.body) { this.root.remove(this.body); this.body.traverse((o) => { if (o.isMesh) { o.material.dispose(); o.skeleton?.dispose() } }) }
+    if (this.body) { this.root.remove(this.body); this.body.traverse((o) => { if (o.isMesh) { if (o.material !== this.edge) o.material.dispose(); o.skeleton?.dispose() } }) }
     this.skin = skin; this.body = clone(skin.scene)
-    this.fine = []; const list = []; this.body.traverse((o) => { if (o.isMesh) list.push(o) })
+    this.fine = []; this.line = []; const list = []; this.body.traverse((o) => { if (o.isMesh) list.push(o) })
     this.body.updateMatrixWorld(true); const flat = this.body.matrixWorld.clone().invert(); this.rest0 = {}; this.body.traverse((o) => { if (o.isBone) this.rest0[o.name] = flat.clone().multiply(o.matrixWorld) })
     for (const o of list) {
       const g = o.geometry, fine = this.q.fine && !this.self && o.isSkinnedMesh && !o.material.transparent
@@ -60,6 +61,7 @@ export class Character {
       if (/hood/.test(o.material.name)) for (const t of [o.material.map, o.material.normalMap]) if (t) t.anisotropy = this.q.aniso || 4
       o.material.metalnessMap = null; o.material.metalness = 0; o.material.vertexColors = false; o.material.color.multiplyScalar(1.12)
       if (fine) { const c = o.clone(); c.geometry = g.userData.fine ||= refine(g); c.skeleton = o.skeleton; c.material = o.material; c.visible = false; o.parent.add(c); this.fine.push([o, c]) }
+      if (!this.self && !o.material.transparent) { claim(o.material); for (const m of fine ? this.fine.at(-1) : [o]) { edgeNormals(m.geometry); const e = m.clone(); e.skeleton = m.skeleton; e.material = this.edge ||= lineMaterial(this.rimU); e.renderOrder = 6; e.visible = false; e.userData = { noShadow: true }; m.parent.add(e); this.line.push([m, e]) } }
     }
     // 比例：原模型腿短、肩窄、戴上头盔显得头大，按真实军人的身材调一点
     if (!skin.fit) { skin.fit = {}; skin.scene.traverse((o) => { if (o.isBone) { const n = o.name.replace(/^Bip01_?/, '').replace(/[_ ]/g, ''), k = FIT[n]; if (k) skin.fit[o.name] = k } }) }
@@ -75,7 +77,7 @@ export class Character {
     if (this.gunId === id) return
     if (!this.guns[id]) {
       const g = this.guns[id] = new THREE.Group()
-      for (const o of this.arsenal.get(id, 'tp').children) { if (o.name === 'rifle_glass') continue; const c = o.clone(); c.material = rifleMaterial(o.material, this.q, this.probe); c.frustumCulled = false; if (this.self) { c.visible = false; c.userData.shadowOnly = true } g.add(c) }
+      for (const o of this.arsenal.get(id, 'tp').children) { if (o.name === 'rifle_glass') continue; const c = o.clone(); c.material = rifleMaterial(o.material, this.q, this.probe); if (!this.self) claim(c.material); c.frustumCulled = false; if (this.self) { c.visible = false; c.userData.shadowOnly = true } g.add(c) }
       this.gun.add(g)
     }
     if (this.gunId) this.guns[this.gunId].visible = false
@@ -296,8 +298,8 @@ export class Character {
     }
     R.hand('L', hold, M, pole.lerp(V(0.8, -0.6, -0.3), k), pose, clamp(k, 0, 1))
   }
-  /* 离镜头近（或被瞄准镜放大）时换成细分过的网格 */
-  detail(d) { const on = d < 11; if (this.fine[0] && this.fine[0][1].visible !== on) for (const [a, b] of this.fine) { a.visible = !on; b.visible = on } }
+  /* 离镜头近（或被瞄准镜放大）时换成细分过的网格；seen：在镜头前面，才需要画描边 */
+  detail(d, seen = true) { const on = d < 11; if (this.fine[0] && this.fine[0][1].visible !== on) for (const [a, b] of this.fine) { a.visible = !on; b.visible = on }; const line = seen && !this.dead && this.rimU.value.w > 0; for (const [m, e] of this.line) e.visible = line && m.visible }
   /* 中弹：上身顺着子弹的方向晃一下 */
   hit(dir, zone) {
     this.flinch = zone === 'head' ? 1.5 : zone === 'legs' ? 0.4 : 1; if (zone === 'legs') this.dip = 0.7

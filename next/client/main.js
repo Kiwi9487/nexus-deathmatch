@@ -26,6 +26,7 @@ import { enemies, layoutOf, loadPrefs, pickTier, place, prefs, savePrefs } from 
 import { LocalSession } from './session.js'
 import { Probes, SUN_DIR, U, puddle } from './shading.js'
 import { Stage } from './stage.js'
+import { huddle } from '../core/crowd.js'
 import { Lobby } from './lobby.js'
 import { s } from './strings.js'
 import { touch } from './touch.js'
@@ -354,6 +355,7 @@ function contacts(list, eye) {
   const N = U.nxChars.value; N.forEach((v) => { v.w = 0 })
   list.map((c) => ({ c, d: c.root.position.distanceToSquared(eye) })).sort((a, b) => a.d - b.d).slice(0, N.length).forEach(({ c }, i) => { const p = c.dead ? c.P.pel.p : c.root.position; N[i].set(p.x, p.y - (c.dead ? 0.12 : 0), p.z, 1) })
 }
+const V3 = new THREE.Vector3(), FACE = new THREE.Vector3()
 const mid = (p, t) => (!p.prev ? { ...p } : { ...p, pos: [lerp(p.prev.x, p.pos[0], t), lerp(p.prev.y, p.pos[1], t), lerp(p.prev.z, p.pos[2], t)], crouch: lerp(p.prev.crouch, p.crouch, t), ads: lerp(p.prev.ads, p.ads, t), low: lerp(p.prev.low, p.low, t), climb: p.climb && { ...p.climb, t: p.climb.t - (1 - t) / 64 }, yaw: p.prev.yaw + wrap(p.yaw - p.prev.yaw) * t, pitch: lerp(p.prev.pitch, p.pitch, t), recP: lerp(p.prev.recP, p.recP, t), recY: lerp(p.prev.recY, p.recY, t) })
 /* 自己换弹、举枪时的机械声，由手部动作在碰到零件的那一刻触发 */
 const CUE = { magout: ['magout', 0.55], magin: ['magin', 0.7], tap: ['gear', 0.5], bolt: ['bolt', 0.5], slide1: ['drop', 0.5], pump: ['pump', 0.5, 1.15], shell: ['shell', 0.6] }
@@ -397,7 +399,7 @@ function battle(dt, over) {
   // 敌人
   ses.state.players.forEach((p, i) => {
     if (!i) return
-    const c = chars[i - 1]; if (five.on) { const h = p === me && p.alive; if (!c.dead || h) c.root.visible = !h } c.rimU.value.set(...(five.on && five.rim(p) || RIM[opt.rim]), c.rimU.value.w); c.update(p.use?.k === 'defuse' ? { ...mid(p, p.prev ? t : 1), low: 1 } : mid(p, t), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); c.detail(c.root.position.distanceTo(cam.position) * cam.fov / baseFov()); if (c.root.visible) casters.push(c.root)
+    const c = chars[i - 1]; if (five.on) { const h = p === me && p.alive; if (!c.dead || h) c.root.visible = !h } c.rimU.value.set(...(five.on && five.rim(p) || RIM[opt.rim]), c.rimU.value.w); c.update(p.use?.k === 'defuse' || huddle(p, ses.state.players) ? { ...mid(p, t), low: 1 } : mid(p, t), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); const far = c.root.position.distanceTo(cam.position); c.detail(far * cam.fov / baseFov(), far < 3 || V3.copy(c.root.position).sub(cam.position).dot(cam.getWorldDirection(FACE)) > far * 0.3); if (c.root.visible) casters.push(c.root)
   })
   contacts(casters.map((r) => (r === body.root ? body : chars.find((c) => c.root === r))), cam.position); if (five.on) casters.push(...five.shadows())
   fx.update(dt, me.alive ? vm.muzzle(cam, stage.vcam, MUZZLE) : null); audio.listener(cam); audio.space(openness(cam.position), dt); if (dt) audio.life(dt, cam.position)
@@ -424,7 +426,7 @@ function menuScene(dt, hand = false, peek = false) {
   cam.fov = 28; const at = tall ? 0 : peek ? 0.6 : clamp(0.30 + w * 0.05, 0.36, 0.42), off = at * w * Math.tan(cam.fov * RAD / 2) * D      // at：人物偏离画面中心多少（半宽为 1）
   cam.lookAt(IDLE.pos[0] - sz * off, IDLE.pos[1] + (tall ? 0.97 : 1.3), IDLE.pos[2] + sx * off); cam.updateProjectionMatrix(); cam.updateMatrixWorld()
   const turn = 0.62; IDLE.yaw = M.yaw + turn; IDLE.gaze = [-turn + 0.10 - mx * 0.10 + Math.sin(time * 0.23) * 0.03, 0.06 + my * 0.05]; IDLE.low = 1; IDLE.pitch = 0; IDLE.gun = prefs.loadout[0]
-  poser.root.visible = true; poser.rimU.value.w = opt.rim === 'off' || !hand ? 0 : 0.5; poser.detail(3); poser.update(IDLE, dt, time)
+  poser.root.visible = true; poser.rimU.value.w = opt.rim === 'off' || !(hand || ui.tab === 'foe' && peek) ? 0 : 0.5; poser.detail(3); poser.update(IDLE, dt, time)
   contacts([poser], cam.position); fx.update(dt); alive.update(dt); stage.look(probes, dt)
   // 调持枪位置时，在菜单里也把枪拿出来
   if (hand) { stage.vcam.fov = 54; stage.vcam.updateProjectionMatrix(); vm.update({ gun: prefs.loadout[0], mag: 1, pos: IDLE.pos, vel: [0, 0, 0], yaw: 0, crouch: 0, ads: 0, ground: true, reloadT: 0, equipT: 0 }, { dx: 0, dy: 0 }, cam, dt, time); vm.cues.length = 0 }
@@ -439,7 +441,7 @@ function frame(now) {
 /* 面板打开时世界虚化；选枪页在面板留出的空位里展示真实的枪 */
 let veil = 0
 function overlay(dt) {
-  const v = ui.view, on = v === 'arsenal' || v === 'settings' || v === 'credits' || v === 'end', peek = v === 'settings' && (ui.tab === 'video' || ui.tab === 'show')      // 这两页要看着画面调
+  const v = ui.view, on = v === 'arsenal' || v === 'settings' || v === 'credits' || v === 'end', peek = v === 'settings' && (ui.tab === 'video' || ui.tab === 'show' || ui.tab === 'foe')      // 这几页要看着画面调
   document.body.classList.toggle('open', on); document.body.classList.toggle('hudon', v === 'settings' && ui.tab === 'show')      // 面板打开时收起战斗界面，只有调界面大小时留着看
   // 调持枪位置时把枪挪到面板右边，别被选项挡住
   if (peek && ui.tab === 'show' && innerWidth > innerHeight) stage.vcam.setViewOffset(innerWidth, innerHeight, -innerWidth * (opt.side === 'left' ? 0.5 : 0.1), 0, innerWidth, innerHeight); else if (stage.vcam.view?.enabled) stage.vcam.clearViewOffset()

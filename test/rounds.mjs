@@ -96,20 +96,20 @@ test('捡枪：脚边的、两米多以内看着的都能捡，买枪阶段和�
   const tap = (g, yaw = 0, pitch = 0) => { g.run(0.05, { 1: { buttons: BTN.USE, yaw, pitch } }); g.run(0.05, { 1: { yaw, pitch } }) }, east = -Math.PI / 2
   const g = fresh(); g.live(); g.P(1).load[0] = 'nx4'; g.put(1, 20, 48); lay(g, 21.4, 48); g.run(0.05); assert.equal(g.P(1).load[0], 'nx4'); assert.ok(g.P(1).near); tap(g); assert.equal(g.P(1).load[0], 'kv7'); assert.equal(g.rd.drops[0].gun, 'nx4')
   const f = fresh(); f.live(); f.P(1).load[0] = 'nx4'; f.put(1, 20, 48); lay(f, 22.4, 48); tap(f, -east, -0.6); assert.equal(f.P(1).load[0], 'nx4'); tap(f, east, -0.62); assert.equal(f.P(1).load[0], 'kv7')
-  const b = fresh(), at = b.P(1).pos; b.P(1).money = 9000; b.run(0.02, { 1: { buy: 'nx4' } }); lay(b, at[0] + 63.8, 48.5 - at[2]); b.rd.bomb.pos = [0, -9, 0]; tap(b); assert.equal(b.P(1).load[0], 'kv7'); assert.ok(!b.P(1).bag.some((x) => x.slot === 0))
+  const b = fresh(), at = b.P(1).pos; b.P(1).money = 9000; b.run(0.02, { 1: { buy: 'nx4' } }); lay(b, at[0] + layout.size[0] / 2 + 0.8, layout.size[1] / 2 - at[2]); b.rd.bomb.pos = [0, -9, 0]; tap(b); assert.equal(b.P(1).load[0], 'kv7'); assert.ok(!b.P(1).bag.some((x) => x.slot === 0))
   const e = fresh(); e.live(); for (let i = 6; i <= 10; i++) e.kill(i); e.run(0.05); assert.equal(e.state.phase, 'after'); e.P(1).load[0] = 'nx4'; e.put(1, 20, 48); lay(e, 21, 48); tap(e); assert.equal(e.P(1).load[0], 'kv7')
   const w = fresh(); w.live(); w.P(1).load[0] = 'nx4'; w.put(1, 23.4, 47); lay(w, 26.35, 47); tap(w, east, -0.5); assert.equal(w.P(1).load[0], 'nx4')
   const s = fresh(); s.live(); s.P(1).money = 0; const t = s.P(1), dropAll = () => s.run(0.05, { 1: { buttons: BTN.DROP } }); t.load[0] = 'nx4'; t.cur = 0; t.gun = 'nx4'; for (const w of [1, 2, 2]) { dropAll(); s.run(0.05); assert.equal(t.cur, w) } assert.deepEqual([...t.load], [null, null, 'knife'])      // G 依次丢主武器、手枪，刀丢不掉
 })
 test('六条进攻路线都走得通，不用绕远', () => {
-  const s = new LocalSession(); s.setMap(layout); const at = (q) => [q[0] - 63, layout.floorAt(q[0], q[1]), 48.5 - q[1]]
-  for (const [k, r] of Object.entries(layout.tac.routes)) { const l = [[9.6, 50], ...r.via, r.wait[0], r.in[0]].map(at); for (let i = 1; i < l.length; i++) { let c = l[i - 1], d = 0; for (const q of s.nav.path(l[i - 1], l[i])) { d += Math.hypot(q[0] - c[0], q[2] - c[2]); c = q } const line = Math.hypot(l[i][0] - l[i - 1][0], l[i][2] - l[i - 1][2]); assert.ok(d < line * 1.35 + 3, `${k} 第 ${i} 段 ${d.toFixed(0)} 米，直线 ${line.toFixed(0)} 米`) } }
+  const s = new LocalSession(); s.setMap(layout); const at = (q) => [q[0] - layout.size[0] / 2, q[2] ?? layout.floorAt(q[0], q[1]), layout.size[1] / 2 - q[1]]
+  for (const [k, r] of Object.entries(layout.tac.routes)) { const l = [layout.bombAt, ...r.via, r.wait[0], r.in[0]].map(at); for (let i = 1; i < l.length; i++) { let c = l[i - 1], d = 0; for (const q of s.nav.path(l[i - 1], l[i])) { d += Math.hypot(q[0] - c[0], q[2] - c[2]); c = q } const line = Math.hypot(l[i][0] - l[i - 1][0], l[i][2] - l[i - 1][2]); assert.ok(d < line * 1.35 + 3, `${k} 第 ${i} 段 ${d.toFixed(0)} 米，直线 ${line.toFixed(0)} 米`) } }
 })
 test('乱跑乱跳不会掉出地图；万一掉下去，会回到刚才站稳的地方', () => {
   const g = fresh(); g.live(); let sd = 5; const rnd = () => (sd = (sd * 16807) % 2147483647) / 2147483647, m = {}; for (let i = 1; i <= 10; i++) { g.P(i).invuln = 1e9; m[i] = { yaw: 0, t: 0, b: 0 } }
-  g.put(1, 81, 8); g.put(2, 93, 66, 5.6); g.put(6, 62.35, 65, 4.8); g.put(7, 80, 56, 5.8); g.put(8, 78, 72, 5.9); g.put(3, 74, 29, 2.8); g.put(4, 55, 90); g.put(5, 48, 9)
-  for (let k = 0; k < 60; k++) { g.state.timeLeft = 90; g.run(1, () => { const c = {}; for (const i in m) { const a = m[i]; if (a.t-- < 0) { a.t = rnd() * 60; a.yaw += (rnd() - 0.5) * 4; a.b = BTN.FWD | (rnd() < 0.6 ? BTN.SPRINT : 0) | (rnd() < 0.3 ? BTN.CROUCH : 0) } c[i] = { buttons: a.b | (rnd() < 0.2 ? BTN.JUMP : 0), yaw: a.yaw } } return c }); for (const p of g.state.players) assert.ok(p.pos[1] > -0.6 || layout.floorAt(p.pos[0] + 63, 48.5 - p.pos[2]) < -0.6, `${p.pos}`) }
-  const h = fresh(); h.live(); h.put(1, 20, 48); h.run(0.05); h.P(1).pos = [20 - 63, -2.9, 90]; h.P(1).ground = false; h.run(0.5); assert.ok(h.P(1).pos[1] > 1 && Math.abs(h.P(1).pos[0] + 43) < 0.5)
+  g.put(1, 96, 74); g.put(2, 82, 36, 7.2); g.put(6, 78, 68, 3.5); g.put(7, 52.6, 41.6, 6.2); g.put(8, 99.6, 8.6, 6.6); g.put(3, 68, 23.4, 6); g.put(4, 27, 76); g.put(5, 44, 6)
+  for (let k = 0; k < 60; k++) { g.state.timeLeft = 90; g.run(1, () => { const c = {}; for (const i in m) { const a = m[i]; if (a.t-- < 0) { a.t = rnd() * 60; a.yaw += (rnd() - 0.5) * 4; a.b = BTN.FWD | (rnd() < 0.6 ? BTN.SPRINT : 0) | (rnd() < 0.3 ? BTN.CROUCH : 0) } c[i] = { buttons: a.b | (rnd() < 0.2 ? BTN.JUMP : 0), yaw: a.yaw } } return c }); for (const p of g.state.players) assert.ok(p.pos[1] > -0.6 || layout.floorAt(p.pos[0] + layout.size[0] / 2, layout.size[1] / 2 - p.pos[2]) < -0.6, `${p.pos}`) }
+  const h = fresh(); h.live(); h.put(1, 20, 48); h.run(0.05); h.P(1).pos = [20 - layout.size[0] / 2, -2.9, 90]; h.P(1).ground = false; h.run(0.5); assert.ok(h.P(1).pos[1] > 1 && Math.abs(h.P(1).pos[0] + layout.size[0] / 2 - 20) < 0.5)
 })
 test('AI 自己打完整一局：不卡死，不掉出地图，两边都有人得分手段', () => {
   let sd = 21; const old = Math.random; Math.random = () => (sd = (sd * 16807) % 2147483647) / 2147483647
