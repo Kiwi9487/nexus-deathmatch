@@ -404,7 +404,7 @@ const GORE = `
     gap = clamp((0.86 - texelRoughness.r) * 2.2, 0.0, 1.0);      // 砖缝、石缝
     #endif
     for (int i = 0; i < 8; i++) {
-      float id = i < 4 ? i0[i] : i1[i - 4]; if (id < 0.5) break;
+      vec4 w = i < 4 ? i0 : i1; float id = w[i & 3]; if (id < 0.5) break;
       int k = ${32 * 32 * 4 * 2} + (int(id + 0.5) - 1) * 4; vec4 P = nxGoreAt(k), X = nxGoreAt(k + 1), Y = nxGoreAt(k + 2), M = nxGoreAt(k + 3); float age = nxGoreT - P.w; if (age < 0.0 || age > X.w) continue;
       vec3 d = nxP - P.xyz, x = normalize(X.xyz), y = normalize(Y.xyz), n = cross(x, y); vec2 q = vec2(dot(d, X.xyz), dot(d, Y.xyz)); n *= sign(dot(n, gn)); if (max(abs(q.x), abs(q.y)) > 0.5 || abs(dot(d, n)) > 0.13) continue;
       vec2 u = vec2(q.x + 0.5, 0.5 - q.y), cell = vec2(mod(M.x + 0.5, 4.0) - 0.5, floor((M.x + 0.5) * 0.25)), gx = vec2(dot(gX, X.xyz), -dot(gX, Y.xyz)) * 0.25, gy = vec2(dot(gY, X.xyz), -dot(gY, Y.xyz)) * 0.25;
