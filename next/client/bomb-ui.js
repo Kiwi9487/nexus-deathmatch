@@ -48,7 +48,7 @@ export class BombUI {
       E.clock.className = 'clock' + (live ? ' live' : state.phase === 'buy' ? ' buy' : t <= 15 ? ' late' : ''); E.clock.firstChild.innerHTML = live ? BOMB + B.site : `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`
       E.clock.lastChild.textContent = state.phase === 'buy' ? b('time') : `${b('round', { n: rd.n })} · ${b(atk ? 'atk' : 'def')}`
     })
-    set('cash', me.money, (v) => { E.cash.firstChild.textContent = cash(v) }); set('car', B.st === 'held' && B.id === eye.id, (v) => { E.cash.lastChild.innerHTML = v ? BOMB + b('carry') : '' })
+    set('cash', me.money, (v) => { E.cash.firstChild.textContent = cash(v) }); set('car', B.st === 'held' && B.id === eye.id && (eye === me ? 'carry' : 'mateBomb') + settings.lang, (v) => { E.cash.lastChild.innerHTML = v ? BOMB + b(eye === me ? 'carry' : 'mateBomb') : '' })
     // 提示一次只给一条，按紧急程度
     const bag = me.alive && B.st === 'held' && B.id === me.id, site = bag && this.siteAt?.(me.pos), dist = Math.hypot(me.pos[0] - B.pos[0], me.pos[2] - B.pos[2]), nearGun = me.alive && me.near && rd.drops.find((g) => g.uid === me.near), a = this.key.bind(this)
     let h = ''; const take = nearGun ? a('use') + b('grab', { n: WEAPONS[nearGun.gun].name }) : ''; if (me.alive && !me.use) { const lift = me.nearBag ? a('use') + b('grabBag') : take; if (state.phase === 'after') h = take; else if (state.phase === 'buy') h = lift || `${a('arms') && a('arms') + b('buyHint') + '<em></em>'}${a('ready')}${b(me.ready ? 'readyWait' : 'ready')}`; else if (state.phase === 'live') { if (site) h = a('slot4') + b('plant'); else if (live && !atk && dist < RULES.reach) h = a('slot4') + b('defuse'); else h = lift } }
@@ -73,11 +73,20 @@ export class BombUI {
   _base(layout) {
     const [sx, sz] = layout.size, k = Math.min(2, devicePixelRatio || 1) * 2.1, c = document.createElement('canvas'), g = c.getContext('2d'); this.mk = k; this.sz = [sx, sz]; this.el.map.width = c.width = sx * k; this.el.map.height = c.height = sz * k
     const rect = (r, m = 0) => [(r[0] - m) * k, (sz - r[3] - m) * k, (r[2] - r[0] + m * 2) * k, (r[3] - r[1] + m * 2) * k]
-    g.fillStyle = 'rgba(12,14,17,.62)'; for (const z of layout.zones) g.fillRect(...rect(z.r, 1)); for (const z of layout.zones) { g.fillStyle = z.in ? '#4b535c' : '#7d8791'; g.fillRect(...rect(z.r)) }
-    g.fillStyle = 'rgba(16,18,21,.5)'; for (const q of layout.colliders) if (['cover', 'steel', 'pipe', 'heli', 'wall', 'rock'].includes(q.look) && q.c[2] + q.h[2] - layout.floorAt(q.c[0], q.c[1]) > 0.9 && Number.isFinite(layout.floorAt(q.c[0], q.c[1])) && q.c[2] - q.h[2] < layout.floorAt(q.c[0], q.c[1]) + 1.2) g.fillRect(...rect([q.c[0] - q.h[0], q.c[1] - q.h[1], q.c[0] + q.h[0], q.c[1] + q.h[1]]))
+    if (layout.plan) this._plan(g, layout.plan, k, sz)
+    else {
+      g.fillStyle = 'rgba(12,14,17,.62)'; for (const z of layout.zones) g.fillRect(...rect(z.r, 1)); for (const z of layout.zones) { g.fillStyle = z.in ? '#4b535c' : '#7d8791'; g.fillRect(...rect(z.r)) }
+      g.fillStyle = 'rgba(16,18,21,.5)'; for (const q of layout.colliders) if (['cover', 'steel', 'pipe', 'heli', 'wall', 'rock'].includes(q.look) && q.c[2] + q.h[2] - layout.floorAt(q.c[0], q.c[1]) > 0.9 && Number.isFinite(layout.floorAt(q.c[0], q.c[1])) && q.c[2] - q.h[2] < layout.floorAt(q.c[0], q.c[1]) + 1.2) g.fillRect(...rect([q.c[0] - q.h[0], q.c[1] - q.h[1], q.c[0] + q.h[0], q.c[1] + q.h[1]]))
+    }
     g.font = `700 ${11 * k}px "Barlow Condensed", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'
     for (const [n, r] of Object.entries(layout.sites)) { g.fillStyle = 'rgba(255,164,84,.42)'; g.fillRect(...rect(r)); g.fillStyle = '#fff3e2'; g.fillText(n, (r[0] + r[2]) / 2 * k, (sz - (r[1] + r[3]) / 2) * k) }
     this.base = c; this.box = layout.sites
+  }
+  /* 地图自带的轮廓：室外、山洞、屋子、塔，各一种深浅，外面描一圈边 */
+  _plan(g, P, k, sz) {
+    const poly = (l) => { const q = new Path2D(); l.forEach(([x, y], i) => q[i ? 'lineTo' : 'moveTo'](x * k, (sz - y) * k)); q.closePath(); return q }, rect = (r) => poly([[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]])
+    const all = [...P.open.map((l) => [poly(l), '#7d8791']), ...P.cave.map((l) => [poly(l), '#565f69']), ...Object.values(P.rooms || {}).map((r) => [Array.isArray(r[0]) ? poly(r) : rect(r.r || r), '#495159'])], t = P.tower; if (t) all.push([Array.isArray(t[0]) ? poly(t) : rect(t.r || t), '#9aa4ad'])
+    g.lineJoin = 'round'; g.lineWidth = k * 2.4; g.strokeStyle = 'rgba(12,14,17,.7)'; for (const [q] of all) g.stroke(q); for (const [q, c] of all) { g.fillStyle = c; g.fill(q) }
   }
   _map(me, eye, state, team) {
     const c = this.el.map, g = c.getContext('2d'), k = this.mk, [sx, sz] = this.sz, X = (p) => (p[0] + sx / 2) * k, Y = (p) => (p[2] + sz / 2) * k, B = state.rd.bomb; g.clearRect(0, 0, c.width, c.height); g.drawImage(this.base, 0, 0)

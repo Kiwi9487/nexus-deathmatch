@@ -37,8 +37,8 @@ export class Bomb {
       vertexShader: 'attribute float k; varying float h; varying vec3 w; void main(){ h = k; w = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform float t; uniform float a; varying float h; varying vec3 w;
         void main(){ float d = distance(cameraPosition, w), near = 1.0 - smoothstep(2.0, 16.0, d), y = h * 3.1, line = fract(y * 7.0 - t * 0.35), e = fwidth(y * 7.0);
-          float s = smoothstep(0.5 - e, 0.5, line) * (1.0 - smoothstep(0.5, 0.5 + e, line)), foot = exp(-y * 9.0), al = (0.05 + 0.16 * near + s * 0.22 * near + foot * 0.55) * (1.0 - smoothstep(0.55, 1.0, h)) * a;
-          gl_FragColor = vec4(vec3(0.62, 0.86, 1.0) * (0.75 + foot), al);
+          float s = smoothstep(0.5 - e, 0.5, line) * (1.0 - smoothstep(0.5, 0.5 + e, line)), foot = exp(-y * 9.0), al = (0.10 + 0.20 * near + s * 0.30 * near + foot * 0.7) * (1.0 - smoothstep(0.55, 1.0, h)) * a;
+          gl_FragColor = vec4(mix(vec3(0.10, 0.42, 0.92), vec3(0.45, 0.8, 1.0), foot), al);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -100,7 +100,8 @@ export class Bomb {
       case 'go': U.open(false); ui('go', { gain: 0.6 }); return true
       case 'buy': if (own(e.id)) { ui('draw', { gain: 0.6 }); ui('gear', { gain: 0.5, delay: 0.05 }) } return true
       case 'gift': if (own(e.to)) { ui('draw', { gain: 0.6 }); ui('gear', { gain: 0.5, delay: 0.05 }) } else if (own(e.id)) ui('gear', { gain: 0.6 }); return true
-      case 'ask': case 'say': case 'reply': return true
+      case 'reply': this._talk(e); return true
+      case 'ask': case 'say': return true
       case 'sold': if (own(e.id)) ui('gear', { gain: 0.6 }); return true
       case 'deny': if (own(e.id)) ui('dry', { gain: 0.6 }); return true
       case 'drop': case 'bombdrop': A.play('drop', at(e.pos, { gain: 1.1, delay: 0.2 })); return true
@@ -111,19 +112,14 @@ export class Bomb {
       case 'defused': ui('beep', { gain: 0.7, rate: 1.5 }); ui('beep', { gain: 0.7, rate: 2, delay: 0.13 }); return true
       case 'boom': this.boom(e.pos); return true
       case 'over': { const won = e.team === me.team, dead = b(rd.atk === e.team ? 'def' : 'atk').toLowerCase(); U.open(false); U.banner(b(won ? 'won' : 'lost'), { kill: b('whyKill', { k: dead }), boom: b('whyBoom'), defuse: b('whyDefuse'), time: b('whyTime') }[e.why], won ? 'us' : 'them', 4.6); ui(won ? 'win' : 'lose', { gain: 0.42, delay: e.why === 'boom' ? 0.9 : 0.25, fixed: true }); return true }
-      case 'order': if (own(e.id)) ui('click', { gain: 0.6 }); return true
       case 'stop': return true
     }
     return false
   }
-  /* 队友报点 */
-  _talk() {
-    const t = this.ses.teams[this.ses.me.team], me = this.ses.me; for (const q of t.talk.splice(0)) {
-      if (q.id === me.id || !settings) continue
-      const n = this.layout.tac.names, at = q.at ? (n[q.at]?.[lang()] || q.at) : '', p = this.ses.state.players.find((x) => x.id === q.id); if (!p) continue
-      this.ui.say(p.name, b('say.' + q.k, { at, n: q.n })); this.audio.play('click', { bus: 'ui', gain: 0.22, rate: 1.5 })
-    }
-    for (const x of this.ses.teams) if (x !== t) x.talk.length = 0
+  /* 队友说话：回话和报点都从 reply 事件来 */
+  _talk(q) {
+    const me = this.ses.me, p = this.ses.state.players.find((x) => x.id === q.id); if (!p || p.team !== me.team || p === me) return
+    const at = q.at ? this.layout.tac.names[q.at]?.[lang()] || q.at : ''; this.ui.say(p.name, b('say.' + q.k, { at, n: q.item ? WEAPONS[q.item]?.name || q.item : q.n })); this.audio.play('click', { bus: 'ui', gain: 0.22, rate: 1.5 })
   }
   /* 自己看见的敌人也报给队友 */
   _spot(cam) {
@@ -196,7 +192,7 @@ export class Bomb {
   shadows() { return this.box.visible ? [this.box] : [] }
   /* 每帧：画面、报点、界面 */
   frame(dt, cam, fresh) {
-    const st = this.ses.state, me = this.ses.me; this._talk(); if (fresh) this._spot(cam); this._items(cam)
+    const st = this.ses.state, me = this.ses.me; if (fresh) this._spot(cam); this._items(cam)
     if (this.boomT) { this.boomT += dt; const t = this.boomT; if (t > 0.3 && this.dust) this._dust(); this.ball.material.uniforms.t.value = t; if (t < 0.45) this.fx.light(this.ball.position, 60 * (1 - t / 0.5)); if (t > 5) { this.boomT = 0; this.ball.visible = false } }
     if (this.gate) { const u = this.gateMat.uniforms; u.t.value += dt; u.a.value = st.phase === 'buy' ? 1 : Math.max(0, u.a.value - dt * 2.5); this.gate.visible = u.a.value > 0 }
     if (this.shake > 0.004) { const k = this.shake * 0.05; cam.rotation.x += (Math.random() - 0.5) * k; cam.rotation.y += (Math.random() - 0.5) * k; cam.rotation.z += (Math.random() - 0.5) * k * 0.7; this.shake *= Math.exp(-dt * 3.4) }

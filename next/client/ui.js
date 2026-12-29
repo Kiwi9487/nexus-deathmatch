@@ -15,8 +15,7 @@ import { imageUrl, url } from './assets.js'
 const $ = (q, r = document) => r.querySelector(q)
 const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const BAG = '<svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 8h16v11H4z"/><path fill="#14120f" d="M6.500 10.500h6v3h-6zM14.500 10.500h3v1.600h-3zM14.500 13.200h3v1.600h-3zM6.500 15.600h11v1.200h-11z"/><path fill="none" stroke="currentColor" d="M8 8V5h2v3M14 8V3.600h2V8"/></svg>'
-const KNIFE = '<svg class="gi" viewBox="0 0 64 20" aria-hidden="true"><path fill="currentColor" d="M2 11 33 4q3-.6 4 1.6L38.4 9 60 8.2q2 0 2 2v2.4q0 2-2 2L38 14l-1.2 2.6-3-1L33 13q-18 1.600-31-2z"/></svg>'
-const icon = (id) => id === 'knife' ? KNIFE : `<img class="gi" src="${imageUrl(`gun/${id}.webp`)}" alt="${WEAPONS[id].name}" draggable="false">`
+const icon = (id) => `<img class="gi" src="${imageUrl(`gun/${id}.webp`)}" alt="${WEAPONS[id].name}" draggable="false">`
 const HEAD = '<svg class="hd" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5v4M10 14.5v4M1.5 10h4M14.5 10h4"/><circle cx="10" cy="10" r="5.6"/><circle class="f" cx="10" cy="10" r="2.1"/></svg>'
 /* 击杀徽记：一枚枪矛，每多一杀往外展开一层翼；左右两面一亮一暗，像切面的金属 */
 const wing = (k, a, b) => ['', 'scale(-1 1)'].map((t) => `<g transform="${t}"><g class="w w${k}"><path class="${t ? 'l' : 'd'}" d="${a}"/><path class="${t ? 'd' : 'l'}" d="${b}"/></g></g>`).join('')
@@ -78,15 +77,15 @@ export class UI {
     const E = this.el.menu, fresh = E.hidden, was = E.contains(document.activeElement) && document.activeElement.dataset.do
     this.view = show ? 'menu' : null; E.hidden = !show; if (!show) return
     document.documentElement.lang = settings.lang
-    const m = layoutOf(place()), five = prefs.mode === 'bomb', [name, about] = s('maps')[place()], cap = (k) => k[0].toUpperCase() + k.slice(1)
+    const m = layoutOf(place()), five = prefs.mode === 'bomb', [name, about] = s('maps')[place()]
     E.innerHTML = `
       <header><h1>NEXUS</h1><div class="mode" role="group">${(ONLY ? [ONLY] : ['dm', 'bomb']).map((k) => `<button data-do="mode:${k}" class="${k === prefs.mode ? 'on' : ''}" aria-pressed="${k === prefs.mode}">${t5(k)}</button>`).join('')}</div>
         <nav>${globalThis.__nxFiles ? '' : `<a class="minor" href="./classic/">${s('classic')}</a>`}<button class="minor" data-do="credits">${s('credits')}</button><button data-do="settings:menu">${s('settings')}</button>${this._full()}<div class="langs">${LANGUAGES.map((l) => `<button data-do="lang:${l.code}" class="${l.code === settings.lang ? 'on' : ''}" aria-pressed="${l.code === settings.lang}" aria-label="${l.label}" lang="${l.code}">${l.code === 'zh' ? '中文' : l.code.toUpperCase()}</button>`).join('')}</div></nav></header>
       <main><h2>${name}</h2><p class="sub">${about}</p>
         ${five ? '' : `<div class="maps" role="group" aria-label="${s('map')}">${Object.keys(MAPS).map((k) => `<button data-do="map:${k}" class="${k === prefs.map ? 'on' : ''}" aria-pressed="${k === prefs.map}"><img src="${imageUrl(`map/${k}/thumb.webp`)}" alt="" draggable="false"><b>${s('maps')[k][0]}</b></button>`).join('')}</div>`}</main>
       <div class="deck"><p class="rotate">${s('rotateHint')}</p>
-        <div class="cell"><p>${five ? t5('skill') : s('diff')}</p>${this._seg('level', LV.map((k, i) => [k, five ? t5('skills')[i] : s(k)]), prefs.level)}<small>${five ? t5('skillH')[LV.indexOf(prefs.level)] : s('d' + cap(prefs.level))}</small></div>
-        ${five ? `<div class="cell"><p>${t5('len')}</p>${this._seg('long', [[0, t5('short')], [1, t5('long')]], +prefs.long)}<small>${t5(prefs.long ? 'longH' : 'shortH')}</small></div><p class="cell tip">${t5('sub')}</p>` : `<div class="cell"><p>${s('enemies')}</p>${this._seg('count', m.enemies.map((k) => [k, k]), enemies())}<small>${s('goal', { n: MATCH.firstTo })}</small></div>
+        ${five ? `<div class="cell"><p>${t5('skill')}</p>${this._seg('level', LV.map((k, i) => [k, t5('skills')[i]]), prefs.level)}<small>${t5('skillH')[LV.indexOf(prefs.level)]}</small></div>` : `<div class="cell rule"><p>${s('rule')}</p><b>${s('rules', { n: MATCH.firstTo, m: MATCH.timeSec / 60 })}</b><small>${s('goal')}</small></div>`}
+        ${five ? `<div class="cell"><p>${t5('len')}</p>${this._seg('long', [[0, t5('short')], [1, t5('long')]], +prefs.long)}<small>${t5(prefs.long ? 'longH' : 'shortH')}</small></div><p class="cell tip">${t5('sub')}</p>` : `<div class="cell"><p>${s('enemies')}</p>${this._seg('count', m.enemies.map((k) => [k, k]), enemies())}<small>${s('mixed')}</small></div>
         <button class="cell arms" data-do="arsenal:menu" aria-label="${s('arms')}: ${prefs.loadout.map((g) => WEAPONS[g].name).join(', ')}. ${s('change')}">${prefs.loadout.map((g) => `<i><span>${s(WEAPONS[g].cls)}</span>${icon(g)}<b>${WEAPONS[g].name}</b></i>`).join('')}<em>${s('change')}</em></button>`}
         <button class="go" data-do="play"><span>${s('play')}</span></button></div>`
     E.classList.toggle('in', fresh); if (was) $(`[data-do="${was}"]`, E)?.focus({ preventScroll: true })      // 改选项时整页重排，不重播进场动画，键盘焦点留在原处
@@ -118,7 +117,7 @@ export class UI {
   // 不用 i18n 的 setLanguage：它会改写原版的存档
   lang(v) { settings.lang = v; savePrefs(); window.dispatchEvent(new Event('nexus-language-change')); this.cache = {}; if (!this.el.picks.hidden) this._load(); this.menu(this.view === 'menu' || this.from === 'menu' ? undefined : false); if (this.view !== 'menu') this.settings(this.from) }
   /* 按键一览：显示玩家自己绑定的键 */
-  _bound() { const n = (a) => binds[a].filter(Boolean).slice(0, 1).map((c) => keyName(c, settings.lang)).join(''), g = (...l) => l.map(n).filter(Boolean); return [[g('fwd', 'left', 'back', 'right'), s('mv')], [g('fire', 'aim'), s('fa')], [g('sprint'), s('sp')], [g('crouch'), s('cr')], [g('jump'), s('jp')], [g('slot1', 'slot2', 'swap'), s('sw')], [g('arms'), s('ar')], [g('reload'), s('rl')]] }
+  _bound() { const n = (a) => binds[a].filter(Boolean).slice(0, 1).map((c) => keyName(c, settings.lang)).join(''), g = (...l) => l.map(n).filter(Boolean); return [[g('fwd', 'left', 'back', 'right'), s('mv')], [g('fire', 'aim'), s('fa')], [g('sprint'), s('sp')], [g('crouch'), s('cr')], [g('jump'), s('jp')], [g('slot1', 'slot2', 'slot3', 'swap'), s('sw')], [g('arms'), s('ar')], [g('reload'), s('rl')]] }
   _keys(list) { return list.map(([a, b]) => `<div><dt>${a.map((k) => `<kbd>${k}</kbd>`).join('')}</dt><dd>${b}</dd></div>`).join('') }
   close() { if (this.from === 'end' && this.view === 'arsenal') { this.shown = null; return this.on.again() } this.el.panel.hidden = true; this.shown = null; if (this.from === 'menu' || this.view === 'credits') { this.view = 'menu'; this.menu() } }
   credits() {
@@ -132,7 +131,7 @@ export class UI {
   result(me, state, five) {
     this.view = 'end'; this.el.panel.hidden = false; const bomb = state.mode === 'bomb', win = state.winner === me.team
     const list = ranked(state), place = state.winner === me.id ? 1 : Math.max(2, list.indexOf(me) + 1)
-    this.el.panel.innerHTML = `<div id="end"><header><h2 class="${bomb ? (win ? 'us' : 'them') : place === 1 ? 'win' : ''}">${bomb ? t5(win ? 'victory' : 'defeat') : place === 1 ? s('win') : s('place', { n: place })}</h2><p>${bomb ? `${state.rd.score[me.team]} : ${state.rd.score[1 - me.team]} · ${s('maps').snow[0]}` : s('maps')[prefs.map][0]} · ${s(prefs.level)}</p></header>
+    this.el.panel.innerHTML = `<div id="end"><header><h2 class="${bomb ? (win ? 'us' : 'them') : place === 1 ? 'win' : ''}">${bomb ? t5(win ? 'victory' : 'defeat') : place === 1 ? s('win') : s('place', { n: place })}</h2><p>${bomb ? `${state.rd.score[me.team]} : ${state.rd.score[1 - me.team]} · ${s('maps').snow[0]}` : s('maps')[prefs.map][0]}${bomb ? ` · ${t5('skills')[LV.indexOf(prefs.level)]}` : ''}</p></header>
       <div class="stats">${[[me.kills, s('k')], [me.deaths, s('d')], [pct(me.heads, me.hits), s('hs')], [pct(me.hits, me.shots), s('acc')], [me.best, s('best')]].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join('')}</div>
       <div class="tab">${bomb ? five.ui.table(state, me) : this._table(state, me)}</div>
       <div class="btns"><button class="go" data-do="play">${s('rematch')}</button>${bomb ? '' : `<button class="alt" data-do="arsenal:end">${s('arms')}</button>`}<button class="alt" data-do="quit">${s('toMenu')}</button></div></div>`
@@ -149,8 +148,8 @@ export class UI {
     set('mn', [place, !me.kills, settings.lang].join(), () => { $('.me small', E.top).textContent = s('place', { n: place }); E.top.classList.toggle('lead', place === 1 && me.kills > 0); $('small', E.clock).textContent = s('first', { n: MATCH.firstTo }) }); set('fn', top.name, (v) => { $('.foe small', E.top).textContent = v })
     const t = Math.ceil(state.timeLeft); set('t', t, (v) => { $('b', E.clock).textContent = `${v / 60 | 0}:${String(v % 60).padStart(2, '0')}` })
     set('hp', Math.ceil(me.hp), (v) => { $('b', E.vital).textContent = v; for (const e of E.vital.querySelectorAll('.hp i, .hp u')) e.style.transform = `scaleX(${v / BODY.hp})`; E.vital.classList.toggle('low', v <= 35) }); set('ar', Math.ceil(me.armor), (v) => { $('span', E.vital).textContent = v || ''; $('.ar i', E.vital).style.transform = `scaleX(${v / BODY.armor})` })
-    set('mag', me.gun + me.mag, () => { const v = me.mag; $('b', E.ammo).textContent = w.mag ? v : ''; $('span', E.ammo).textContent = w.mag ? '/ ' + w.mag : ''; if (!w.mag) return E.ammo.classList.remove('low', 'empty'); E.ammo.classList.toggle('low', v <= w.mag * 0.28 && v > 0); E.ammo.classList.toggle('empty', !v) })
-    const bag = state.rd?.bomb.st === 'held' && state.rd.bomb.id === me.id; set('gun', me.load + me.gun + bag, () => { $('small', E.ammo).textContent = w.mag ? w.name : ''; $('.slots', E.ammo).innerHTML = [...me.load, bag && 'c4'].map((g, i) => !g ? '' : `<i class="${i === me.cur ? 'on' : ''}"><kbd>${i + 1}</kbd>${g === 'c4' ? BAG : icon(g)}</i>`).join('') })
+    set('mag', me.gun + me.mag, () => { const v = me.mag; $('b', E.ammo).textContent = w.mag ? v : ''; $('span', E.ammo).textContent = w.mag ? '/ ' + w.mag : ''; E.ammo.classList.toggle('bare', !w.mag); if (!w.mag) return E.ammo.classList.remove('low', 'empty'); E.ammo.classList.toggle('low', v <= w.mag * 0.28 && v > 0); E.ammo.classList.toggle('empty', !v) })
+    const bag = state.rd?.bomb.st === 'held' && state.rd.bomb.id === me.id; set('gun', me.load + me.gun + bag, () => { $('small', E.ammo).textContent = w.mag || w.light ? w.name : ''; $('.slots', E.ammo).innerHTML = [...me.load, bag && 'c4'].map((g, i) => !g ? '' : `<i class="${i === me.cur ? 'on' : ''}"><kbd>${i + 1}</kbd>${g === 'c4' ? BAG : icon(g)}</i>`).join('') })
     const rel = me.reloadT > 0, low = !rel && me.alive && w.mag && me.mag <= Math.min(5, w.mag * 0.25)
     set('note', rel ? 1 : low ? 2 : 0, (v) => { E.note.hidden = !v; $('span', E.note).textContent = v === 1 ? s('reloading') : s('low'); $('.r', E.note).hidden = v !== 1 }); if (rel) $('.r i', E.note).style.transform = `scaleX(${w.shell ? (me.mag + 1 - me.reloadT / w.shell.each) / w.mag : 1 - me.reloadT / w.reload})`
     // 准星：间隙就是真实散布

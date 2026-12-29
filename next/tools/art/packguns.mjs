@@ -12,7 +12,7 @@ for (const id of process.argv.slice(2)) for (const t of (process.env.T || 'hi,lo
   const tp = t === 'tp'
   if (tp) for (const n of r.listNodes()) if (n.getName() === 'rifle_glass') n.dispose()
   // 手机和低画质用减面的模型；第三人称离得远，减得更多
-  await d.transform(prune(), dedup(), ...(tp ? [flatten(), join()] : []), weld(), ...(t === 'hi' ? [] : [simplify({ simplifier: tp ? Loose : MeshoptSimplifier, ratio: tp ? Math.min(0.14, 6000 / tris(d)) : 0.5, error: tp ? 0.03 : 0.0015 })]),
+  await d.transform(prune(), dedup(), ...(tp ? [flatten(), join()] : []), weld(), ...(t === 'hi' ? [] : [simplify({ simplifier: tp ? Loose : MeshoptSimplifier, ratio: tp ? (id === 'knife' ? 0.3 : Math.min(0.14, 6000 / tris(d))) : 0.5, error: tp ? 0.03 : 0.0015 })]),
     go(/baseColor|normal/, N, tp ? 62 : 86), go(/occlusion|metallicRoughness/, t === 'hi' ? 1536 : N / 2, 80), prune({ keepAttributes: true }), meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 14, quantizeNormal: 10, quantizeTexcoord: 13 }))
   if (tp) r.listNodes().forEach((n) => { if (n.getMesh()) n.setName('rifle_body') })
   await io.write(`${OUT}${id}.${t}.glb`, d); let tri = 0; for (const m of r.listMeshes()) for (const p of m.listPrimitives()) tri += p.getIndices().getCount() / 3

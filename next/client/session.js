@@ -3,7 +3,7 @@
 import { DT, MATCH } from '../core/constants.js'
 import { createWorld } from '../core/world.js'
 import { createNav } from '../core/nav.js'
-import { createBot } from '../core/bot.js'
+import { createBot, crowdOf } from '../core/bot.js'
 import { addPlayer, createSim, createState } from '../core/sim.js'
 import { WEAPONS, withKnife } from '../core/weapons.js'
 import { NAKED, RULES, setupRounds } from '../core/rounds.js'
@@ -29,11 +29,12 @@ export class LocalSession {
     this.events = []; this.acc = 0
   }
   /* back：接着打的旧状态；电脑对手的想法不保存，从当前位置重新判断 */
-  start({ name, enemies, level, load }, back = null) {
+  start({ name, enemies, load, levels }, back = null) {
     const seed = (Math.random() * 2 ** 31) | 0
     this.teams = null; this.state = createState(seed); this.sim = createSim(this.world, this.state)
     this.me = addPlayer(this.state, 1, name, false, load)
-    this.bots = enemies.map((n, i) => { addPlayer(this.state, i + 2, n, true); return createBot(this.sim, this.nav, i + 2, level, seed + i * 77) })
+    const mix = back?.players.slice(1).map((p) => p.skill || 'normal') || levels || crowdOf(enemies.length, { seed })      // 各种水平的人随机混在一起，接回旧局时保持原来那批人
+    this.bots = enemies.map((n, i) => { addPlayer(this.state, i + 2, n, true).skill = mix[i]; return createBot(this.sim, this.nav, i + 2, mix[i], seed + i * 77) })
     if (back) {
       Object.assign(this.state, back); this.me = this.state.players[0]; this.state.players.forEach(renew)
       for (const p of this.state.players) if (p.alive) p.invuln = Math.max(p.invuln, MATCH.invuln); else p.respawnT = Math.min(p.respawnT, 0.05)      // 镜头接不回阵亡画面，直接重生
@@ -54,7 +55,8 @@ export class LocalSession {
         const q = this.state.players[e.id - 1].prev; q.recP -= e.p; q.recY -= e.y; q.pitch += e.p * RAD; q.yaw = wrap(q.yaw + e.y * RAD)
         if (e.id === 1) settle?.(e.p * RAD, e.y * RAD)
       }
-      if (this.teams) for (const e of ev) if (e.t === 'kill') this.teams.forEach((t) => t.event(e))
+      if (this.teams) for (const e of ev) if (e.t === 'kill' || e.t === 'say') this.teams.forEach((t) => t.event(e))
+      this.teams?.forEach((t) => { for (const q of t.talk.splice(0)) ev.push({ t: 'reply', id: q.id, k: q.k, at: q.at, n: typeof q.n === 'number' ? q.n : undefined, item: typeof q.n === 'string' ? q.n : undefined }) })      // 队友说的话，两队都有，画面那边按队伍过滤
       for (const e of ev) for (const [i, b] of this.bots.entries()) {
         if (e.id === i + 2 || (this.teams && this.state.players[i + 1].team === this.state.players[e.id - 1]?.team)) continue      // 队友的动静不用管
         if (e.t === 'shot') b.hear(e.from, WEAPONS[e.gun].loud); else if (e.t === 'step' && e.loud) b.hear(e.pos, 11); else if (e.t === 'land') b.hear(e.pos, 9)

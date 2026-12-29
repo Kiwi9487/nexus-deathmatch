@@ -15,7 +15,7 @@ const DUST = {
 /* 弹孔图集，四格：砖石崩开浅色的茬口，金属翻出一圈亮边，木头顺着纹理劈裂，布料只有一个小洞 */
 const CELL = { metal: 1, wood: 2, cloth: 3, awning: 3 }, CHIP = { brick: [0.98, 0.80, 0.66], plaster: [1.05, 1, 0.92], concrete: [0.92, 0.91, 0.88], wood: [1.5, 1.4, 1.25] }
 function holeTexture() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 128
+  const c = document.createElement('canvas'); c.width = 640; c.height = 128
   const g = c.getContext('2d')
   const blob = (n, r0, r1, sx = 1, sy = 1) => { g.beginPath(); for (let i = 0; i < n; i++) { const a = i / n * 6.283, q = rnd(r0, r1); g.lineTo(Math.cos(a) * q * sx, Math.sin(a) * q * sy) } g.closePath() }
   const glow = (r, stops) => { const f = g.createRadialGradient(0, 0, 0, 0, 0, r); for (const [k, v] of stops) f.addColorStop(k, v); g.fillStyle = f; g.fillRect(-64, -64, 128, 128) }
@@ -42,6 +42,10 @@ function holeTexture() {
     glow(24, [[0, 'rgba(24,22,20,.6)'], [1, 'rgba(30,28,26,0)']])
     g.strokeStyle = 'rgba(150,144,134,.6)'; g.lineWidth = 1; for (let i = 0; i < 16; i++) { const a = rnd(0, 6.28); g.beginPath(); g.moveTo(Math.cos(a) * 6, Math.sin(a) * 6); g.lineTo(Math.cos(a + 0.2) * rnd(9, 14), Math.sin(a + 0.2) * rnd(9, 14)); g.stroke() }
     g.fillStyle = '#0d0c0b'; blob(10, 5, 8); g.fill()
+  })
+  cell(4, () => {                                                    // 刀痕：两头尖的一道口子，边上翻起一点亮茬
+    const cut = (w, dy, fill, j = 0) => { g.beginPath(); g.moveTo(-60, dy); for (let i = -11; i <= 11; i++) { const x = i * 5; g.lineTo(x, dy - w * (1 - (x / 60) ** 2) ** 0.7 * rnd(1 - j, 1 + j) + Math.sin(x * 0.03) * 1.5) } g.lineTo(60, dy); for (let i = 11; i >= -11; i--) { const x = i * 5; g.lineTo(x, dy + w * (1 - (x / 60) ** 2) ** 0.7 * rnd(1 - j, 1 + j) + Math.sin(x * 0.03) * 1.5) } g.closePath(); g.fillStyle = fill; g.fill() }
+    cut(6, 0, 'rgba(60,54,48,.22)', 0.3); cut(3.4, 0.8, 'rgba(222,216,206,.8)', 0.35); cut(1.7, 0, 'rgba(24,21,19,.95)', 0.25)
   })
   const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace
   return t
@@ -90,7 +94,7 @@ export class Effects {
     const hg = new THREE.PlaneGeometry(1, 1); this.aH = new THREE.InstancedBufferAttribute(new Float32Array(HOLES * 4), 4); hg.setAttribute('hc', this.aH)
     const hm = new THREE.ShaderMaterial({
       uniforms: { map: { value: holeTexture() } }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-      vertexShader: 'attribute vec4 hc; varying vec2 u; varying vec3 c; void main(){ u = vec2((uv.x + hc.w) * 0.25, uv.y); c = hc.rgb; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+      vertexShader: 'attribute vec4 hc; varying vec2 u; varying vec3 c; void main(){ u = vec2((uv.x + hc.w) * 0.2, uv.y); c = hc.rgb; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform sampler2D map; varying vec2 u; varying vec3 c; void main(){ vec4 t = texture2D(map, u); if (t.a < 0.01) discard; gl_FragColor = vec4(t.rgb * c, t.a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -155,6 +159,18 @@ export class Effects {
     for (let i = 0; i < k.sparks; i++) this._add({ p: P.clone(), v: refl.clone().multiplyScalar(rnd(2, 7)).add(V(rnd(-2.5, 2.5), rnd(-1.5, 3), rnd(-2.5, 2.5))), drag: 1.5, g: 9, s: rnd(0.003, 0.006), c: [9, 5, 1.8], a: 1, life: rnd(0.12, 0.4), t: 0, spark: 1 })
     const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), N).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), mat === 'wood' ? rnd(-0.12, 0.12) : rnd(0, 6.28))), sz = { metal: rnd(0.09, 0.12), wood: rnd(0.15, 0.2), cloth: rnd(0.08, 0.11) }[mat] || rnd(0.11, 0.17)
     this.holes.setMatrixAt(this.hi, new THREE.Matrix4().compose(P.addScaledVector(N, -0.004), q, V(sz, sz, sz))); this.aH.array.set([...chip.map((x) => x * L * 0.85), CELL[mat] || 0], this.hi * 4); this.aH.needsUpdate = true; this.hi = (this.hi + 1) % HOLES
+    this.holes.count = Math.max(this.holes.count, this.hi || HOLES); this.holes.instanceMatrix.needsUpdate = true
+  }
+  /* 刀划在墙上：一道口子，铁上带一溜火星；k 为 1 是捅，口子短而深 */
+  scratch(w, at, n, mat, dir, amb, k) {
+    const m = DUST[mat] || DUST.stone, N = V(...n), P = V(...at).addScaledVector(N, 0.006), D = V(...dir), L = (amb || 0.5) * 1.6, along = D.clone().addScaledVector(N, -D.dot(N)); if (along.lengthSq() < 0.01) along.set(N.y, N.z, N.x).addScaledVector(N, -(N.x * N.y + N.y * N.z + N.z * N.x)); along.normalize()
+    // 墙角、窗边放不下整道口子：往里收，不让刀痕悬在空中
+    const on = (t) => w.raycast(P.clone().addScaledVector(along, t).addScaledVector(N, 0.05).toArray(), n.map((v) => -v), 0.09).n, reach = (d) => { let t = 0; while (t < 0.16 && on((t + 0.02) * d)) t += 0.02; return t }, r1 = k ? 0.045 : reach(1), r0 = k ? 0.045 : reach(-1), len = Math.min(k ? rnd(0.07, 0.09) : rnd(0.24, 0.32), r0 + r1); P.addScaledVector(along, clamp(0, len / 2 - r0, r1 - len / 2)); if (len < 0.03) return
+    const soft = mat === 'cloth' || mat === 'awning', chip = CHIP[mat] || [1, 1, 1]
+    for (let i = 0; i < (soft ? 2 : 5); i++) this._add({ p: P.clone().addScaledVector(along, rnd(-0.4, 0.4) * len), v: N.clone().multiplyScalar(rnd(0.4, 1.4)).addScaledVector(along, rnd(0, 1.2)), drag: 5, g: 1, s: rnd(0.012, 0.03), grow: rnd(0.1, 0.25), c: m.c.map((x) => x * L), a: rnd(0.2, 0.4), life: rnd(0.3, 0.6), t: 0, r: rnd(0, 6.28), rv: rnd(-1, 1) })
+    if (mat === 'metal') for (let i = 0; i < 14; i++) this._add({ p: P.clone().addScaledVector(along, rnd(-0.4, 0.5) * len), v: along.clone().multiplyScalar(rnd(1.5, 5)).addScaledVector(N, rnd(0.4, 2)).add(V(rnd(-0.8, 0.8), rnd(-0.5, 1.4), rnd(-0.8, 0.8))), drag: 1.5, g: 9, s: rnd(0.002, 0.004), c: [9, 5, 1.8], a: 1, life: rnd(0.1, 0.3), t: 0, spark: 1 })
+    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, V().crossVectors(N, along), N))
+    this.holes.setMatrixAt(this.hi, new THREE.Matrix4().compose(P.addScaledVector(N, -0.003), q, V(len, k ? 0.09 : rnd(0.10, 0.14), 1))); this.aH.array.set([...chip.map((x) => x * L * 0.85), 4], this.hi * 4); this.aH.needsUpdate = true; this.hi = (this.hi + 1) % HOLES
     this.holes.count = Math.max(this.holes.count, this.hi || HOLES); this.holes.instanceMatrix.needsUpdate = true
   }
   /* 水花：一圈向上溅开的细水珠，加一小团水雾 */

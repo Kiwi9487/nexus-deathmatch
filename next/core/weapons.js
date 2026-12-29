@@ -71,7 +71,10 @@ export const WEAPONS = Object.fromEntries([
   def({ id: 'h6', name: 'ANVIL', cls: 'heavy', mag: 100, interval: 1 / 13, dmg: [[0, 95, 38, 32], [30, 77, 31, 26]], speed: 4.9, reload: 4.6, reloadCommit: 3.6, equip: 1.1, adsZoom: 1.2, adsTime: 0.3,
     spreadHip: 0.9, spreadAds: 0.55, spreadSlide: 2.8, spreadMove: 3.2, spreadWalk: 1.2, spreadCrouch: 0.5, bloom: -0.015, bloomMax: 0.25, rec: { first: 0.3, up: 0.5, peak: 0.55, rise: 10, hold: 0.04, drift: -0.08, sway: 0.42, freq: 0.3 } }),
   // 手里拿的另外两样：近战和炸弹。mag 为 0 的不走开枪那一套
-  def({ id: 'knife', name: 'KNIFE', cls: 'melee', slot: 2, mode: 'semi', mag: 0, interval: 0.6, dmg: [[0, 50, 50, 50]], range: 1.8, speed: 6.15, equip: 0.4, loud: 6, rec: {} }),
+  /* 刀：伤害照无畏契约，轻击 50、重击 75，从背后翻倍；reach 是从眼睛到对方身体的距离，hit 是按下后多久刀到，fan 是左右扫过的角度（度） */
+  def({ id: 'knife', name: 'SLIVER', cls: 'melee', slot: 2, mode: 'melee', mag: 0, interval: 0.5, dmg: [[0, 50, 50, 50]], range: 1.9, speed: 6.2, reload: 0, reloadCommit: 0, equip: 0.45, adsZoom: 1, loud: 0,
+    light: { dmg: 50, reach: 1.9, hit: 0.10, every: 0.5, fan: 22 }, heavy: { dmg: 75, reach: 1.75, hit: 0.23, every: 1.05, fan: 9 }, back: 2,
+    spreadHip: 0, spreadAds: 0, spreadSlide: 0, spreadMove: 0, spreadWalk: 0, spreadAir: 0, bloom: 0, rec: {} }),
   def({ id: 'c4', name: 'C4', cls: 'item', slot: 3, mode: 'semi', mag: 0, interval: 1, dmg: [[0, 0, 0, 0]], range: 1, speed: 6.15, equip: 0.45, loud: 6, rec: {} }),
 ].map((w) => [w.id, w]))
 

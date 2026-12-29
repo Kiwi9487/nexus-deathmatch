@@ -16,7 +16,7 @@ export function addPlayer(state, id, name, isBot = false, load = DEFAULT_LOADOUT
     hp: BODY.hp, armor: BODY.armor, alive: false, respawnT: 0, pickT: 0, free: false, invuln: 0,
     load: withKnife(load), cur: load[0] ? 0 : 1, last: 2, gun: load[0] || load[1], mags: withKnife(load).map((g) => WEAPONS[g]?.mag || 0),   // 主武器、副武器、近战；last 是上一次拿的那一格
     mag: WEAPONS[load[0] || load[1]].mag, reloadT: 0, cool: 0, equipT: 0, ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, holdP: 0, holdY: 0, trig: false, want: 0, burst: 0,
-    jumpHeld: false, stepD: 0, killer: null,
+    jumpHeld: false, stepD: 0, killer: null, swing: null, slash: 0, slashT: 0, slashB: 0,      // swing：正在挥的一刀 { k 0 轻 1 重, i 连击第几下, n 编号, t 过了多久, hit 刀到了没有 }
     run: 0, low: 0, dash: RUN.dashT, slide: 0, lie: 0, slideCd: 0, duckHeld: false, leap: false, climb: null,      // run：0 走 1 奔跑 2 冲刺；low：枪放低了多少
     kills: 0, deaths: 0, streak: 0, best: 0, shots: 0, hits: 0, heads: 0, lastSeq: 0,
   }
@@ -68,7 +68,7 @@ export function createSim(world, state) {
   function spawn(p) {
     let best = null, score = -Infinity
     for (const s of world.spawns) {
-      let near = 40
+      let near = 26                                         // 离最近的人这么远就够了，不用躲到地图另一头，重生后很快又能打起来
       for (const q of state.players) {
         if (q === p || !q.alive) continue
         const dx = q.pos[0] - s.x, dz = q.pos[2] - s.z, d = Math.hypot(dx, dz) || 1
@@ -92,7 +92,7 @@ export function createSim(world, state) {
     refill(p)
   }
   function refill(p) { p.mags = p.load.map((g) => (g ? WEAPONS[g].mag : 0)); p.mag = p.mags[p.cur] || 0 }      // 5v5 里可能没有主武器
-  function draw(p) { p.gun = gunAt(p, p.cur); p.mag = p.mags[p.cur] || 0; p.equipT = gunOf(p).equip; p.reloadT = 0; p.cool = 0; p.want = 0; p.burst = 0; p.shot = 0; p.bloom = 0; p.ads = 0 }
+  function draw(p) { p.gun = gunAt(p, p.cur); p.mag = p.mags[p.cur] || 0; p.equipT = gunOf(p).equip; p.reloadT = 0; p.cool = 0; p.want = 0; p.burst = 0; p.shot = 0; p.bloom = 0; p.ads = 0; p.swing = null; p.slash = p.slashT = 0 }
   /* 换到第 k 格。fresh：这一格刚换了东西，即使手里就是它也要重新拿出来 */
   function hold(p, k, fresh = false) { if (k === p.cur && !fresh) return; if (p.cur < 2 && k !== p.cur) p.mags[p.cur] = p.mag; if (k !== p.cur) p.last = p.cur; p.cur = k; draw(p) }
   /* 换枪 / 重选武器：死斗里随时可以 */
@@ -292,8 +292,40 @@ export function createSim(world, state) {
     const k = Math.exp(-w.recoilRecover * DT), up = p.climb ? 1 : p.run ? p.run : 0; p.recP *= k; p.recY *= k; p.trig = !!(b & BTN.FIRE); p.low = approach(p.low, up, DT / 0.16); p.ads = approach(p.ads, 0, DT / 0.15)
   }
 
+  /* 刀：开火是轻击，瞄准键是重击。按下后过 hit 秒刀才到，那一刻够得着谁就砍到谁；按着不放会接着挥 */
+  function melee(p, b, w, c, ev) {
+    const g = p.swing, held = b & (BTN.FIRE | BTN.ADS), edge = held & ~(p.slashB || 0); p.slashB = held; empty(p, b, w, ev)
+    if (edge) { p.slash = edge; p.slashT = AIM.buffer + DT } else if ((p.slashT -= DT) <= 0) p.slash = 0      // 快挥完时提前按的一下也算数
+    if (g) { g.t += DT; if (!g.hit && g.t >= w[g.k ? 'heavy' : 'light'].hit) { g.hit = true; cut(p, w, g, c, ev) } if (g.t > 1.1) p.swing = null }
+    const go = held || p.slash; if (!go || p.cool > 0 || p.equipT > 0 || p.climb) return
+    const k = go & BTN.ADS ? 1 : 0, A = w[k ? 'heavy' : 'light'], again = g && !g.k && g.t < A.every + 0.35
+    p.slash = 0; p.invuln = 0; p.sinceShot = 0; p.cool = A.every
+    p.swing = { k, i: k ? 0 : again ? g.i + 1 : 0, n: state.tick, t: 0, hit: false }; ev.push({ t: 'swing', id: p.id, k, i: p.swing.i })
+  }
+  /* 刀到了：从准星往两边展开几条线，先碰到谁算谁；没碰到人就看有没有划到墙 */
+  function cut(p, w, g, c, ev) {
+    const A = w[g.k ? 'heavy' : 'light'], o = [p.pos[0], p.pos[1] + eyeHeight(p), p.pos[2]], f = dirFrom(p.yaw, p.pitch), rt = [Math.cos(p.yaw), 0, -Math.sin(p.yaw)], back = clamp(c.back | 0, 0, history.length - 1), past = back ? history[history.length - 1 - back] : null
+    let best = null
+    for (const u of [0, -0.35, 0.35, -0.7, 0.7, -1, 1]) {
+      const d = dirFrom(p.yaw + u * A.fan * RAD, p.pitch), wall = world.raycast(o, d, A.reach)
+      for (const q of state.players) {
+        if (q === p || !q.alive || (rules && q.team === p.team)) continue
+        const s = past?.find((h) => h.id === q.id && h.alive) || q, r = rayPlayer(o, d, s)
+        if (r.t < Math.min(wall.t, A.reach) && (!best || r.t < best.r.t)) best = { q, s, r, d }
+      }
+      if (best) break
+    }
+    // 血往刀划过去的方向带：第一下向左，第二下向右，第三下斜着往下
+    const side = g.k ? 0 : [-0.7, 0.7, -0.45][g.i % 3], dir = [0, 1, 2].map((i) => f[i] * (g.k ? 1 : 0.7) + rt[i] * side); if (!g.k && g.i % 3 === 2) dir[1] -= 0.5; const l = Math.hypot(...dir); dir.forEach((v, i) => { dir[i] = v / l })
+    if (!best) { const wall = world.raycast(o, f, A.reach); ev.push({ t: 'cut', id: p.id, k: g.k, i: g.i, to: f.map((v, i) => o[i] + v * wall.t), n: wall.n || null, mat: wall.n ? wall.mat : null, dir }); return }
+    // 背后：对方面朝的方向和从我到他的方向夹角在 60 度以内
+    const { q, s, r, d } = best, x = s.pos[0] - p.pos[0], z = s.pos[2] - p.pos[2], n = Math.hypot(x, z) || 1, behind = (-Math.sin(s.yaw) * x - Math.cos(s.yaw) * z) / n > 0.5, at = d.map((v, i) => o[i] + v * r.t)
+    ev.push({ t: 'cut', id: p.id, k: g.k, i: g.i, to: at, n: null, mat: 'flesh', dir, who: q.id, behind }); p.shots++; p.hits++
+    damage(q, p, { zone: r.zone === 'legs' ? 'legs' : 'body', dmg: A.dmg * (behind ? w.back : 1), at, dir }, ev)
+  }
+
   function weapon(p, b, c, ev) {
-    const w = gunOf(p); if (!w.mag) return empty(p, b, w, ev)
+    const w = gunOf(p); if (w.light) return melee(p, b, w, c, ev); if (!w.mag) return empty(p, b, w, ev)
     p.cool = Math.max(0, p.cool - DT); p.equipT = Math.max(0, p.equipT - DT); p.sinceShot += DT; p.want = Math.max(0, p.want - DT)
     if (p.sinceShot > Math.max(w.recoilHold, Math.min(0.2, w.interval * 1.1))) {
       // 回稳只收回没压住的部分：压掉的那部分并进视角本身，否则压得越好、松开扳机后准星沉得越低。

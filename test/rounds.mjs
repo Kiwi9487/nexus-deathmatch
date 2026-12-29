@@ -111,6 +111,14 @@ test('乱跑乱跳不会掉出地图；万一掉下去，会回到刚才站稳�
   for (let k = 0; k < 60; k++) { g.state.timeLeft = 90; g.run(1, () => { const c = {}; for (const i in m) { const a = m[i]; if (a.t-- < 0) { a.t = rnd() * 60; a.yaw += (rnd() - 0.5) * 4; a.b = BTN.FWD | (rnd() < 0.6 ? BTN.SPRINT : 0) | (rnd() < 0.3 ? BTN.CROUCH : 0) } c[i] = { buttons: a.b | (rnd() < 0.2 ? BTN.JUMP : 0), yaw: a.yaw } } return c }); for (const p of g.state.players) assert.ok(p.pos[1] > -0.6 || layout.floorAt(p.pos[0] + layout.size[0] / 2, layout.size[1] / 2 - p.pos[2]) < -0.6, `${p.pos}`) }
   const h = fresh(); h.live(); h.put(1, 20, 48); h.run(0.05); h.P(1).pos = [20 - layout.size[0] / 2, -2.9, 90]; h.P(1).ground = false; h.run(0.5); assert.ok(h.P(1).pos[1] > 1 && Math.abs(h.P(1).pos[0] + layout.size[0] / 2 - 20) < 0.5)
 })
+test('快捷消息：队友会回话，也真的照做；忙着的、没被叫到的不受影响', () => {
+  const s = new LocalSession(); s.setMap(layout); s.startRounds({ name: 'ME', mates: ['a', 'b', 'c', 'd'], enemies: ['e', 'f', 'g', 'h', 'i'], level: 'hard', first: 4 }); s.state.phaseT = 0.1
+  const J = () => [2, 3, 4, 5].map((i) => s.teams[0].plan.jobs[i]), go = (secs, say) => { const l = []; for (let i = 0; i < secs * 64; i++) { s.me.hp = 100; s.advance(1 / 64 + 1e-9, () => ({ seq: i + 1, buttons: 0, yaw: 0, pitch: 0, say: i ? undefined : say })); l.push(...s.drain().filter((e) => e.t === 'reply' && s.state.players[e.id - 1].team === 0)) } return l }
+  go(3); const a = go(4, { k: 'follow' }); assert.ok(a.some((e) => ['roger', 'no'].includes(e.k))); assert.ok(J().filter((j) => j?.k === 'follow').length >= 2)
+  go(2, { k: 'free' }); assert.equal(J().filter((j) => j?.k === 'follow').length, 0)
+  go(3, { k: 'hold', at: [...s.me.pos] }); assert.ok(J().some((j) => j?.k === 'stay')); assert.ok(J().some((j) => j && j.k !== 'stay'))
+  const n = s.state.tick; s.advance(1 / 64 + 1e-9, () => ({ seq: 1, buttons: 0, yaw: 0, pitch: 0, say: { k: 'x' } })); assert.ok(!s.drain().some((e) => e.t === 'say')); assert.ok(s.state.tick > n)
+})
 test('AI 自己打完整一局：不卡死，不掉出地图，两边都有人得分手段', () => {
   let sd = 21; const old = Math.random; Math.random = () => (sd = (sd * 16807) % 2147483647) / 2147483647
   const s = new LocalSession(); s.setMap(layout); s.startRounds({ name: 'ME', mates: ['a', 'b', 'c', 'd'], enemies: ['e', 'f', 'g', 'h', 'i'], level: 'hard', first: 4 }); let t = 0, kills = 0, low = 0, plants = 0
