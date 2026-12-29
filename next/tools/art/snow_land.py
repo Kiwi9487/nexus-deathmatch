@@ -61,10 +61,15 @@ def mountain(H):
     z=np.where(cv,np.maximum(z,map_coordinates(H,[np.clip(Y/P.CELL,0,P.NY-1),np.clip(X/P.CELL,0,P.NX-1)],order=1)+4.9+1.2*np.exp(-((X-26.5)**2+(Y-80.4)**2)/60)+.8*P.fbm(X*.3,Y*.3,4)),z)      # 冰洞上面要盖得住
     z=np.where((X>35.4)&(X<52.6)&(Y<4.4)&~src,np.minimum(z,.4-np.clip(4.4-Y,0,99)*2.4*(1+.5*P.fbm(X*.2,Y*.12,8))),z)      # 缆车站朝南的大门外面是悬空的
     z=np.where(hole&~isroof,h0-.35,z); z=np.where(fp,np.where(roof>0,roof-.6,z),z); P.MZ=(x,y,z); P.MK=(hole,fp,cv); return z
+def tuck(v,cap=False):
+    """藏起几处从墙角、雪面下露出来的边：坡道挡墙里的山体压低，冰洞口的积雪檐往墙里收"""
+    if cap: v[(v[:,0]>50.9)&(v[:,0]<52.4)&(v[:,1]>75.6)&(v[:,1]<76.7)&(v[:,2]<4.4),1]-=.45
+    else: v[(v[:,0]>91.4)&(v[:,0]<101.2)&(v[:,1]>55.5)&(v[:,1]<66.9),2]-=3
+    return v
 def hill():
     x,y,z=P.MZ; hole,fp,cv=P.MK; q=lambda f,m: f(f(m[:-1,:-1],m[1:,1:]),f(m[:-1,1:],m[1:,:-1])); A,O=np.logical_and,np.logical_or
     ok=~q(A,hole)&~q(A,fp)&~(q(O,hole)&(q(O,fp)|q(O,cv)))
-    V,F_=grid(z,ok,MC,MX0,MY0); o=reduce(obj('hill',V,F_,ROCK,dens=.3),.36); boxed(o,3.); print('mountain',len(o.data.polygons))
+    V,F_=grid(z,ok,MC,MX0,MY0); o=reduce(obj('hill',V,F_,ROCK,dens=.3),.36); w=np.empty(len(o.data.vertices)*3,np.float32); o.data.vertices.foreach_get('co',w); o.data.vertices.foreach_set('co',tuck(w.reshape(-1,3)).ravel()); boxed(o,3.); print('mountain',len(o.data.polygons))
 def backfill():
     """岩壁是开口的壳：把背后的山垫到刚好低于它的顶面，侧面和背面就不会露空"""
     from mathutils.bvhtree import BVHTree; from scipy.ndimage import minimum_filter
@@ -169,7 +174,7 @@ def brow(o,H):
     R=.27+.13*P.fbm(E[:,0]*.45+E[:,2]*.3,E[:,1]*.45,3)*2; R=np.clip(R,.12,.42); E=E+[0,0,.06]; t=cKDTree(E); c=.1; lo,hi=E.min(0)-1.3,E.max(0)+1.6; ax=[np.arange(lo[i],hi[i],c) for i in range(3)]; sh=tuple(map(len,ax)); f=np.full(sh,1.,np.float32); st=E[::3]
     idx=np.unique(np.concatenate([np.clip(((st-lo)/c).astype(int)+np.array(d),0,np.array(sh)-1) for d in [(i-7,j-7,k-6) for i in range(15) for j in range(15) for k in range(18)] if d[0]**2+d[1]**2+(d[2]*(.55 if d[2]>0 else 1.3))**2<=52]),axis=0); q=lo+idx*c; _,j=t.query(q,k=10); dv=q[:,None]-E[j]; dv[...,2]*=np.where(dv[...,2]>0,.50,1.5); d=np.sqrt((dv**2).sum(2)); k=7.; w=-np.log(np.exp(-k*(d-R[j])).sum(1)/4.)/k
     w+=.16*noise3(q[:,0]*1.1,q[:,1]*1.1,q[:,2]*1.1,5)+.09*noise3(q[:,0]*3.1,q[:,1]*3.1,q[:,2]*3.1,2)+.04*noise3(q[:,0]*8,q[:,1]*8,q[:,2]*8,7); f[idx[:,0],idx[:,1],idx[:,2]]=w
-    V,F_,_,_=marching_cubes(f,0.); V=V*c+lo; m=obj('cap_brow',V,F_[:,::-1],CAP,dens=.35); nz=np.empty(len(m.data.polygons)*3,np.float32); m.data.polygons.foreach_get('normal',nz); ce=np.empty_like(nz); m.data.polygons.foreach_get('center',ce); nz=nz.reshape(-1,3); ce=ce.reshape(-1,3); _,j=t.query(ce); 
+    V,F_,_,_=marching_cubes(f,0.); V=V*c+lo; V=tuck(V,True); m=obj('cap_brow',V,F_[:,::-1],CAP,dens=.35); nz=np.empty(len(m.data.polygons)*3,np.float32); m.data.polygons.foreach_get('normal',nz); ce=np.empty_like(nz); m.data.polygons.foreach_get('center',ce); nz=nz.reshape(-1,3); ce=ce.reshape(-1,3); _,j=t.query(ce); 
     if ((ce-E[j])*nz).sum(1).mean()<0: m.data.flip_normals()
     reduce(m,.34); print('brow',len(E),len(m.data.polygons))
     for p,rr,h in zip(E,R,r):
