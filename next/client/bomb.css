@@ -52,3 +52,5 @@ body.shopping #hud { opacity: 0; }
 body:has(#board:not([hidden])) #r5 :is(.banner, .map, .hint, .talk) { opacity: 0; }
 body.touch #r5 .pips i { width: .95rem; height: 1.15rem; } body.touch #r5 .pips { gap: .2rem; } body.touch #r5 .hint { font-size: 1.05rem; }
 body.bomb [data-do="arsenal:pause"] { display: none; } .mode[hidden] { display: none; }
+
+body.shopping .tbtn { visibility: hidden; }

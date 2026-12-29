@@ -48,7 +48,7 @@ export class BombUI {
       E.clock.className = 'clock' + (live ? ' live' : state.phase === 'buy' ? ' buy' : t <= 15 ? ' late' : ''); E.clock.firstChild.innerHTML = live ? BOMB + B.site : `${t / 60 | 0}:${String(t % 60).padStart(2, '0')}`
       E.clock.lastChild.textContent = state.phase === 'buy' ? b('time') : `${b('round', { n: rd.n })} · ${b(atk ? 'atk' : 'def')}`
     })
-    set('cash', me.money, (v) => { E.cash.firstChild.textContent = cash(v) }); set('car', B.st === 'held' && B.id === eye.id, (v) => { E.cash.lastChild.innerHTML = v ? BOMB + b('carry') : '' })
+    set('cash', me.money, (v) => { E.cash.firstChild.textContent = cash(v) }); set('car', B.st === 'held' && B.id === eye.id && (eye === me ? 'carry' : 'mateBomb') + settings.lang, (v) => { E.cash.lastChild.innerHTML = v ? BOMB + b(eye === me ? 'carry' : 'mateBomb') : '' })
     // 提示一次只给一条，按紧急程度
     const bag = me.alive && B.st === 'held' && B.id === me.id, site = bag && this.siteAt?.(me.pos), dist = Math.hypot(me.pos[0] - B.pos[0], me.pos[2] - B.pos[2]), nearGun = me.alive && me.near && rd.drops.find((g) => g.uid === me.near), a = this.key.bind(this)
     let h = ''; const take = nearGun ? a('use') + b('grab', { n: WEAPONS[nearGun.gun].name }) : ''; if (me.alive && !me.use) { const lift = me.nearBag ? a('use') + b('grabBag') : take; if (state.phase === 'after') h = take; else if (state.phase === 'buy') h = lift || `${a('arms') && a('arms') + b('buyHint') + '<em></em>'}${a('ready')}${b(me.ready ? 'readyWait' : 'ready')}`; else if (state.phase === 'live') { if (site) h = a('slot4') + b('plant'); else if (live && !atk && dist < RULES.reach) h = a('slot4') + b('defuse'); else h = lift } }
