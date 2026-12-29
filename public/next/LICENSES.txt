@@ -161,6 +161,8 @@ THE SOFTWARE.
    - Impacts, footsteps, cloth, metal, bells, water: Kenney (https://www.kenney.nl), rubberduck, Ben Burnes (Abstraction), lavender.pet collection,
      Warfork team, Freesound recordists in the Stargate DAW pack (minorr, pjhedman, curesforbrokenhearts, sorinious-genious),
      via https://github.com/robj1925/free-sfx-library
+   - Knife: lavender.pet collection (whooshes, kitchen knives), Kenney, Warfork team, and from OpenGameArt the medieval weapon textures
+     and wet bone breaks, from the two collections linked here
    - From OpenGameArt: MedicineStorm (weapon impacts), Thimras (park ambiences, metal footsteps on concrete), Zane Little Music
      (bone breaks), bart (heartbeat), themightyglider (camera), Musheran (foghorn), isaiah658 (birds), RandomMind (waves),
      Fantozzi (stone and sand footsteps), "68 workshop sounds" (scrapes); collected at https://github.com/zuujis-cc0

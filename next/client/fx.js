@@ -162,9 +162,11 @@ export class Effects {
     this.holes.count = Math.max(this.holes.count, this.hi || HOLES); this.holes.instanceMatrix.needsUpdate = true
   }
   /* 刀划在墙上：一道口子，铁上带一溜火星；k 为 1 是捅，口子短而深 */
-  scratch(at, n, mat, dir, amb, k) {
+  scratch(w, at, n, mat, dir, amb, k) {
     const m = DUST[mat] || DUST.stone, N = V(...n), P = V(...at).addScaledVector(N, 0.006), D = V(...dir), L = (amb || 0.5) * 1.6, along = D.clone().addScaledVector(N, -D.dot(N)); if (along.lengthSq() < 0.01) along.set(N.y, N.z, N.x).addScaledVector(N, -(N.x * N.y + N.y * N.z + N.z * N.x)); along.normalize()
-    const len = k ? rnd(0.07, 0.09) : rnd(0.24, 0.32), soft = mat === 'cloth' || mat === 'awning', chip = CHIP[mat] || [1, 1, 1]
+    // 墙角、窗边放不下整道口子：往里收，不让刀痕悬在空中
+    const on = (t) => w.raycast(P.clone().addScaledVector(along, t).addScaledVector(N, 0.05).toArray(), n.map((v) => -v), 0.09).n, reach = (d) => { let t = 0; while (t < 0.16 && on((t + 0.02) * d)) t += 0.02; return t }, r1 = k ? 0.045 : reach(1), r0 = k ? 0.045 : reach(-1), len = Math.min(k ? rnd(0.07, 0.09) : rnd(0.24, 0.32), r0 + r1); P.addScaledVector(along, clamp(0, len / 2 - r0, r1 - len / 2)); if (len < 0.03) return
+    const soft = mat === 'cloth' || mat === 'awning', chip = CHIP[mat] || [1, 1, 1]
     for (let i = 0; i < (soft ? 2 : 5); i++) this._add({ p: P.clone().addScaledVector(along, rnd(-0.4, 0.4) * len), v: N.clone().multiplyScalar(rnd(0.4, 1.4)).addScaledVector(along, rnd(0, 1.2)), drag: 5, g: 1, s: rnd(0.012, 0.03), grow: rnd(0.1, 0.25), c: m.c.map((x) => x * L), a: rnd(0.2, 0.4), life: rnd(0.3, 0.6), t: 0, r: rnd(0, 6.28), rv: rnd(-1, 1) })
     if (mat === 'metal') for (let i = 0; i < 14; i++) this._add({ p: P.clone().addScaledVector(along, rnd(-0.4, 0.5) * len), v: along.clone().multiplyScalar(rnd(1.5, 5)).addScaledVector(N, rnd(0.4, 2)).add(V(rnd(-0.8, 0.8), rnd(-0.5, 1.4), rnd(-0.8, 0.8))), drag: 1.5, g: 9, s: rnd(0.002, 0.004), c: [9, 5, 1.8], a: 1, life: rnd(0.1, 0.3), t: 0, spark: 1 })
     const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, V().crossVectors(N, along), N))

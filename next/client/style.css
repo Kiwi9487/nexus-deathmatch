@@ -146,7 +146,7 @@ input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; min-wid
 .tbtn[data-btn=pause] { right: max(14px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); width: 48px; height: 48px; font-size: 13px; }
 body.touch #action-cluster { transform: scale(var(--btn, 1)); transform-origin: 100% 100%; } body.touch .tbtn { filter: opacity(var(--btn-a, 1)); }
 body.touch #vital { left: 50%; bottom: max(.7rem, env(safe-area-inset-bottom)); width: 9.4rem; margin-left: -10.2rem; } body.touch #vital b, body.touch #ammo b { font-size: 2.3rem; } body.touch #vital span, body.touch #ammo span { font-size: 1.15rem; margin-left: .45rem; } body.touch #vital .bar { margin-top: .45rem; }
-body.touch #ammo { right: auto; left: 50%; margin-left: .9rem; bottom: max(.7rem, env(safe-area-inset-bottom)); text-align: left; } body.touch #ammo .slots { display: none; } body.touch #ammo small { position: absolute; left: 5.6rem; bottom: .05rem; margin: 0; white-space: nowrap; }
+body.touch #ammo { right: auto; left: 50%; margin-left: .9rem; bottom: max(.7rem, env(safe-area-inset-bottom)); text-align: left; } body.touch #ammo .slots { display: none; } body.touch #ammo small { position: absolute; left: 5.6rem; bottom: .05rem; margin: 0; white-space: nowrap; } body.touch #ammo.bare small { position: static; font-size: 1.5rem; }
 body.touch #feed { right: max(5.4rem, calc(env(safe-area-inset-right) + 4.4rem)); } body.touch #feed div { font-size: 1rem; } body.touch #top b { font-size: 1.9rem; } body.touch #clock b { font-size: 1.55rem; }
 @media (orientation: landscape) { body.touch #board { left: calc(50% - 125px); width: min(46rem, calc(100vw - 290px)); } }      /* 让开右下角的按钮 */
 @media (max-height: 520px) {

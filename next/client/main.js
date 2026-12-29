@@ -324,7 +324,7 @@ function react(e) {
   } else if (e.t === 'swing') audio.play(e.k ? 'knifeHeavy' : 'knifeSwing', mine ? { gain: 0.6 } : at(who.pos, { gain: 1.2 }))
   else if (e.t === 'cut') {
     if (e.mat === 'flesh') audio.play(e.k || e.behind ? 'knifeDeep' : 'knifeFlesh', at(e.to, { gain: mine ? 0.9 : 1.2 }))
-    else if (e.mat) { fx.scratch(e.to, e.n, e.mat, e.dir, amb(e.to), e.k); audio.play('knifeWall', at(e.to, { gain: mine ? 0.6 : 1 })); if (mine) vm.clang() }
+    else if (e.mat) { fx.scratch(ses.world, e.to, e.n, e.mat, e.dir, amb(e.to), e.k); audio.play('knifeWall', at(e.to, { gain: mine ? 0.6 : 1 })); if (mine) vm.clang() }
   } else if (e.t === 'hit') {
     if (!e.block && e.by && (e.id === self.id || e.by === self.id)) { const q = tally[mine ? e.by : e.id] ||= { out: 0, outN: 0, in: 0, inN: 0 }; if (mine) { q.in += e.dmg; q.inN++ } else { q.out += e.dmg; q.outN++ } }
     if (e.by === me.id && !e.block) { ui.hitMark(e.zone, e.kill, e.dmg); if (!e.kill) audio.play(e.zone === 'head' ? 'head' : 'hit', { bus: 'ui', gain: e.zone === 'head' ? 0.95 : 1.35 }); if (WEAPONS[me.gun].mag) audio.play('flesh', at(e.at, { gain: 0.9 })); c.hit(e.dir, e.zone) }

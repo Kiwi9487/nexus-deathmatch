@@ -43,6 +43,7 @@ export class ViewModel {
     this.bob = 0; this.bobA = 0; this.inspect = 0; this.boltT = 1; this.flash = 0; this.cyc = 9; this.muzzleLocal = V(); this.models = {}
     this._flash()
     this._shells()
+    this._smear()
     this.ghosts = []; this.magP = V(); this.magQ = new THREE.Quaternion()
     this.equip('nx4')
   }
@@ -152,7 +153,7 @@ export class ViewModel {
   /* 选枪页的展示台：只画枪，跟着面板里那块空位走，可以拖着转 */
   show(id, rect, spin, cam, sun, light, dt) {
     if (this.id !== id) { this.equip(id); spin.pop = 0 }
-    this.arms.visible = this.fl.visible = this.held[0].visible = this.held[1].visible = this.loader.visible = false; for (const o of [...this.shells, ...this.ghosts]) o.visible = false
+    this.arms.visible = this.fl.visible = this.held[0].visible = this.held[1].visible = this.loader.visible = this.smear.visible = false; for (const o of [...this.shells, ...this.ghosts]) o.visible = false
     for (const k in this.parts) { const p = this.parts[k]; p.position.set(0, 0, 0); p.quaternion.identity(); p.visible = true }
     if (!this.m.box) { this.gun.updateMatrixWorld(true); const inv = this.gun.matrixWorld.clone().invert(), b = new THREE.Box3(), q = new THREE.Box3(); this.m.group.traverse((o) => { if (o.isMesh) { o.geometry.computeBoundingBox(); b.union(q.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld.clone().premultiply(inv))) } }); this.m.box = b }
     if (!spin.drag) { spin.v = damp(spin.v, 0.0035, 2.5, dt); spin.yaw += spin.v * dt * 60; spin.pitch = damp(spin.pitch, 0, 1.2, dt) }
@@ -180,7 +181,7 @@ export class ViewModel {
     this.run = damp(this.run, sp > 0.8 && !s.ads && s.reloadT <= 0 && s.equipT <= 0 && this.trig < 0.05 && !s.run && !s.slide ? 1 : 0, 7, dt); this.trig = Math.max(0, this.trig - dt * 1.4); this.air.to = s.ground ? 0 : clamp(-s.vel[1] * 0.010, -0.05, 0.05)
     this.swayX.to = clamp(-look.dx * 0.0011, -0.055, 0.055); this.swayY.to = clamp(look.dy * 0.0011, -0.05, 0.05); this.strafe.to = side; this.duck.to = s.crouch
     for (const k of ['kickZ', 'kickP', 'kickR', 'kickY', 'swayX', 'swayY', 'land', 'strafe', 'air', 'duck']) this[k].step(dt)
-    if (L.knife) return this._blade(s, dt, time, a)
+    this.smear.visible = false; if (L.knife) return this._blade(s, dt, time, a)
     const p = this.hipP.clone().lerp(this.adsP, a), e = [lerp(HIP.r.x, 0, a), lerp(HIP.r.y, 0, a), lerp(HIP.r.z, 0, a)]
     p.x += opt.gunX * 0.01 * (1 - a); p.y += opt.gunY * 0.01 * (1 - a); p.z += opt.gunZ * 0.01 * (1 - a)      // 玩家自定的持枪位置，开镜时回到正中
     const b = this.bobA * free * opt.bob
@@ -357,6 +358,26 @@ export class ViewModel {
     const L1 = 0.60, sh = V(-0.22, -0.34, 0.06), r = at.clone().sub(sh); if (r.length() > L1) at.copy(sh).addScaledVector(r.normalize(), L1)
     const f = V(d.x, 0, d.z).applyQuaternion(iq), n = V(0, -1, 0).applyQuaternion(iq); f.x += 0.25; return { at, f: f.toArray(), n: n.toArray() }
   }
+  /* 挥刀时刀刃扫过的一道淡淡的残影：一帧里刀走得太远，没有它动作会一格一格地跳 */
+  _smear() {
+    const g = new THREE.BufferGeometry(), N = 14, idx = []; for (let i = 0; i < N - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2)
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 6), 3)); g.setAttribute('k', new THREE.BufferAttribute(new Float32Array(N * 4), 2)); g.setIndex(idx)
+    this.smear = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Color() } },
+      vertexShader: 'attribute vec2 k; varying vec2 v; void main(){ v = k; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform vec3 c; varying vec2 v; void main(){ float a = v.x * v.x * smoothstep(0.0, 0.55, v.y) * (0.55 + 0.45 * smoothstep(0.8, 1.0, v.y)) * smoothstep(1.0, 0.9, v.y) * 0.6; if (a < 0.003) discard; gl_FragColor = vec4(c, a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        }` })); this.smear.frustumCulled = false; this.smear.visible = false; this.smear.renderOrder = 2; this.root.add(this.smear)
+  }
+  _trail(g, off) {
+    const S = this.smear, P = S.geometry.attributes.position, A = S.geometry.attributes.k, N = P.count / 2, span = 0.045, a = V(), b = V(), tip = V(); let far = 0
+    for (let i = 0; i < N; i++) {
+      const u = i / (N - 1), K = strike(g, Math.max(0, g.t - span * u)), y = -0.004; a.set(0, y - 0.010, -0.02).applyQuaternion(K.q).add(K.p).add(off); b.set(0, y, -0.168).applyQuaternion(K.q).add(K.p).add(off)
+      if (i) far += b.distanceTo(tip); tip.copy(b); P.setXYZ(i * 2, a.x, a.y, a.z); P.setXYZ(i * 2 + 1, b.x, b.y, b.z); A.setXY(i * 2, 1 - u, 0); A.setXY(i * 2 + 1, 1 - u, 1)
+    }
+    const k = clamp((far - 0.10) / 0.25, 0, 1); for (let i = 0; i < N * 2; i++) A.setX(i, A.getX(i) * k); P.needsUpdate = A.needsUpdate = true; S.visible = k > 0.01
+    const L = this.probe.value, l = (i) => (L[0].getComponent(i) + L[2].getComponent(i) + L[4].getComponent(i)) / 3; S.material.uniforms.c.value.setRGB(l(0) * 0.9 + 0.02, l(1) * 0.95 + 0.02, l(2) + 0.02)
+  }
   /* 刀划到硬东西上：弹一下 */
   clang() { this._jolt(0.55, 0.9, -1.4, (Math.random() - 0.5) * 0.8) }
   /* 刀：右手握着，左手半握护在身前。姿态全在镜头坐标里，见 blade.js */
@@ -387,6 +408,7 @@ export class ViewModel {
     p.z += opt.gunZ * 0.01 + this.kickZ.x * 0.95 + this.vlt * 0.05
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(this.kickP.x * 0.75 + this.swayY.x * 0.9 + this.land.x * 1.2 + this.air.x * 1.4 + dv * 0.006 - eq * 0.8, this.kickY.x * 0.6 + this.swayX.x + Math.cos(ph) * 0.008 * B, this.kickR.x * 0.8 + this.swayX.x * 0.8 - this.strafe.x * 0.045 - s.crouch * 0.05 + (s.slide ? -0.1 : 0) - this.vlt * 0.3, 'YXZ')).multiply(K.q)
     const H = new THREE.Matrix4().compose(p, q, V(1, 1, 1)), M = this.gun.matrix.copy(H)
+    if (g && !g.k && g.t < 0.24 && g.t > 0.05) this._trail(g, p.clone().sub(K.p)); else this.smear.visible = false
     if (spin) M.multiply(new THREE.Matrix4().makeRotationX(spin)); if (lift) M.premultiply(new THREE.Matrix4().makeTranslation(-lift * 0.05, lift, -lift * 0.25))
     this.gun.matrixWorldNeedsUpdate = true; this.loader.visible = this.held[0].visible = this.held[1].visible = this.fl.visible = false
     const [lx, ly, lz, reach] = K.x, up = this.lo, sw = Math.sin(ph) * B
