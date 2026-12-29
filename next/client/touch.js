@@ -70,7 +70,7 @@ export const touch = {
     for (const e of root.querySelectorAll('.tbtn')) e.classList.toggle('on', this.on(e.dataset.btn) || !!lit[e.dataset.btn])
   },
   /* 开着的状态（瞄准、下蹲）让按钮保持亮着 */
-  light(state) { lit = state },
+  light(state) { if (state.blade !== lit.blade && root) root.querySelector('[data-btn=aim]').textContent = s(state.blade ? 'ctlStab' : 'ctlAim'); lit = state },
   on(a) { if (!live) return false; if (dirs.has(a) || fresh.has(a)) return true; for (const f of fingers.values()) if (f.act === a) return true; return false },
   hit: (a) => live && fresh.has(a),
   end() { fresh.clear() },

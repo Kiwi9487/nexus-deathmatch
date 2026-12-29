@@ -87,6 +87,30 @@ test('换枪、重选武器：弹药各自保留，重选立即生效，非法�
   const ev = run(sim, 1, () => ({ 1: { seq: 3, buttons: 0, yaw: 0, pitch: 0, load: ['x50', 'p9'] } })); assert.equal(a.gun, 'x50'); assert.equal(a.mag, 5); assert.equal(ev.filter((e) => e.t === 'draw').length, 1)
   run(sim, 1, () => ({ 1: { seq: 4, buttons: 0, yaw: 0, pitch: 0, load: ['p9', 'nx4'] } })); assert.equal(a.gun, 'x50'); assert.ok(!validLoadout(['p9', 'nx4']) && !validLoadout(['nope', 'p9']))
 })
+/* 拿刀对着 d 米外的人挥 n 秒；turn 是对方朝向（0 背对我） */
+const slash = (d, turn, btn, secs = 3, pre = () => {}) => {
+  const { sim, a, b } = fresh(); place(a, -2, 9.5, 0); place(b, -2, 9.5 - d, turn); pre(a, b)
+  const ev = run(sim, 1, () => ({ 1: { seq: 1, buttons: 0, yaw: 0, pitch: 0, slot: 2 } })); assert.equal(a.gun, 'knife'); a.equipT = 0
+  for (let i = 0; i < 64 * secs && b.alive; i++) ev.push(...sim.step({ 1: { seq: i + 2, buttons: btn, yaw: 0, pitch: 0 }, 2: { seq: i + 2, buttons: 0, yaw: turn, pitch: 0 } }).map((e) => ({ ...e, at0: i * DT })))
+  return { a, b, ev, hits: ev.filter((e) => e.t === 'hit') }
+}
+test('刀：正面轻击三下、重击两下，背后轻击两下、重击一下；按住会连着挥，击杀记在刀上', () => {
+  for (const [turn, btn, n, dmg] of [[Math.PI, BTN.FIRE, 3, 50], [Math.PI, BTN.ADS, 2, 75], [0, BTN.FIRE, 2, 100], [0, BTN.ADS, 1, 150]]) {
+    const { a, b, ev, hits } = slash(1.2, turn, btn); assert.equal(hits.length, n); assert.ok(hits.every((h) => h.dmg === dmg)); assert.ok(!b.alive); assert.equal(a.kills, 1); assert.equal(ev.find((e) => e.t === 'kill').gun, 'knife')
+    const w = WEAPONS.knife[btn === BTN.FIRE ? 'light' : 'heavy']; assert.ok(Math.abs(hits[0].at0 - w.hit) < 0.04, `刀到得太早或太晚 ${hits[0].at0}`); if (n > 1) assert.ok(Math.abs(hits[1].at0 - hits[0].at0 - w.every) < 0.04)
+  }
+})
+test('刀：够不着、隔着墙、对面跳开都砍不到，砍在墙上会有刀痕；侧身不算背后', () => {
+  assert.equal(slash(3, Math.PI, BTN.FIRE).hits.length, 0); assert.equal(slash(2.05, Math.PI, BTN.FIRE).hits.length > 0, true)
+  assert.equal(slash(1.2, Math.PI / 2, BTN.FIRE).hits[0].dmg, 50); assert.equal(slash(1.2, Math.PI / 4, BTN.FIRE).hits[0].dmg, 100)
+  const w = world.raycast([-2, 1.5, 9.5], [0, 0, 1], 30); const { sim, a, b } = fresh(); place(b, 13, -10); place(a, -2, 9.5 + w.t - 0.6, Math.PI); run(sim, 1, () => ({ 1: { seq: 1, buttons: 0, yaw: Math.PI, pitch: 0, slot: 2 } })); a.equipT = 0
+  const cut = run(sim, 20, (i) => ({ 1: { seq: i + 2, buttons: i ? 0 : BTN.FIRE, yaw: Math.PI, pitch: 0 } })).find((e) => e.t === 'cut'); assert.ok(cut?.n && cut.mat, '没有砍到墙')
+})
+test('刀：换枪会打断正在挥的一刀；拿刀跑得比拿枪快；拿着刀换弹、开镜都没有反应', () => {
+  const { sim, a, b } = fresh(); place(b, 13, -10); place(a, -8, 3, -Math.PI / 2); const go = (n, buttons, slot) => run(sim, n, (i) => ({ 1: { seq: i + 1, buttons, yaw: -Math.PI / 2, pitch: 0, slot } }))
+  go(1, 0, 2); a.equipT = 0; go(3, BTN.FIRE); assert.ok(a.swing); go(1, 0, 0); assert.equal(a.swing, null); assert.equal(a.gun, 'nx4')
+  go(1, 0, 2); const ev = go(36, BTN.FWD | BTN.RELOAD); assert.ok(!ev.some((e) => e.t === 'reload')); assert.ok(Math.hypot(a.vel[0], a.vel[2]) > RIFLE.speed * 1.08); go(30, BTN.ADS); assert.equal(a.ads, 0)
+})
 /* 站着不动打 n 发，像真人一样只拉鼠标：comp 是压掉多少后坐力；返回每发出手时的散布，和松开后准星离目标最远多少度 */
 const spray = (id, { n = 99, comp = 1, btn = 0 } = {}) => {
   const { sim, a, b } = fresh(); place(b, 13, -10); place(a, -2, 9.5, 0); a.load = [id, 'p9']; a.gun = id; a.mag = WEAPONS[id].mag

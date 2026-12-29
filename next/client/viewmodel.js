@@ -70,7 +70,7 @@ export class ViewModel {
   /* 释放不在装备栏里的高清枪模，手机显存有限 */
   trim(keep) {
     for (const k in this.models) {
-      const m = this.models[k]; if (keep.includes(m.id) || m === this.m) continue
+      const m = this.models[k]; if (keep.includes(m.id) || !WEAPONS[m.id].mag || m === this.m) continue
       m.group.traverse((o) => { if (o.isMesh) { if (!k.endsWith('.tp')) for (const t of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap']) o.material[t]?.dispose(); o.material.dispose() } })
       this.gun.remove(m.group); delete this.models[k]; if (!k.endsWith('.tp')) this.arsenal.drop(m.id, 'fp')
     }
@@ -357,6 +357,8 @@ export class ViewModel {
     const L1 = 0.60, sh = V(-0.22, -0.34, 0.06), r = at.clone().sub(sh); if (r.length() > L1) at.copy(sh).addScaledVector(r.normalize(), L1)
     const f = V(d.x, 0, d.z).applyQuaternion(iq), n = V(0, -1, 0).applyQuaternion(iq); f.x += 0.25; return { at, f: f.toArray(), n: n.toArray() }
   }
+  /* 刀划到硬东西上：弹一下 */
+  clang() { this._jolt(0.55, 0.9, -1.4, (Math.random() - 0.5) * 0.8) }
   /* 刀：右手握着，左手半握护在身前。姿态全在镜头坐标里，见 blade.js */
   _blade(s, dt, time, a) {
     const w = this.w, g = s.swing, T = w.equip, u = s.equipT > 0 && !this.sw ? clamp(1 - s.equipT / T, 0, 1) : 1, B = this.bobA * opt.bob, ph = this.bob, low = s.climb ? 0 : clamp(s.low || 0, 0, 2) / 2

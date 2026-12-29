@@ -62,7 +62,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
   let seq = 0, path = [], goal = null, repath = 0, seenT = 0, lostT = 9, last = null, foe = null, aimHead = false, need = 0.4, load = null
   let eX = 0, eY = 0, errT = 0, burst = 0, pause = 0, side = 1, sideT = 0, yaw = 0, pitch = 0, vy = 0, vp = 0, wasAlive = false, stuck = 0, jump = 0, held = 0, hide = null, hideT = 0, camp = 0, stopping = true, duck = false, sweep = 0, slowT = 0, tap = 0, hp = 100, slip = 0, quick = false, ty = 0, tp = 0, task = 0, shopT = 0, still = 0
   const H = brain ? HABIT[level] : null, self = { fidget: 0.4 + rand(r) * 1.2, hop: rand(r) < 0.45 ? 0 : rand(r) * 2, corner: 0.75 + rand(r) * 0.4, greedy: 0.8 + rand(r) * 0.35, knife: rand(r) < 0.75, a: rand(r) * 99, b: rand(r) * 99 }
-  let look = null, lookT = 0, act = '', actT = 3, actB = 0, panic = false, hold = 0, hopT = 4, eyesT = 0, toy = 0, toyT = 0, shopped = false, again = 0
+  let look = null, lookT = 0, act = '', actT = 3, actB = 0, panic = false, hold = 0, hopT = 4, eyesT = 0, toy = 0, toyT = 0, stab = false, shopped = false, again = 0
   /* 每个人偏好的走线：一张平滑的随机起伏 */
   const taste = brain ? (x, z) => 0.55 + 0.3 * Math.sin(x * 0.55 + self.a + Math.sin(z * 0.31 + self.b)) + 0.25 * Math.sin(z * 0.62 + self.b + Math.sin(x * 0.27 + self.a)) : undefined
   const enemy = brain ? (q) => q.team !== me().team : (q) => q.id !== id
@@ -111,7 +111,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
   function upstairs(p) { return p.pos[1] > 1.6 }
   function reset(p) {
     yaw = p.yaw; pitch = 0; path = []; last = null; lostT = 9; seenT = 0; repath = 0; vy = vp = 0; goal = null; hide = null; camp = 0; burst = 0; hp = p.hp
-    shopT = R(0.8, 7); shopped = false; toy = 0; toyT = R(0.5, 4); task = 0; look = null; lookT = 0; actB = 0; actT = R(0.5, 4); panic = false; hold = 0; hopT = R(1, 6); eyesT = R(0, 2); still = 0; if (brain) { load = [...p.load]; load.slot = p.load[0] ? 0 : p.load[1] ? 1 : 2; return }
+    shopT = R(0.8, 7); shopped = false; toy = 0; toyT = R(0.5, 4); task = 0; look = null; lookT = 0; actB = 0; actT = R(0.5, 4); panic = false; hold = 0; hopT = R(1, 6); eyesT = R(0, 2); still = 0; stab = false; if (brain) { load = [...p.load]; load.slot = p.load[0] ? 0 : p.load[1] ? 1 : 2; return }
     const g = L.guns[Math.floor(rand(r) * L.guns.length)]
     load = WEAPONS[g].slot ? [p.load[0], g] : [g, SIDE[Math.floor(rand(r) * SIDE.length)]]
     load.slot = WEAPONS[g].slot
@@ -181,6 +181,10 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
       if (duck && burst > 0 && dist > 6) b |= BTN.CROUCH
       if (p.mag === 0 && !w.shell && w.slot === 0 && p.load[1] && dist < 12 && L.comp > 0.5) slot = 1                                          // 打空就切手枪
       if (hide) b = (b & ~(BTN.FWD | BTN.BACK | BTN.LEFT | BTN.RIGHT | BTN.CROUCH)) | steer(p, yaw)
+      // 刀：枪都打空了又贴着脸，或者摸到了没发现自己的人身后，就上前捅；高手更懂得从背后用重击
+      { const back = (-Math.sin(foe.yaw) * dx - Math.cos(foe.yaw) * dz) / (dist || 1) > 0.5, dry = p.mag === 0 && p.cur !== 2 && (p.cur === 1 || !p.load[1] || (self.knife && dist < 3)) || (p.cur === 2 && !p.mags[0] && !p.mags[1])
+        if (seenT <= DT * 1.5) stab = back && self.knife && dist < 8 && rand(r) < (p.cur === 2 ? 0.85 : 0.5); else if (stab && (!back && dist > 4.5 || dist > 9)) stab = false
+        if (stab || (dry && dist < 4.5)) { slot = 2; if (p.cur === 2) { b = b & ~(BTN.BACK | BTN.ADS | BTN.FIRE | BTN.CROUCH) | (dist > 1.1 ? BTN.FWD : 0); if (dist < 1.8 && off < 0.5 && (tap <= 0 || p.swing)) { b |= p.cool > 0 ? 0 : back && L.comp > 0.5 ? BTN.ADS : BTN.FIRE; tap = R(0, 0.35) * (1 - L.comp) } } } }
     } else {
       if (brain && seenT > 0 && burst >= 0 && !hold && last) hold = rand(r) < H.wait && p.hp > 25 ? R(0.7, 2.6) : -1      // 人不见了：先架住那个口子等一等，还是直接追
       burst = 0; tap = 0; if (lostT > 1.2) panic = false
@@ -209,7 +213,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
     // 没有敌人的时候：买枪时换着把玩手里的东西，刚开打那几秒拿着刀跑得快些；要装包、要丢包就把包拿在手上
     if (brain && !foe) {
       if (J?.toss || (J?.use && J.k === 'plant' && dist2(p, { pos: J.goal }) < 9)) { slot = 3; if (p.cur === 3 && !p.equipT) b |= J.toss ? BTN.DROP : BTN.PLANT } else if (s.phase === 'buy') { if ((toyT -= DT) < 0) { toyT = R(1.2, 6); toy = rand(r) < 0.45 ? load.slot : rand(r) < 0.6 ? 2 : 1 } if (p.load[toy]) slot = toy } else if (self.knife && s.phase === 'live' && s.timeLeft > RULES.round - 5 - self.fidget * 3 && lostT > 5 && path.length && !p.climb) slot = 2
-    }
+    } else if (!brain && !foe && self.knife && L.comp > 0.3 && s.phase === 'live' && lostT > 2.5 && (p.cur === 2 || p.mag > w.mag * 0.6) && camp <= 0 && path.length > 3 && quick) slot = 2      // 死斗里四下没人时也拿刀赶路
     if (!foe) b = weave(p, s.players, path, b, yaw, W, crowd); else crowd.wait = 0
     slip -= DT; if (slip > 0) b |= BTN.CROUCH
     jump -= DT; if (jump > 0) b |= BTN.JUMP
