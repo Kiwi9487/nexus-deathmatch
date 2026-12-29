@@ -16,6 +16,7 @@
    然后 `bakemap.py snow 4096 48 <步骤>` 依次 `uv`、`probe`、`vc`、`gr:b_ind`、`gr:b_sky`、`lm:b_ind`、`lm:b_sky`（4 核约 1 小时；雪地有自己的一张光照图 `gr`），`exportmap.py snow mesh`、`exportmap.py snow probes`，`mapx.mjs snow`、`maplo.mjs snow`，最后 `snow_pack.py all`。
    改了布局后跑 `node test/rounds.mjs`；反射全景 `env`、`env.cave`、`env.hall` 用 `lab.html?map=snow` 的 `capture()` 重拍。
    画面上的雪、冰、湿地面在 `next/client/snow.js`，飘雪、脚印、呼气在 `snowfx.js`。
+   布局或模型改过以后，最后跑 `node next/tools/fit-colliders.mjs <地图>`：给顶棚、横梁、屋檐、路灯这些看得见却没有碰撞的部件补上碰撞，写进 `next/core/maps/fit.js`；再用 `node test/clip.mjs <地图>` 确认没有穿模和瞬移。旧厂院同样要跑。
 3. 旧厂院是最早的一张，用的是单独一套脚本：`build_map.py`、`bake.py 2048 48`、`export_map.py`、`export_light.py`、`sky.py`。
 4. 枪：`python3 guns.py <枪> 2048 16` 建模并烘焙一把，`python3 guns.py <枪> 0 48 side,top` 只出预览图。一把枪一个函数，零件库在 `gunkit.py`，材质、磨损和烘焙在 `gunfin.py`；4 核同时跑 3 把，每把约 5 分钟。M8 RELIC、M91 VETERAN 的主体取自 Poly Haven 的 `service_pistol`、`bolt_action_rifle_7_62`，脚本从 `src/ph/m/<模型>/` 读它们的 glTF。`node packguns.mjs <枪>` 压缩成 `public/next/gun/<枪>.{hi,lo,tp}.glb`；`lab.html` 控制台的 `icon('枪')` 渲染菜单图标。加新枪还要改：`next/core/weapons.js`（数值）、`next/client/arsenal.js` 的 `LOOK`（瞄准高度、枪口、手的位置）、`strings.js`（说明）、`audio.js`（枪声）、`next/core/bot.js`（敌人用枪表）。`chartex.py`、`char.py` 处理 Rocketbox 的 `Police_Male_02` 角色与动作。
    外观（`next/client/assets.js` 的 `CAST`）由 `cast.py` 处理 Rocketbox 的其他角色，`packcast.mjs` 压缩成 `public/next/cast/`。

@@ -392,7 +392,7 @@ const breathers = (cam, me, chars) => {
   ses.state.players.forEach((p, i) => { if (!i || !p.alive || p === me || Math.hypot(p.pos[0] - cam.position.x, p.pos[2] - cam.position.z) > 22) return; const d = new THREE.Vector3(-Math.sin(p.yaw), 0, -Math.cos(p.yaw)); out.push({ id: p.id, run: p.run > 0.5, at: new THREE.Vector3(p.pos[0], p.pos[1] + eyeHeight(p) - 0.09, p.pos[2]).addScaledVector(d, 0.2), dir: d, vel: new THREE.Vector3(...p.vel).multiplyScalar(0.7), amb: amb(p.pos) }) })
   return out
 }
-const V3 = new THREE.Vector3(), FACE = new THREE.Vector3()
+const NECK = 0.2, V3 = new THREE.Vector3(), FACE = new THREE.Vector3()
 const mid = (p, t) => (!p.prev ? { ...p } : { ...p, pos: [lerp(p.prev.x, p.pos[0], t), lerp(p.prev.y, p.pos[1], t), lerp(p.prev.z, p.pos[2], t)], crouch: lerp(p.prev.crouch, p.crouch, t), ads: lerp(p.prev.ads, p.ads, t), low: lerp(p.prev.low, p.low, t), swing: p.swing && { ...p.swing, t: Math.max(0, p.swing.t - (1 - t) / 64) }, climb: p.climb && { ...p.climb, t: p.climb.t - (1 - t) / 64 }, yaw: p.prev.yaw + wrap(p.yaw - p.prev.yaw) * t, pitch: lerp(p.prev.pitch, p.pitch, t), recP: lerp(p.prev.recP, p.recP, t), recY: lerp(p.prev.recY, p.recY, t) })
 /* 自己换弹、举枪时的机械声，由手部动作在碰到零件的那一刻触发 */
 const CUE = { lift: ['dry', 0.42, 0.82], rack: ['bolt', 0.62, 0.96], home: ['slide', 0.55, 1.05], lock: ['drop', 0.42, 1.2], magout: ['magout', 0.55], magin: ['magin', 0.7], tap: ['gear', 0.5], bolt: ['bolt', 0.5], slide1: ['drop', 0.5], pump: ['pump', 0.5, 1.15], shell: ['shell', 0.6], lever: ['lever', 0.5], cloth: ['cloth', 0.5], click: ['dry', 0.35], twist: ['gear', 0.32, 1.3], catch: ['gear', 0.55, 1.3] }
@@ -447,10 +447,14 @@ function battle(dt, over) {
   for (const q of ses.state.players) { const own = q === me, W = WEAPONS[q.gun].spin; if (W || audio.motors?.has(q.id)) { const h = !own && W && q.spin > 0 && q.alive ? heard({ pos: q.pos, far: NOISE.spin, kind: 'spin' }, [cam.position.x, cam.position.y, cam.position.z], ses.world).k : 1; audio.motor(q.id, dt && W && q.alive ? (own ? vm.rotor.v : q.spin * (0.55 + 0.45 * q.rev)) * Math.min(1, h * 3) : 0, own ? null : q.pos, q.gun === 'h6') } }
   if (vm.steam > 0 && dt && me.alive && (camS.puff = (camS.puff || 0) - dt) <= 0) { camS.puff = 0.03; const q = new THREE.Vector3(); vm.muzzle(cam, stage.vcam, q); fx.wisp(q, amb(m.pos), Math.min(1, vm.steam) * 1.6) }
   for (const k of vm.cues.splice(0)) { const [n, g, r = 1] = CUE[k]; audio.part(n, gunOf(ses.me).id, { gain: g, rate: r }) }
-  // 自己的身体：低头能看见腿，影子投在地上。身体略微后移，不挡视线
-  const feet = clamp(-cam.rotation.x, 0, 1.4), back = 0.17 + feet * 0.12, casters = []
+  // 自己的身体：低头能看见胸前和腿，影子投在地上。蹲下、奔跑时上身会前倾，所以按脖子的位置摆：脖子始终在眼睛后面一点，胸口不会挡到眼前
+  const feet = clamp(-look.pitch, 0, 1.4), casters = [], own = camS.own ||= { b: 0.2, r: 0 }
   body.root.visible = me.alive || body.dead; if (body.dead) casters.push(body.root)
-  if (me.alive) { body.update({ ...m, yaw: gaze.yaw, pitch: gaze.pitch, pos: [m.pos[0] + Math.sin(gaze.yaw) * back, m.pos[1] + camS.step, m.pos[2] + Math.cos(gaze.yaw) * back] }, dt, time); casters.push(body.root) }
+  if (me.alive) { 
+    const sy = Math.sin(gaze.yaw), cy = Math.cos(gaze.yaw)
+    body.update({ ...m, yaw: gaze.yaw, pitch: Math.max(gaze.pitch, -0.45), pos: [m.pos[0] + sy * own.b - cy * own.r, m.pos[1] + camS.step, m.pos[2] + cy * own.b + sy * own.r] }, dt, time); casters.push(body.root)
+    const n = body.rig.by.Neck.p; own.b = damp(own.b, clamp(NECK + feet * 0.05 + n.z, 0.1, 0.6), 22, dt); own.r = damp(own.r, clamp(-n.x, -0.2, 0.2), 22, dt)
+  }
   // 敌人
   const show = foe && model(cam)
   ses.state.players.forEach((p, i) => {
