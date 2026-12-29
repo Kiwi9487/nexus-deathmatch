@@ -10,7 +10,7 @@ const LOOK = 1.8                         // 手指每移动 1 像素折算成多
 const R = 56, FOLLOW = 1.5               // 摇杆半径；手指超出半径的这个倍数后，底座跟着走，回拉时马上有反应
 const DEAD = 0.2, SLANT = Math.sin(Math.PI / 8)      // 八个方向各占 45 度，稍微推歪仍然是直走
 const SLOP = 6                           // 按钮上先拖过这么多像素才开始转视角，点一下不会带偏准星
-const CLUSTER = ['fire', 'aim', 'jump', 'crouch', 'reload', 'swap']
+const CLUSTER = ['fire', 'aim', 'jump', 'crouch', 'reload', 'swap', 'inspect']
 
 // 仅在主输入是触屏时启用，带触屏的笔记本仍用键鼠
 const coarse = () => matchMedia('(pointer: coarse)').matches || (!matchMedia('(pointer: fine)').matches && navigator.maxTouchPoints > 0)
@@ -57,19 +57,24 @@ export const touch = {
     document.body.classList.add('touch'); input.enableTouch(); root = document.getElementById('touch-ui'); this.build()
     root.addEventListener('pointerdown', down); addEventListener('pointermove', move); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { const f = fingers.get(e.pointerId); if (n === 'pointerup' && ZONES.includes(f?.act) && e.timeStamp - f.t < 260 && Math.hypot(e.clientX - f.x0, e.clientY - f.y0) < 14) fresh.add('tap'); drop(e.pointerId) })
     root.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault() }, { passive: false })      // 不让浏览器弹出放大镜、选字，也不会在松手时误点到刚打开的面板
-    addEventListener('nexus-language-change', () => this.build())
+    addEventListener('nexus-language-change', () => { this.build(); this.place() }); addEventListener('resize', () => this.place())
   },
   build() {
     const b = (act, key) => `<button class="tbtn" data-btn="${act}">${s(key)}</button>`
-    root.innerHTML = `<div id="move-zone" data-zone="move"></div><div id="look-zone" data-zone="look"></div><div id="board-zone" data-btn="board"></div><div id="joy-base"><div id="joy-knob"></div></div>
+    root.innerHTML = `<div id="move-zone" data-zone="move"></div><div id="look-zone" data-zone="look"></div><div id="board-zone" data-btn="board"></div><div id="gun-zone" data-btn="inspect"></div><div id="joy-base"><div id="joy-knob"></div></div>
       <div id="action-cluster">${b('fire', 'ctlFire')}${b('aim', 'ctlAim')}${b('jump', 'ctlJump')}${b('crouch', 'ctlCrouch')}${b('reload', 'ctlReload')}${b('swap', 'ctlSwitch')}</div>${b('pause', 'ctlPause')}${['use', 'arms', 'chat', 'drop'].map((k) => `<button class="tbtn b5" data-btn="${k}">${k === 'chat' ? label('chat') : t5({ use: 'use', arms: 'shop', drop: 'give' }[k])}</button>`).join('')}`
     base = root.querySelector('#joy-base'); knob = root.querySelector('#joy-knob')
+  },
+  /* 弹药数字那一块点一下就检视手里的枪，跟着界面大小和横竖屏走 */
+  place() {
+    const a = document.getElementById('ammo').getBoundingClientRect(), z = root.querySelector('#gun-zone').style, w = Math.max(96, a.width + 20), h = Math.max(48, a.height + 14)
+    z.left = `${a.left + (a.width - w) / 2}px`; z.top = `${Math.min(innerHeight - h, a.top + (a.height - h) / 2)}px`; z.width = `${w}px`; z.height = `${h}px`
   },
   /* 每帧一次：暂停时放开所有手指；阵亡时只是不起作用，没松开的摇杆重生后接着用 */
   update() {
     if (!this.enabled) return
     if (game.state !== 'play' && fingers.size) release()
-    const on = game.state === 'play' && player.alive; if (on !== live) { live = on; fresh.clear(); root.classList.toggle('active', on) }
+    const on = game.state === 'play' && player.alive; if (on !== live) { live = on; fresh.clear(); root.classList.toggle('active', on); if (on) this.place() }
     for (const e of root.querySelectorAll('.tbtn')) e.classList.toggle('on', this.on(e.dataset.btn) || !!lit[e.dataset.btn])
   },
   /* 开着的状态（瞄准、下蹲）让按钮保持亮着 */

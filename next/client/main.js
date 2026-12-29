@@ -369,7 +369,7 @@ function contacts(list, eye) {
 const V3 = new THREE.Vector3(), FACE = new THREE.Vector3()
 const mid = (p, t) => (!p.prev ? { ...p } : { ...p, pos: [lerp(p.prev.x, p.pos[0], t), lerp(p.prev.y, p.pos[1], t), lerp(p.prev.z, p.pos[2], t)], crouch: lerp(p.prev.crouch, p.crouch, t), ads: lerp(p.prev.ads, p.ads, t), low: lerp(p.prev.low, p.low, t), swing: p.swing && { ...p.swing, t: Math.max(0, p.swing.t - (1 - t) / 64) }, climb: p.climb && { ...p.climb, t: p.climb.t - (1 - t) / 64 }, yaw: p.prev.yaw + wrap(p.yaw - p.prev.yaw) * t, pitch: lerp(p.prev.pitch, p.pitch, t), recP: lerp(p.prev.recP, p.recP, t), recY: lerp(p.prev.recY, p.recY, t) })
 /* 自己换弹、举枪时的机械声，由手部动作在碰到零件的那一刻触发 */
-const CUE = { magout: ['magout', 0.55], magin: ['magin', 0.7], tap: ['gear', 0.5], bolt: ['bolt', 0.5], slide1: ['drop', 0.5], pump: ['pump', 0.5, 1.15], shell: ['shell', 0.6], catch: ['gear', 0.55, 1.3] }
+const CUE = { magout: ['magout', 0.55], magin: ['magin', 0.7], tap: ['gear', 0.5], bolt: ['bolt', 0.5], slide1: ['drop', 0.5], pump: ['pump', 0.5, 1.15], shell: ['shell', 0.6], lever: ['lever', 0.5], cloth: ['cloth', 0.5], click: ['dry', 0.35], twist: ['gear', 0.32, 1.3], catch: ['gear', 0.55, 1.3] }
 /* 暂停时打开“敌人描边”：请一个活着的敌人站到镜头前，改颜色和粗细马上看得到；关掉后它回到原处 */
 function model(cam) {
   const me = ses.me, i = ses.state.players.findIndex((p, k) => k && p.alive && !chars[k - 1].dead); if (i < 0 || !me.alive || innerWidth < innerHeight) return null

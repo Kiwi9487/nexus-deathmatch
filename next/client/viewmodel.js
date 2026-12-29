@@ -5,6 +5,7 @@ import { POSES, Rig, arcPose, mixPose, supportPose } from './rig.js'
 import { FP, INSPECT, mix, sample, strike } from './blade.js'
 import { opt } from './options.js'
 import { refine } from './skin.js'
+import { Inspect } from './inspect.js'
 import { patch, probeUniform } from './shading.js'
 import { rifleMaterial } from './character.js'
 import { clamp, damp, lerp } from '../core/math.js'
@@ -43,6 +44,7 @@ export class ViewModel {
     this.bob = 0; this.bobA = 0; this.inspect = 0; this.boltT = 1; this.flash = 0; this.cyc = 9; this.muzzleLocal = V(); this.models = {}
     this._flash()
     this._shells()
+    this.insp = new Inspect()
     this._smear()
     this.ghosts = []; this.magP = V(); this.magQ = new THREE.Quaternion()
     this.equip('nx4')
@@ -63,7 +65,7 @@ export class ViewModel {
       this.gun.add(m.group)
     }
     for (const k in this.models) this.models[k].group.visible = this.models[k] === m
-    if (this.id !== id) { this.cyc = 9; this.boltT = 1; this.inspect = 0; this.shellBack = this.tilt = 0; this.locked = false; this.dt = 0; this.rt = 9; for (const k of ['kickZ', 'kickP', 'kickR', 'kickY']) this[k].x = this[k].v = 0 }
+    if (this.id !== id) { this.cyc = 9; this.boltT = 1; this.inspect = 0; this.insp.reset(); this.shellBack = this.tilt = 0; this.locked = false; this.dt = 0; this.rt = 9; for (const k of ['kickZ', 'kickP', 'kickR', 'kickY']) this[k].x = this[k].v = 0 }
     this.id = id; this.m = m; this.parts = m.parts; this.L = L; this.w = WEAPONS[id]
     this.adsP = V(0, -L.sight, L.z); this.hipP = HIP.p.clone().add(V(...(L.hip || [0, 0, 0]))); this.support = supportPose(L); this.grip = L.knife ? POSES.saber : L.grip ? { ...POSES.grip, ...L.grip } : POSES.grip; this.rack = L.rack || null; this.magAxis = L.mag ? V(...L.mag.axis).normalize() : null
     this.muzzleLocal.set(...L.muzzle); this.fl.position.copy(this.muzzleLocal); this.gun.add(this.fl)
@@ -148,7 +150,7 @@ export class ViewModel {
   onJump() { this.land.v -= 0.22; this.kickP.v -= 0.35 }
   onSlide() { this.land.v -= 0.35; this.kickR.v -= 1.6; this.kickP.v += 0.5 }
   onLand(v) { this.land.v -= clamp(v, 2, 8) * 0.075 }
-  startInspect() { if (!this.inspect) this.inspect = 0.001 }
+  startInspect() { if (!this.inspect && (this.L.knife || this.insp.start(this.id))) this.inspect = 0.001 }
 
   /* 选枪页的展示台：只画枪，跟着面板里那块空位走，可以拖着转 */
   show(id, rect, spin, cam, sun, light, dt) {
@@ -312,12 +314,11 @@ export class ViewModel {
       }
     }
     // 检视
-    if (this.inspect > 0) {
-      this.inspect += dt; const t = this.inspect, i1 = seg(t, 0, 0.5) * (1 - seg(t, 1.5, 1.9)), i2 = seg(t, 1.6, 2.0) * (1 - seg(t, 3.0, 3.5))
-      p.x += -0.07 * i1 - 0.05 * i2; p.y += 0.035 * i1 + 0.03 * i2; p.z += -0.02 * i1; e[0] += 0.30 * i1 + 0.25 * i2; e[1] += 0.55 * i1 - 0.62 * i2; e[2] += -0.55 * i1 + 0.62 * i2
-      if (t > 3.5 || s.ads > 0 || s.reloadT > 0) this.inspect = 0
-    }
+    if (this.inspect > 0 && (s.ads > 0 || s.reloadT > 0 || s.equipT > 0 || s.gun !== this.id || s.climb || low > 0.05)) this.inspect = 0
+    if (!(this.inspect > 0)) this.insp.stop()
+    this.insp.body(this, s, dt, p, e)
     const M = this.gun.matrix.compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(e[0], e[1], e[2], 'YXZ')), V(1, 1, 1))
+    this.insp.hands(this, M, pose)
     this.gun.matrixWorldNeedsUpdate = true
     // 空出来的左手：先在镜头坐标里定位置，再换算到枪的坐标
     if ((da > 0.01 && s.reloadT <= 0 && !L.both) || vault > 0.01) {
@@ -332,13 +333,14 @@ export class ViewModel {
     if (L.hold && s.mag === 0 && s.reloadT <= 0 && s.equipT <= 0) this.locked = true
     if (P.bolt && L.bolt) P.bolt.position.z = Math.max(this.locked ? L.bolt : 0, Math.sin(this.boltT * Math.PI) * L.bolt, L.pistol || L.rack?.part === 'bolt' ? rack : rack * 0.9)
     if (P.charge && !L.cycle && L.rack) P.charge.position.z = rack
+    this.insp.parts(this)
     // 右手食指：平时搭在护圈外，开火时扣下
-    { const f = pose.r.fingers[0], k = this.trig > 0.86 ? 1 : 0, off = s.reloadT > 0 || u < 0.9 || this.run > 0.5 || this.lo > 0.3 || this.vlt > 0.3 ? 1 : 0; this.idx = damp(this.idx || 0, off, 14, dt); pose.r = { ...pose.r, fingers: [f.map((x, i) => lerp(x, [0.06, 0.12, 0.10][i], this.idx) + k * 0.13), ...pose.r.fingers.slice(1)] } }
+    { const f = pose.r.fingers[0], k = this.trig > 0.86 ? 1 : 0, off = this.inspect > 0 || s.reloadT > 0 || u < 0.9 || this.run > 0.5 || this.lo > 0.3 || this.vlt > 0.3 ? 1 : 0; this.idx = damp(this.idx || 0, off, 14, dt); pose.r = { ...pose.r, fingers: [f.map((x, i) => lerp(x, [0.06, 0.12, 0.10][i], this.idx * (1 - this.insp.busy)) + k * 0.13), ...pose.r.fingers.slice(1)] } }
     // 手臂：肩膀固定在镜头后下方，双手 IK 跟枪
     const A = this.arms
-    A.position.set(0.0, -1.60 - a * 0.02, 0.10 - a * 0.02); A.updateMatrix(); this.armsM.copy(A.matrix).invert().multiply(M)
+    A.position.set(0.0, -1.60 - a * 0.02, 0.10 - a * 0.02); this.insp.lean(this, pose, M); A.updateMatrix(); this.armsM.copy(A.matrix).invert().multiply(M)
     const R = this.rig; R.begin(null); for (const n of ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head']) R.setD(n, new THREE.Quaternion()); R.fk()
-    R.hand('R', pose.r, this.armsM, V(-0.65, -1, -0.25)); R.hand('L', pose.l, this.armsM, V(0.55, -1, -0.1)); R.write()
+    const eb = this.insp.elbow; R.hand('R', pose.r, this.armsM, V(-0.65 - 0.9 * eb, -1 + 0.85 * eb, -0.25)); R.hand('L', pose.l, this.armsM, V(0.55, -1, -0.1)); R.write()
     for (const g of this.ghosts) { const o = g.userData; if (!g.visible) continue; o.t += dt; g.position.addScaledVector(o.v, dt); if (o.t < o.free) continue; o.v.y -= 9 * dt; const l = o.w.length(); g.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(o.w.clone().divideScalar(l), l * dt)); if (o.t > 0.7) g.visible = false }
     // 枪口焰、弹壳
     this.flash -= dt; this.fl.visible = this.flash > 0
