@@ -1,16 +1,17 @@
 /* 地上流动的一滩血：一小块网格上的薄层流动，单位毫米。
  * 血从源头渗出来，往低处走；边缘要积到一定厚度才能往干的地方推进，所以会一鼓一鼓地伸出去，而不是均匀长大的圆。
- * 地面的细小起伏按世界坐标算，同一处地方的流向总是一样；压在地上的身体把那一块垫高，血就绕着身体走。 */
+ * 地面的细小起伏按世界坐标算，同一处地方的流向总是一样；压在地上的身体把那一块垫高，血就绕着身体走；到了台阶边就淌下去，在下一级接着流。 */
 const hash = (x, y) => { let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967296 }
 const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v); const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1); return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1 }
 
 export const N = 128, SPAN = 2.1, CELL = SPAN / N
+export const DROP = 0.75      // 比伤口处的地面低多少米以内，血还能淌下去
 const TILE = 4, H = 1 / 60, WALL = 1e4, VOID = -1e4, AWAKE = 6, STEP = [1, -1, N, -N, N + 1, N - 1, 1 - N, -1 - N]
 
 export class Flow {
   constructor() { const n = N * N; this.h = new Float32Array(n); this.d = new Float32Array(n); this.g = new Float32Array(n); this.c = new Float32Array(n); this.body = new Float32Array(n); this.seen = new Uint8Array((N / TILE) ** 2); this.live = new Uint8Array((N / TILE) ** 2); this.near = new Uint8Array((N / TILE) ** 2); this.box = [0, 0, 0, 0] }
   /* x、z：这块网格的中心；level(x, z)：那里的地面比中心高多少米，没有地面返回 null */
-  start(x, z, level) { this.h.fill(0); this.body.fill(0); this.seen.fill(0); this.live.fill(0); this.near.fill(0); this.x = x - SPAN / 2; this.z = z - SPAN / 2; this.level = level; this.top = new Map(); this.acc = 0; this.box = [N, N, 0, 0]; return this }
+  start(x, z, level) { this.h.fill(0); this.body.fill(0); this.seen.fill(0); this.live.fill(0); this.near.fill(0); this.x = x - SPAN / 2; this.z = z - SPAN / 2; this.level = level; this.top = new Map(); this.acc = 0; this.deep = 0; this.box = [N, N, 0, 0]; return this }
   at(x, z) { return [(x - this.x) / CELL - 0.5, (z - this.z) / CELL - 0.5] }
   _level(x, z) { const y = this.level(x, z); return y === null ? -9 : y }
   _corner(a, b) { const k = a + b * 64; let y = this.top.get(k); if (y === undefined) this.top.set(k, y = this._level(this.x + a * TILE * CELL, this.z + b * TILE * CELL)); return y }
@@ -20,7 +21,8 @@ export class Flow {
     const S = TILE * CELL, y = [this._corner(a, b), this._corner(a + 1, b), this._corner(a, b + 1), this._corner(a + 1, b + 1)], edge = Math.max(...y) - Math.min(...y) > 0.05      // 正好跨着台阶的边，就逐格去量
     for (let j = b * TILE; j < (b + 1) * TILE; j++) for (let i = a * TILE; i < (a + 1) * TILE; i++) {
       const wx = this.x + (i + 0.5) * CELL, wz = this.z + (j + 0.5) * CELL, k = i + j * N, u = (i - a * TILE + 0.5) / TILE, v = (j - b * TILE + 0.5) / TILE, l = edge ? this._level(wx, wz) : (y[0] * (1 - u) + y[1] * u) * (1 - v) + (y[2] * (1 - u) + y[3] * u) * v
-      this.g[k] = (l < -0.12 ? VOID : l > 0.12 ? WALL : l * 1000) + noise(wx * 1.9, wz * 1.9) * 2.6 + noise(wx * 5.3 + 9, wz * 5.3) * 1.7 + noise(wx * 14, wz * 14 + 7) * 0.5
+      this.g[k] = (l < -DROP ? VOID : l > 0.12 ? WALL : l * 1000) + noise(wx * 1.9, wz * 1.9) * 2.6 + noise(wx * 5.3 + 9, wz * 5.3) * 1.7 + noise(wx * 14, wz * 14 + 7) * 0.5
+      if (l < this.deep && l >= -DROP) this.deep = l
       this.c[k] = 0.80 * (1 + 0.60 * noise(wx * 8 + 3, wz * 8) + 0.30 * noise(wx * 23, wz * 23 + 5))
     }
   }
