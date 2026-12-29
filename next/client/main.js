@@ -458,5 +458,5 @@ function step(dt, ms = 16) {
   if (ms < 250) stage.adapt(ms)
 }
 // 自动测试用的把手：冻结循环后可逐帧推进
-window.__nx = { frozen: false, step, game, look, input, rayPlayer, get ses() { return ses }, get stage() { return stage }, get vm() { return vm }, get chars() { return chars }, get body() { return body }, get blood() { return blood }, get hurt() { return hurt }, get lobby() { return lobby }, IDLE, prefs, ui, start, audio }
+window.__nx = { frozen: false, step, game, look, input, rayPlayer, get ses() { return ses }, get five() { return five }, get stage() { return stage }, get vm() { return vm }, get chars() { return chars }, get body() { return body }, get blood() { return blood }, get hurt() { return hurt }, get lobby() { return lobby }, IDLE, prefs, ui, start, audio }
 boot()
