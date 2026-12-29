@@ -76,7 +76,7 @@ export class Bomb {
   ask(id) { if (id && WEAPONS[id] && this.ses.me.load[WEAPONS[id].slot] !== id) this.send = { buy: 'ask:' + id }; else if (id) this.audio.play('dry', { bus: 'ui', gain: 0.6 }) }
   /* 每帧一次，在转视角之前；返回 true 表示鼠标归商店用 */
   sense(input) {
-    const U = this.ui; if (U.shopOn && !this.buyable()) U.open(false)
+    const U = this.ui, can = this.buyable(); if (can !== this.can) document.body.classList.toggle('buying', this.can = can); if (U.shopOn && !can) U.open(false)
     if (keys.hit('use')) this.tapped |= BTN.USE; if (keys.hit('drop')) this.tapped |= BTN.DROP      // 按得再快也算数：先记着，等下一条指令带走
     if (touch.enabled && keys.hit('arms')) this.toggleShop()
     if (!this.ses.me.alive) { if (keys.hit('fire') || keys.hit('jump')) this.skip = 1; else if (keys.hit('aim')) this.skip = -1 }      // 左键下一个，右键上一个

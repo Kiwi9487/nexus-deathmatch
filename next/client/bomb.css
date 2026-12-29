@@ -58,3 +58,6 @@ body.shopping .tbtn { visibility: hidden; }
 body.bomb #panel:has(> #set) { background: linear-gradient(90deg, rgba(14, 12, 10, .84) 52%, rgba(14, 12, 10, .12) 80%); }
 @media (max-width: 1000px) { body.bomb #panel:has(> #set) { background: rgba(14, 12, 10, .8); } }
 #pause.five table { table-layout: fixed; } #pause.five th:nth-child(1) { width: 32%; } #pause.five th:nth-child(2) { width: 18%; } #pause.five th:nth-child(3) { width: 14%; }
+/* 手机：过了买枪时间收起“买枪”，“丢下”挪过来，不压住上面的人数 */
+body.touch.bomb:not(.buying) .b5[data-btn=arms] { display: none; } body.touch.bomb:not(.buying) .b5[data-btn=drop] { right: calc(max(14px, env(safe-area-inset-right)) + 58px); }
+body.touch.bomb #feed > :nth-last-child(n+4) { display: none; } @media (max-width: 740px) { body.touch #r5 .map { width: 9.4rem; } body.touch #r5 .pips i { width: .62rem; } body.touch #r5 .pips { gap: .15rem; } }
