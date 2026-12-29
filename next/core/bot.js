@@ -61,7 +61,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
   const hand = createHand(r, level, brain ? 1 : lerp(1.4, 2.8, L.comp)), gaze = createGaze(W, nav, r, L, self)
   let seq = 0, path = [], goal = null, repath = 0, seenT = 0, lostT = 9, last = null, foe = null, aimHead = false, need = 0.4, load = null, on = false, engaged = 0
   let burst = 0, pause = 0, side = 1, sideT = 0, yaw = 0, pitch = 0, wasAlive = false, stuck = 0, jump = 0, held = 0, hide = null, hideT = 0, camp = 0, stopping = true, duck = false, slowT = 0, tap = 0, hp = 100, slip = 0, quick = false, task = 0, shopT = 0, still = 0
-  let act = 0, actT = 3, panic = false, hold = 0, hopT = 4, eyesT = 0, toy = 0, toyT = 0, shopped = false, again = 0, lean = 0, turnT = 0
+  let act = 0, actT = 3, panic = false, hold = 0, hopT = 4, eyesT = 0, toy = 0, toyT = 0, shopped = false, again = 0, lean = 0, turnT = 0, stab = false
   let noise = null, listen = 0, doubtT = 0, rock = null, mind = 0, prize = null, prizeT = 0, passed = {}, useT = 0, facing = null, sideKey = 0
   /* 每个人偏好的走线：一张平滑的随机起伏 */
   const taste = (x, z) => 0.55 + 0.3 * Math.sin(x * 0.55 + self.a + Math.sin(z * 0.31 + self.b)) + 0.25 * Math.sin(z * 0.62 + self.b + Math.sin(x * 0.27 + self.a))
@@ -110,7 +110,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
   }
   function reset(p) {
     yaw = p.yaw; pitch = 0; path = []; last = null; lostT = 9; seenT = 0; on = false; foe = null; repath = 0; goal = null; hide = null; camp = 0; burst = 0; hp = p.hp; hand.reset(); gaze.reset(); noise = null; listen = 0; rock = null; doubtT = R(2, 6); mind = R(3, 10); prize = null; passed = {}; useT = 0; facing = null; lean = 0
-    shopT = R(0.8, 7); shopped = false; toy = 0; toyT = R(0.5, 4); task = 0; act = 0; actT = R(0.5, 4); panic = false; hold = 0; hopT = R(1, 6); eyesT = R(0, 2); still = 0; if (brain) { load = [...p.load]; load.slot = p.load[0] ? 0 : p.load[1] ? 1 : 2; return }
+    shopT = R(0.8, 7); shopped = false; toy = 0; toyT = R(0.5, 4); task = 0; act = 0; actT = R(0.5, 4); panic = false; hold = 0; hopT = R(1, 6); eyesT = R(0, 2); still = 0; stab = false; if (brain) { load = [...p.load]; load.slot = p.load[0] ? 0 : p.load[1] ? 1 : 2; return }
     const g = L.guns[Math.floor(rand(r) * L.guns.length)]
     load = WEAPONS[g].slot ? [p.load[0], g] : [g, SIDE[Math.floor(rand(r) * SIDE.length)]]
     load.slot = WEAPONS[g].slot
@@ -225,6 +225,10 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
     if (w.scope ? dist > 4 : dist > lerp(6 + self.ads * 12, 11, L.comp) && !(panic && dist < 20)) b |= BTN.ADS
     if (duck && burst > 0 && dist > 6) b |= BTN.CROUCH
     if (p.mag === 0 && !w.shell && w.slot === 0 && p.load[1] && dist < 12 && L.comp > 0.4) slot = 1                                          // 打空就切手枪
+    // 刀：摸到背后时有人会掏刀，贴脸又打空了也会；被发现就换回枪
+    { const back = (-Math.sin(foe.yaw) * dx - Math.cos(foe.yaw) * dz) / (dist || 1) > 0.5, dry = p.mag === 0 && p.cur !== 2 && (p.cur === 1 || !p.load[1] || (self.knife && dist < 3)) || (p.cur === 2 && !p.mags[0] && !p.mags[1])
+      if (engaged <= DT * 1.5) stab = back && self.knife && dist < 8 && rand(r) < (p.cur === 2 ? 0.85 : 0.5); else if (stab && (!back && dist > 4.5 || dist > 9)) stab = false
+      if (stab || (dry && dist < 4.5)) { slot = 2; if (p.cur === 2) { b = b & ~(BTN.BACK | BTN.ADS | BTN.FIRE | BTN.CROUCH) | (dist > 1.1 ? BTN.FWD : 0); if (dist < 1.8 && off < 0.5 && (tap <= 0 || p.swing)) { b |= p.cool > 0 ? 0 : back && L.comp > 0.5 ? BTN.ADS : BTN.FIRE; tap = R(0, 0.35) * (1 - L.comp) } } } }
     if (hide) b = (b & ~(BTN.FWD | BTN.BACK | BTN.LEFT | BTN.RIGHT | BTN.CROUCH)) | steer(p, yaw)
     return { b, slot }
   }

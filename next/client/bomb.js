@@ -38,8 +38,8 @@ export class Bomb {
       vertexShader: 'attribute float k; varying float h; varying vec3 w; void main(){ h = k; w = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform float t; uniform float a; varying float h; varying vec3 w;
         void main(){ float d = distance(cameraPosition, w), near = 1.0 - smoothstep(2.0, 16.0, d), y = h * 3.1, line = fract(y * 7.0 - t * 0.35), e = fwidth(y * 7.0);
-          float s = smoothstep(0.5 - e, 0.5, line) * (1.0 - smoothstep(0.5, 0.5 + e, line)), foot = exp(-y * 9.0), al = (0.05 + 0.16 * near + s * 0.22 * near + foot * 0.55) * (1.0 - smoothstep(0.55, 1.0, h)) * a;
-          gl_FragColor = vec4(vec3(0.62, 0.86, 1.0) * (0.75 + foot), al);
+          float s = smoothstep(0.5 - e, 0.5, line) * (1.0 - smoothstep(0.5, 0.5 + e, line)), foot = exp(-y * 9.0), al = (0.10 + 0.20 * near + s * 0.30 * near + foot * 0.7) * (1.0 - smoothstep(0.55, 1.0, h)) * a;
+          gl_FragColor = vec4(mix(vec3(0.10, 0.42, 0.92), vec3(0.45, 0.8, 1.0), foot), al);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,

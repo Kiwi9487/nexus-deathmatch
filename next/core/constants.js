@@ -50,7 +50,7 @@ export const MOVE = {
 export const RUN = {
   sprint: 1.2, dash: 1.36, dashT: 2.4, dashBack: 0.5,      // 速度倍率；冲刺能维持的秒数，松开后每秒恢复的比例
   accel: 34,
-  raise: { sidearm: 0.13, smg: 0.12, shotgun: 0.2, rifle: 0.22, sniper: 0.27, heavy: 0.32 }, raiseDash: 0.09,      // 从奔跑到能开火
+  raise: { sidearm: 0.13, smg: 0.12, shotgun: 0.2, rifle: 0.22, sniper: 0.27, heavy: 0.32, melee: 0.1 }, raiseDash: 0.09,      // 从奔跑到能开火
   again: 0.22,                                            // 开火后隔这么久才能重新跑起来
   land: 0.8,
 }
