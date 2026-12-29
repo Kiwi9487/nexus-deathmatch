@@ -34,30 +34,46 @@ def gen(langs, size=int(os.environ.get("SIZE", 32))):
 NUM = {'es': {'2': 'dos', '3': 'tres', '4': 'cuatro', '5': 'cinco', '1': 'uno'}, 'en': {'2': 'two', '3': 'three', '4': 'four', '5': 'five', '1': 'one'}, 'zh': {'2': '两', '3': '三', '4': '四', '5': '五', '1': '一', '二': '两'}}
 def norm(s, l):
     s = unicodedata.normalize('NFKD', s.lower()); s = ''.join(c for c in s if not unicodedata.combining(c)); s = re.sub(r'\d|二', lambda m: NUM[l].get(m[0], m[0]), s)
-    return re.sub(r'[^\w]', '', s)
+    s = re.sub(r'[^\w]', '', s)
+    if l == 'zh':
+        from pypinyin import lazy_pinyin
+        s = s.replace('a', '诶').replace('b', '必'); s = ''.join(lazy_pinyin(s))      # 同音字算对
+    return s
+def once(got, want):                                   # 很短的句子，识别时常把同一句写两三遍
+    for n in (4, 3, 2):
+        k = len(got) // n
+        if k and got == got[:k] * n and len(got) > len(want) * 1.4: return got[:k]
+    return got
 def far(a, b):
     d = list(range(len(b) + 1))
     for i, x in enumerate(a):
         q, d[0] = d[0], i + 1
         for j, y in enumerate(b): q, d[j + 1] = d[j + 1], min(d[j + 1] + 1, d[j] + 1, q + (x != y))
     return d[-1] / max(1, len(a))
-def check(langs):
+def ear(ctx):
+    """whisper 平时按 30 秒一段来听；台词都不到三秒，只留前 ctx 格（50 格一秒），快好几倍"""
+    from transformers import WhisperForConditionalGeneration, WhisperProcessor
+    m = WhisperForConditionalGeneration.from_pretrained('m/w', dtype=torch.bfloat16, attn_implementation='sdpa').eval(); pr = WhisperProcessor.from_pretrained('m/w'); e = m.model.encoder
+    if ctx < 1500: e.config.max_source_positions = e.max_source_positions = e.embed_positions.num_embeddings = ctx; e.embed_positions.weight = torch.nn.Parameter(e.embed_positions.weight[:ctx].clone())
+    def hear(xs, l):
+        f = pr.feature_extractor(xs, sampling_rate=16000, return_tensors='pt').input_features[:, :, :ctx * 2].to(torch.bfloat16)
+        with torch.inference_mode(): return pr.batch_decode(m.generate(f, language=l, task='transcribe', max_new_tokens=36, return_timestamps=False), skip_special_tokens=True)
+    return hear
+def check(langs, size=32):
     import librosa
-    from transformers import pipeline
-    asr = pipeline('automatic-speech-recognition', model='m/w', dtype=torch.bfloat16, device='cpu'); bad, log = [], []
-    try: from zhconv import convert
-    except ImportError: convert = lambda s, _: s
+    from zhconv import convert
+    hear = ear(int(os.environ.get('CTX', 500))); bad, log = [], []
     ok = set(map(tuple, json.load(open('ok.json')))) if os.path.exists('ok.json') else set()
     for l in langs:
         for w in range(6):
-            job = [(n, t) for n, t in todo(l, w) if (l, w, n) not in ok and os.path.exists(path(l, w, n))]; A = []
-            if not job: continue
-            for n, t in job: x, sr = sf.read(path(l, w, n)); A.append({'raw': librosa.resample(x.astype('f'), orig_sr=sr, target_sr=16000), 'sampling_rate': 16000})
-            for (n, t), a, r in zip(job, A, asr([dict(a) for a in A], batch_size=16, generate_kwargs={'language': l, 'task': 'transcribe', 'max_new_tokens': 40})):
-                got = convert(r['text'], 'zh-cn') if l == 'zh' else r['text']; d = far(norm(t, l), norm(got, l)); s = len(a['raw']) / 16000; long = s > 1.6 + len(t) * (0.3 if l == 'zh' else 0.11)
-                log.append((l, w, n, t, got, round(d, 2), round(s, 2)))
-                if d > (0.34 if l == 'zh' else 0.25) or long: bad.append((l, w, n))
-                else: ok.add((l, w, n))
-            print(l, w, len(job), 'bad', sum(1 for b in bad if b[:2] == (l, w)), flush=True)
-            json.dump(sorted(ok), open('ok.json', 'w')); json.dump(bad, open('bad.json', 'w')); json.dump(log, open('log.json', 'w'), ensure_ascii=False, indent=0)
+            job = sorted([(n, t) for n, t in todo(l, w) if (l, w, n) not in ok and os.path.exists(path(l, w, n))], key=lambda x: len(x[1]))
+            for i in range(0, len(job), size):
+                b = job[i:i + size]; A = [librosa.resample(x.astype('f'), orig_sr=sr, target_sr=16000) for x, sr in (sf.read(path(l, w, n)) for n, _ in b)]
+                for (n, t), a, r in zip(b, A, hear(A, l)):
+                    got = convert(r, 'zh-cn') if l == 'zh' else r; want = norm(t, l); d = far(want, once(norm(got, l), want)); s = len(a) / 16000; long = s > 1.6 + len(t) * (0.3 if l == 'zh' else 0.11)
+                    log.append((l, w, n, t, got, round(d, 2), round(s, 2)))
+                    if d > 0.3 or long: bad.append((l, w, n))
+                    else: ok.add((l, w, n))
+                json.dump(sorted(ok), open('ok.json', 'w')); json.dump(bad, open('bad.json', 'w')); json.dump(log, open('log.json', 'w'), ensure_ascii=False, indent=0)
+            if job: print(l, w, len(job), 'bad', sum(1 for b in bad if b[:2] == (l, w)), flush=True)
 if __name__ == '__main__': {'gen': gen, 'check': check}[sys.argv[1]](sys.argv[2:])
