@@ -50,6 +50,7 @@ const cover = (lo, hi, big, all) => `
   vec3 a = nsGrain(cw, dv); float br = texture2D(nsSnow, cw * 0.09 + 0.05).z - 0.5${big ? ' + (texture2D(nsSnow, cw * 0.023).z - 0.5) * 1.2' : ''};
   float up = mix(wn.y, g.y, ${big ? '0.55' : '0.45'}) + br * ${big ? '0.34' : '0.28'} + (a.z - 0.5) * 0.24, k = smoothstep(${lo.toFixed(2)}, ${hi.toFixed(2)}, up) * smoothstep(0.02, 0.22, g.y);
   ${all ? 'k = 1.0;' : `if (k > 0.004) k *= nsOpen(nxP + vec3(g.x, 0.0, g.z) * ${big ? '0.5' : '0.22'} + vec3(0.0, 0.10, 0.0), ${big ? '0.5' : '0.11'});`}
+  ${all || !big ? '' : 'k *= smoothstep(0.10, 0.36, abs(normalize(cross(dFdx(nxP), dFdy(nxP))).y) + br * 0.25);      // 三角面本身是竖的就挂不住雪，不看平滑过的法线'}
   diffuseColor.rgb *= 1.0 - 0.45 * k * (1.0 - k) * 2.0;      // 雪的边沿压着一道浅影，看着有厚度
   k = smoothstep(0.32, 0.62, k); nsK = k;
   ${big ? 'vec3 lg = texture2D(nsSnow, nxP.xz * 0.045 + 0.2).xyz; a.xy += (lg.xy - 0.5) * 0.8;' : ''}
@@ -89,8 +90,8 @@ const ICE = (floor) => `
   vec3 deep = mix(vec3(0.018, 0.115, 0.205), vec3(0.075, 0.30, 0.42), smoothstep(0.25, 0.8, mist * 0.6 + cl * 0.4)); vec3 c = deep + vec3(0.50, 0.66, 0.74) * (crack * 0.42 + bub * 0.32) + vec3(0.10, 0.20, 0.25) * smoothstep(0.55, 0.9, mist);
   float rough = 0.10 + 0.22 * i0.b * (1.0 - smoothstep(0.0, 20.0, dv) * 0.4);
   // 表面的霜和吹进来的雪
-  vec3 G = nsGrain(nxP.xz, dv); float fr = smoothstep(${floor ? '0.52, 0.74' : '0.60, 0.95'}, cl * 0.6 + G.z * 0.4 + ${floor ? '0.0' : 'max(g.y, 0.0) * 0.5'}), op = nsOpen(nxP, 0.9); fr = max(fr * ${floor ? '0.85' : '0.5'}, op * smoothstep(0.35, 0.7, g.y + (G.z - 0.5) * 0.6));
-  c = mix(c, vec3(0.74, 0.80, 0.86) * (0.88 + 0.18 * G.z), fr); rough = mix(rough, 0.62, fr); N = normalize(mix(N, g + vec3(G.x, 0.0, -G.y) * 0.4, fr));
+  vec3 G = nsGrain(nxP.xz, dv); float fr = smoothstep(${floor ? '0.52, 0.74' : '0.60, 0.95'}, cl * 0.6 + G.z * 0.4 + ${floor ? '0.0' : 'max(g.y, 0.0) * 0.5'}), op = nsOpen(nxP, 0.9); ${floor ? 'fr = max(fr * 0.85, smoothstep(0.10, 0.55, op * 0.7 + nsOpen(nxP, 2.4) * 0.6 + (cl - 0.5) * 0.5 + (G.z - 0.5) * 0.35)); op = max(op, fr * 0.6);' : 'fr = max(fr * 0.5, op * smoothstep(0.35, 0.7, g.y + (G.z - 0.5) * 0.6));'}
+  c = mix(c, vec3(${floor ? '0.84, 0.875, 0.915' : '0.74, 0.80, 0.86'}) * (0.80 + 0.26 * G.z), fr); rough = mix(rough, 0.62, fr); N = normalize(mix(N, g + vec3(G.x, 0.0, -G.y) * 0.4, fr));
   diffuseColor.rgb = c; roughnessFactor = rough; metalnessFactor = 0.0; nsK = fr * op; nsHard = 0.4; nsIce = (1.0 - fr) * (0.35 + 0.65 * smoothstep(0.3, 0.8, mist)); normal = normalize((viewMatrix * vec4(N, 0.0)).xyz);
 }`
 /* 天光从冰层背后透过来，越薄越亮 */
