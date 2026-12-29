@@ -4,6 +4,7 @@ import { AIM, BODY, BTN, CLIMB, DT, HISTORY_TICKS, HOP, MATCH, MOVE, RUN, SLIDE 
 import { DEFAULT_LOADOUT, WEAPONS, damageAt, gunAt, gunOf, validLoadout, withKnife } from './weapons.js'
 import { createRounds } from './rounds.js'
 import { RAD, approach, clamp, dirFrom, lerp, rand, rayCapsule, raySphere, wrap } from './math.js'
+import { separate } from './crowd.js'
 
 export function createState(seed = 1) {
   return { tick: 0, seed, phase: 'countdown', phaseT: MATCH.countdown, timeLeft: MATCH.timeSec, winner: null, players: [] }
@@ -128,6 +129,7 @@ export function createSim(world, state) {
         const c = cmds[p.id]
         if (c) { p.lastSeq = c.seq; control(p, c, ev) }
       }
+      separate(state.players, world)                       // 人和人不能互相穿过
     }
     history.push(state.players.map((p) => ({ id: p.id, alive: p.alive, pos: [...p.pos], yaw: p.yaw, crouch: p.crouch, low: p.low, lie: p.lie })))
     if (history.length > HISTORY_TICKS) history.shift()

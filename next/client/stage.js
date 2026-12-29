@@ -2,8 +2,11 @@
 import * as THREE from 'three'
 import { Post, TIERS, createRenderer } from './render.js'
 import { opt } from './options.js'
+import { lineScale } from './outline.js'
 import { SUN_DIR, Shadows, U } from './shading.js'
 import { Ocean, canOcean } from './water.js'
+
+const LINES = { thin: 1.3, normal: 2, thick: 3 }        // 描边在 1080p 下的像素粗细
 
 export class Stage {
   constructor(canvas, tier) {
@@ -67,7 +70,7 @@ export class Stage {
       this.shadows.renderSelf(this.view, f.multiplyScalar(show ? 2.2 : 0.42).add(c.position).addScaledVector(c.up, show ? 0 : -0.1), show ? 0.75 : 0.5)
     }
     if (this.post) this.post.fm.uniforms.eye.value = this.eye * opt.bright; else r.toneMappingExposure = this.eye * opt.bright
-    this.ocean?.update(r, time, this.camera)
+    this.ocean?.update(r, time, this.camera); { const v = r.getDrawingBufferSize(this._b ||= new THREE.Vector2()); lineScale(v.x, v.y, LINES[opt.rimW], 1 / (this.eye * opt.bright)) }
     r.setRenderTarget(this.post ? this.post.main : null)
     r.clear()
     if (focus) focus(); else r.render(this.scene, this.camera)
