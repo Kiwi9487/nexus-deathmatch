@@ -7,7 +7,7 @@ import { RULES, isAtk, total } from '../core/rounds.js'
 import { WEAPONS } from '../core/weapons.js'
 import { imageUrl } from './assets.js'
 import { keyName } from './binds.js'
-import { b, lang } from './bomb-text.js'
+import { b, lang, incText } from './bomb-text.js'
 import { binds } from './options.js'
 import { Shop } from './shop.js'
 import { s } from './strings.js'
@@ -24,11 +24,11 @@ export class BombUI {
     hud.insertAdjacentHTML('beforeend', `<div id="r5" hidden>
       <div class="score"><div class="pips us"></div><b class="us"></b><div class="clock"><b></b><small></small></div><b class="them"></b><div class="pips them"></div></div>
       <canvas class="map"></canvas><div class="talk"></div><div class="tags"></div>
-      <div class="cash"><b></b><span></span></div>
+      <div class="earn"></div><div class="cash"><b></b><span></span></div>
       <div class="hint"></div><div class="work" hidden><span></span><div><i></i></div></div>
       <div class="banner" hidden></div><div class="watch" hidden></div></div>`)
     this.shop = new Shop(root, { gun, plate: PLATE, key: (a) => this.key(a), tick })
-    const q = (x) => hud.querySelector('#r5 ' + x); this.el = { hud, r5: hud.querySelector('#r5'), us: q('.pips.us'), them: q('.pips.them'), a: q('b.us'), z: q('b.them'), clock: q('.clock'), map: q('.map'), talk: q('.talk'), tags: q('.tags'), cash: q('.cash'), hint: q('.hint'), work: q('.work'), banner: q('.banner'), watch: q('.watch') }
+    const q = (x) => hud.querySelector('#r5 ' + x); this.el = { hud, r5: hud.querySelector('#r5'), us: q('.pips.us'), them: q('.pips.them'), a: q('b.us'), z: q('b.them'), clock: q('.clock'), map: q('.map'), talk: q('.talk'), tags: q('.tags'), cash: q('.cash'), earn: q('.earn'), hint: q('.hint'), work: q('.work'), banner: q('.banner'), watch: q('.watch') }
     this.c = {}; this.v = new THREE.Vector3(); this.names = []
   }
   _set(k, v, f) { if (this.c[k] !== v) { this.c[k] = v; f(v) } }
@@ -49,6 +49,8 @@ export class BombUI {
       E.clock.lastChild.textContent = state.phase === 'buy' ? b('time') : `${b('round', { n: rd.n })} · ${b(atk ? 'atk' : 'def')}`
     })
     set('cash', me.money, (v) => { E.cash.firstChild.textContent = cash(v) }); set('car', B.st === 'held' && B.id === eye.id && (eye === me ? 'carry' : 'mateBomb') + settings.lang, (v) => { E.cash.lastChild.innerHTML = v ? BOMB + b(eye === me ? 'carry' : 'mateBomb') : '' })
+    // 分出胜负后，一笔一笔列出这回合挣了多少
+    set('earn', state.phase === 'after' || (state.phase === 'buy' && !this.shopOn) ? JSON.stringify(me.earn || {}) + settings.lang : '', (v) => { E.earn.innerHTML = v ? Object.entries(me.earn || {}).map(([k, n], i) => `<p style="animation-delay:${i * 0.22}s"><b>+${cash(n)}</b>${incText(k)}</p>`).join('') : '' })
     // 提示一次只给一条，按紧急程度
     const bag = me.alive && B.st === 'held' && B.id === me.id, site = bag && this.siteAt?.(me.pos), dist = Math.hypot(me.pos[0] - B.pos[0], me.pos[2] - B.pos[2]), nearGun = me.alive && me.near && rd.drops.find((g) => g.uid === me.near), a = this.key.bind(this)
     let h = ''; const take = nearGun ? a('use') + b('grab', { n: WEAPONS[nearGun.gun].name }) : ''; if (me.alive && !me.use) { const lift = me.nearBag ? a('use') + b('grabBag') : take; if (state.phase === 'after') h = take; else if (state.phase === 'buy') h = lift || `${a('arms') && a('arms') + b('buyHint') + '<em></em>'}${a('ready')}${b(me.ready ? 'readyWait' : 'ready')}`; else if (state.phase === 'live') { if (site) h = a('slot4') + b('plant'); else if (live && !atk && dist < RULES.reach) h = a('slot4') + b('defuse'); else h = lift } }

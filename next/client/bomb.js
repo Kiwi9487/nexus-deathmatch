@@ -7,7 +7,7 @@ import { PRICE, RULES, isAtk } from '../core/rounds.js'
 import { clamp } from '../core/math.js'
 import { eyeHeight } from '../core/sim.js'
 import { BombUI } from './bomb-ui.js'
-import { b, lang } from './bomb-text.js'
+import { b, kindText, lang } from './bomb-text.js'
 import { rifleMaterial } from './character.js'
 import { keys } from './binds.js'
 import { probeUniform } from './shading.js'
@@ -71,8 +71,9 @@ export class Bomb {
   toggleShop() { if (this.ui.shopOn) this.ui.open(false); else if (this.buyable()) { this.ui.open(true); this.audio.play('click', { bus: 'ui', gain: 0.5 }) } }
   /* 点一下：买；买不起就向队友要。give.谁.什么 是替队友买 */
   shop(id) {
-    if (id === 'close') return this.ui.open(false); if (id === 'ready') return void (this.send = { ready: true }); if (id.startsWith('give.')) return void (this.send = { buy: id.replaceAll('.', ':') })
-    const me = this.ses.me, w = WEAPONS[id], slot = w?.slot, own = me.bag.find((x) => x.slot === slot); if (own?.item === id) { if (touch.enabled) this.sell(id) } else if (me.money + (own?.cost || 0) < PRICE[id]) this.ask(id); else this.send = { buy: id }
+    if (id === 'close') return this.ui.open(false); if (id === 'auto') return void (this.queue = [...(this.ui.shop.rec || [])])
+    if (id === 'ready') return void (this.send = { ready: true }); if (id.startsWith('give.')) return void (this.send = { buy: id.replaceAll('.', ':') })
+    const me = this.ses.me, w = WEAPONS[id], slot = w?.slot, own = me.bag.find((x) => x.slot === slot); if (own?.item === id) { if (touch.enabled) this.sell(id) } else if (me.money + (own?.cost || 0) < PRICE[id]) this.ask(id); else { this.send = { buy: id }; if (w?.cls === 'rifle') this.ui.shop.fav = id }
   }
   sell(id) { if (id && id in PRICE) this.send = { buy: 'sell:' + id } }
   ask(id) { if (id && WEAPONS[id] && this.ses.me.load[WEAPONS[id].slot] !== id) this.send = { buy: 'ask:' + id }; else if (id) this.audio.play('dry', { bus: 'ui', gain: 0.6 }) }
@@ -90,6 +91,7 @@ export class Bomb {
     return true
   }
   command(c) {
+    if (this.queue?.length && !this.send) this.send = { buy: this.queue.shift() }      // 「按建议买」：一件一件买
     if (this.ui.shopOn) c.buttons &= ~(BTN.FIRE | BTN.ADS | BTN.RELOAD); if (keys.on('use')) c.buttons |= BTN.USE; if (keys.on('slot4')) c.buttons |= BTN.PLANT      // 开着商店也能走动
     if (touch.enabled && keys.on('use') && this.carrying && this.ses.sim.rules.siteAt(this.ses.me.pos)) { c.buttons |= BTN.PLANT; if (this.ses.me.cur !== 3) c.slot = 3 }
     if (keys.on('drop')) c.buttons |= BTN.DROP; c.buttons |= this.tapped; this.tapped = 0; delete c.load; if (this.send) { Object.assign(c, this.send); this.send = null } this.chat.command(c)
@@ -100,7 +102,7 @@ export class Bomb {
   react(e, at) {
     const st = this.ses.state, me = this.ses.me, rd = st.rd, A = this.audio, U = this.ui, own = (id) => id === me.id, who = st.players.find((p) => p.id === e.id), ui = (n, o = {}) => A.play(n, { bus: 'ui', ...o })
     switch (e.t) {
-      case 'round': { this._fence(); const k = b(isAtk(st, me) ? 'atk' : 'def'); this.clear(); U.banner(e.swapped ? b('swap', { k: k.toLowerCase() }) : b('round', { n: rd.n }) + ' · ' + k, b(isAtk(st, me) ? 'atkTask' : 'defTask'), 'us', 4.2); this.cd = 0; return true }
+      case 'round': { this._fence(); const k = b(isAtk(st, me) ? 'atk' : 'def'); this.clear(); U.banner(e.swapped ? b('swap', { k: k.toLowerCase() }) : b('round', { n: rd.n }) + ' · ' + k, kindText(rd.kind?.[me.team] || 'full')[0] + ' · ' + b(isAtk(st, me) ? 'atkTask' : 'defTask'), 'us', 4.2); this.cd = 0; return true }
       case 'go': U.open(false); ui('go', { gain: 0.6 }); return true
       case 'buy': if (own(e.id)) { ui('draw', { gain: 0.6 }); ui('gear', { gain: 0.5, delay: 0.05 }) } return true
       case 'gift': if (own(e.to)) { ui('draw', { gain: 0.6 }); ui('gear', { gain: 0.5, delay: 0.05 }) } else if (own(e.id)) ui('gear', { gain: 0.6 }); return true

@@ -2,8 +2,9 @@
  * 只画界面；买、退、替队友买、开口要枪都通过 data-do="shop:…" 交给 bomb.js。 */
 import { settings } from '../../src/config.js'
 import { ARMOR, PRICE, RULES, nextMin } from '../core/rounds.js'
+import { budget, noFuture, suggest } from '../core/economy.js'
 import { WEAPONS } from '../core/weapons.js'
-import { b } from './bomb-text.js'
+import { b, incText, kindText } from './bomb-text.js'
 import { s } from './strings.js'
 
 const COLS = [['sidearm'], ['smg', 'shotgun'], ['rifle'], ['sniper', 'heavy']]
@@ -14,8 +15,8 @@ const touchy = () => document.body.classList.contains('touch')
 export class Shop {
   /* o：gun(id) 枪的剪影，plate 护甲图标，key(动作) 按键标签 */
   constructor(root, o) {
-    root.insertAdjacentHTML('beforeend', '<div id="shop" class="layer" hidden><div class="box"><header></header><div class="wall"></div><aside></aside><footer></footer></div><div class="cur" hidden></div></div>')
-    this.root = root.querySelector('#shop'); this.o = o; this.c = {}; this.el = { head: this.root.querySelector('header'), wall: this.root.querySelector('.wall'), side: this.root.querySelector('aside'), foot: this.root.querySelector('footer'), cur: this.root.querySelector('.cur') }
+    root.insertAdjacentHTML('beforeend', '<div id="shop" class="layer" hidden><div class="box"><div class="top"><header></header><div class="plan"></div></div><div class="wall"></div><aside></aside><footer></footer></div><div class="cur" hidden></div></div>')
+    this.root = root.querySelector('#shop'); this.o = o; this.c = {}; this.el = { head: this.root.querySelector('header'), plan: this.root.querySelector('.plan'), wall: this.root.querySelector('.wall'), side: this.root.querySelector('aside'), foot: this.root.querySelector('footer'), cur: this.root.querySelector('.cur') }
     this.root.addEventListener('click', (e) => { const x = touchy() && e.target.closest('.wall [data-do]'); if (x) this.hot = x.dataset.do.slice(5) }, true)      // 手机上没有指着的那把：点了哪把就看哪把
   }
   _set(k, v, f) { if (this.c[k] !== v) { this.c[k] = v; f(v) } }
@@ -28,8 +29,14 @@ export class Shop {
       E.head.innerHTML = `<div class="money"><strong>${cash(me.money)}</strong><small>${b('nextMin', { n: cash(nextMin(state, me)) })}</small></div><div class="time"><span>${b('time')}</span><time></time></div><div class="acts"><button data-do="shop:ready" class="${me.ready ? 'on' : ''}">${this.o.key('ready')}${b(me.ready ? 'readyOn' : 'ready')}</button><button data-do="shop:close">${this.o.key('arms')}${b('close')}</button></div>`; this.c.t = null
     })
     this._set('t', t, (v) => { E.head.querySelector('time').textContent = `0:${String(v).padStart(2, '0')}`; E.head.classList.toggle('late', v <= 5) })
-    this._set('wall', [me.money, me.load, me.armor, me.bag.map((x) => x.item), me.ask, lang].join('|'), () => {
-      const card = (id, name, icon, has, price, can) => { const n = own(id); return `<button data-do="shop:${id}" class="${has ? 'on' : ''}${n ? ' new' : ''}${!has && !can ? ' poor' : ''}${me.ask === id ? ' ask' : ''}">${icon}<b>${name}</b><span>${has && !n ? b('owned') : price ? cash(price) : b('free')}</span>${n ? `<em>${b(touchy() ? 'sellT' : 'sell')}</em>` : me.ask === id ? `<em>${b('asked')}</em>` : ''}</button>` }
+    // 这回合是什么局、为什么、照着买要多少钱；对方有没有钱（按上一回合看到的估计）
+    const kind = state.rd.kind?.[me.team] || 'full', foe = state.rd.kind?.[1 - me.team] || 'full', rec = suggest(state, me, kind, { rifle: this.fav, more: true }), sum = rec.reduce((a, k) => a + PRICE[k], 0), last = noFuture(state, me.team); this.rec = rec
+    this._set('plan', [kind, foe, rec, budget(state, me), JSON.stringify(me.earn), lang].join('|'), () => {
+      const [n, term, tip] = kindText(kind, last, cash(Math.floor(budget(state, me) / 50) * 50)), inc = Object.entries(me.earn || {})
+      E.plan.innerHTML = `<b class="k ${kind}">${n}${term ? `<small>${term}</small>` : ''}</b><p>${tip}${inc.length ? `<small>${b('income')} ${inc.map(([k, v]) => `<i>+${cash(v)}</i> ${incText(k)}`).join('<u></u>')}</small>` : ''}</p><span>${b('foeKind')}<b>${kindText(foe)[0]}</b></span><button data-do="shop:auto" class="${rec.length ? '' : 'poor'}">${rec.length ? b('auto') : b('autoNo')}${rec.length ? `<em>${rec.map((k) => WEAPONS[k]?.name || b(k + '_')).join(' + ')} ${cash(sum)}</em>` : ''}</button>`
+    })
+    this._set('wall', [rec, me.money, me.load, me.armor, me.bag.map((x) => x.item), me.ask, lang].join('|'), () => {
+      const card = (id, name, icon, has, price, can) => { const n = own(id); return `<button data-do="shop:${id}" class="${has ? 'on' : ''}${n ? ' new' : ''}${!has && !can ? ' poor' : ''}${me.ask === id ? ' ask' : ''}${rec.includes(id) ? ' rec' : ''}">${icon}<b>${name}</b><span>${has && !n ? b('owned') : price ? cash(price) : b('free')}</span>${n ? `<em>${b(touchy() ? 'sellT' : 'sell')}</em>` : me.ask === id ? `<em>${b('asked')}</em>` : rec.includes(id) ? `<em>${b('rec')}</em>` : ''}</button>` }
       const guns = (cls) => `<h3>${s(cls)}</h3>${Object.keys(WEAPONS).filter((g) => WEAPONS[g].cls === cls && g in PRICE).sort((x, y) => PRICE[x] - PRICE[y]).map((g) => { const k = WEAPONS[g].slot; return card(g, WEAPONS[g].name, this.o.gun(g), me.load[k] === g, PRICE[g], me.money + back(k) >= PRICE[g]) }).join('')}`
       const armor = ['light', 'heavy'].map((k) => card(k, b(k + '_'), `<i class="plate">${this.o.plate[k]}</i>`, me.armor >= ARMOR[k] && (k === 'heavy' || me.armor < ARMOR.heavy), PRICE[k], me.money + back(undefined) >= PRICE[k])).join('')
       E.wall.innerHTML = COLS.map((c, i) => `<section class="c${i}">${c.map(guns).join('')}</section>`).join('') + `<section class="c4"><h3>${b('armor')}</h3>${armor}</section>`; this._hot(true)

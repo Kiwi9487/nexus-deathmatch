@@ -38,7 +38,8 @@ export class Weather {
       void main(){ q = position.xy; vec2 d = nsWind.xy; float B = 76.0; vec2 c = mod(seed.xy * B + d * nsWind.w * (1.05 + 0.5 * seed.z) - cameraPosition.xz + B * 0.5, B) - B * 0.5 + cameraPosition.xz; vec2 e = abs(c - cameraPosition.xz) / (B * 0.5);
         float L = mix(2.4, 5.6, seed.z), H = mix(0.30, 1.15, seed.w * seed.w), g = sin(seed.w * 91.0 + t * 0.23) * 0.5 + 0.5; vec2 at = c + d * position.x * L; float dist = distance(vec3(at.x, cameraPosition.y, at.y), cameraPosition);
         a = (1.0 - smoothstep(0.75, 1.0, max(e.x, e.y))) * smoothstep(1.5, 5.0, dist) * g * nsWind.z; k = seed.x * 7.0 + seed.y;
-        float y = inMap(at) ? topAt(at) : -40.0; if (y < -20.0) a = 0.0; w = vec3(at.x, y + (position.y * 0.5 + 0.42) * H, at.y); vec3 s = normalize(cross(vec3(d.x, 0.0, d.y), normalize(w - cameraPosition))); w += s * position.y * H * 0.15;
+        float y = inMap(at) ? topAt(at) : -40.0; vec2 A = c - d * L, C = c + d * L; if (y < -20.0 || !inMap(A) || !inMap(C)) a = 0.0; else { float p0 = topAt(A), p1 = topAt(c), p2 = topAt(C); a *= smoothstep(1.6, 0.7, max(abs(p0 - p1), abs(p2 - p1))); }      // 一头在屋顶一头在地上的不画，否则会拉成一道斜光
+        w = vec3(at.x, y + (position.y * 0.5 + 0.42) * H, at.y); vec3 s = normalize(cross(vec3(d.x, 0.0, d.y), normalize(w - cameraPosition))); w += s * position.y * H * 0.15;
         gl_Position = a < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(w, 1.0); }`, `
       uniform vec3 sunC, skyC, nxSunW; uniform vec4 nsWind; uniform sampler2D nxNoise; varying vec2 q; varying float a, k; varying vec3 w; ${SUNF}
       void main(){ float n = texture2D(nxNoise, vec2(q.x * 0.16 + k - nsWind.w * 0.02, q.y * 0.10 + k * 1.7)).r * 0.6 + texture2D(nxNoise, vec2(q.x * 0.5 + k * 2.0 - nsWind.w * 0.05, q.y * 0.22 + k)).g * 0.4, f = (1.0 - q.x * q.x) * smoothstep(-1.0, -0.55, q.y) * smoothstep(1.0, -0.4, q.y); f *= smoothstep(0.34, 0.85, n + f * 0.12) * a * 0.42; if (f < 0.004) discard;
