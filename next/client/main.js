@@ -84,7 +84,7 @@ async function boot() {
     setTimeout(() => audio.prefetch(), 0)
     const [a, m] = await Promise.all([loadAssets(stage.q, (p) => { pa = p; show() }, undefined, prefs.loadout), loadMap(place(), layoutOf(place()), stage.q, probes, (p) => { pm = p; show() })])
     kit = { ...a, probes }; arsenal = a.arsenal; vm = new ViewModel(kit, stage.q, stage.view); fx = new Effects(stage.scene, vm.flashTex); blood = new Blood(stage.scene, glow); hurt = stage.hurt = new Hurt(blood.map); alive = new Alive(stage.scene, stage.q, stage.suns[0]); ses = new LocalSession()
-    five = new Bomb({ ui, audio, stage, fx, kit, probes, amb })
+    five = new Bomb({ ui, audio, stage, fx, kit, probes, amb, skin: (id) => skinOf(id - 2)?.id })
     body = new Character(kit, stage.q, true); body.root.visible = false; stage.scene.add(body.root)
     input.attach(canvas); touch.init({ game, player: avatar })
     pick(stage.q.tex === 'hi' ? 3 : 2); await enter(m, place())
@@ -259,7 +259,7 @@ function choose() {
 const TOUCH_TURN = 0.0021                // 触屏灵敏度为 1 时，在右半屏横划一次约转 105 度；与鼠标灵敏度无关
 function aim() {
   if (picking) return choose()
-  if (five.on && five.sense(input)) return { dx: 0, dy: 0 }
+  { const u = five.on && five.sense(input); if (u) { if (u === 'look') sense(); return { dx: 0, dy: 0 } } }      // 圆盘开着时走、跑、跳照常，只是鼠标不转视角
   sense(); if (keys.hit('fire')) latch |= BTN.FIRE
   const own = [0, 1, 2, 3].filter((i) => (i === 3 ? five.on && five.carrying : ses.me.load[i])), cur = own.indexOf(ses.me.cur)
   for (const i of own) if (keys.hit('slot' + (i + 1))) slot = i

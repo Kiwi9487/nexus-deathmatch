@@ -4,6 +4,7 @@
 import { input } from '../../src/input.js'
 import { s } from './strings.js'
 import { b as t5 } from './bomb-text.js'
+import { label } from './chat-text.js'
 
 const LOOK = 1.8                         // 手指每移动 1 像素折算成多少鼠标计数
 const R = 56, FOLLOW = 1.5               // 摇杆半径；手指超出半径的这个倍数后，底座跟着走，回拉时马上有反应
@@ -42,13 +43,14 @@ function down(e) {
 function move(e) {
   const f = fingers.get(e.pointerId); if (!f) return
   if (f.act === 'move') return stick(f, e.clientX, e.clientY)
-  const dx = e.clientX - f.x, dy = e.clientY - f.y
+  const dx = e.clientX - f.x, dy = e.clientY - f.y; if (f.act === 'chat') { touch.slide.x += dx; touch.slide.y += dy }
   if (f.wait) { if (Math.hypot(dx, dy) < SLOP) return; f.wait = false; f.look = true } else if (f.look && live) input.setLook(dx * LOOK, dy * LOOK)
   f.x = e.clientX; f.y = e.clientY
 }
 
 export const touch = {
   enabled: false, push: 0,               // push：摇杆推了多少，0 到 1
+  slide: { x: 0, y: 0 },                 // 按住“消息”的手指拖了多远，给圆盘用
   init(o) {
     game = o.game; player = o.player; this.enabled = coarse(); if (!this.enabled) return
     document.body.classList.add('touch'); input.enableTouch(); root = document.getElementById('touch-ui'); this.build()
@@ -59,7 +61,7 @@ export const touch = {
   build() {
     const b = (act, key) => `<button class="tbtn" data-btn="${act}">${s(key)}</button>`
     root.innerHTML = `<div id="move-zone" data-zone="move"></div><div id="look-zone" data-zone="look"></div><div id="board-zone" data-btn="board"></div><div id="joy-base"><div id="joy-knob"></div></div>
-      <div id="action-cluster">${b('fire', 'ctlFire')}${b('aim', 'ctlAim')}${b('jump', 'ctlJump')}${b('crouch', 'ctlCrouch')}${b('reload', 'ctlReload')}${b('swap', 'ctlSwitch')}</div>${b('pause', 'ctlPause')}${['use', 'arms', 'drop'].map((k) => `<button class="tbtn b5" data-btn="${k}">${t5({ use: 'use', arms: 'shop', drop: 'give' }[k])}</button>`).join('')}`
+      <div id="action-cluster">${b('fire', 'ctlFire')}${b('aim', 'ctlAim')}${b('jump', 'ctlJump')}${b('crouch', 'ctlCrouch')}${b('reload', 'ctlReload')}${b('swap', 'ctlSwitch')}</div>${b('pause', 'ctlPause')}${['use', 'arms', 'chat', 'drop'].map((k) => `<button class="tbtn b5" data-btn="${k}">${k === 'chat' ? label('chat') : t5({ use: 'use', arms: 'shop', drop: 'give' }[k])}</button>`).join('')}`
     base = root.querySelector('#joy-base'); knob = root.querySelector('#joy-knob')
   },
   /* 每帧一次：暂停时放开所有手指；阵亡时只是不起作用，没松开的摇杆重生后接着用 */

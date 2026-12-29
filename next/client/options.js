@@ -14,12 +14,12 @@ export const opt = {
   // 界面
   hud: 1, feed: true, marker: true, dmg: false, rim: 'red', blood: true, pain: 1,
   // 声音
-  hrtf: true,
+  hrtf: true, volVoice: 0.9,
 }
 export const DEFAULTS = Object.freeze({ ...opt })
 /* 数值范围：[最小, 最大, 步长]；枚举：可选值 */
 export const RANGE = {
-  sens: [0.05, 5, 0.01], touchSens: [0.2, 3, 0.05], fov: [80, 115, 1], volume: [0, 1, 0.01], volSfx: [0, 1, 0.01], volUI: [0, 1, 0.01], volMusic: [0, 1, 0.01],
+  sens: [0.05, 5, 0.01], touchSens: [0.2, 3, 0.05], fov: [80, 115, 1], volume: [0, 1, 0.01], volSfx: [0, 1, 0.01], volUI: [0, 1, 0.01], volMusic: [0, 1, 0.01], volVoice: [0, 1, 0.01],
   dpi: [100, 6400, 50], sensAds: [0.3, 2, 0.01], sensScope: [0.3, 2, 0.01], btnSize: [0.75, 1.4, 0.05], btnAlpha: [0.3, 1.6, 0.05],
   xLen: [0, 20, 1], xWide: [1, 6, 1], xGap: [0, 14, 1], xAlpha: [0.2, 1, 0.05], xDot: [0, 6, 1], xEdge: [0, 3, 1], xEdgeA: [0.1, 1, 0.05],
   res: [50, 150, 5], bright: [0.7, 1.5, 0.02], sharp: [0, 1, 0.05], gunX: [-3, 3, 0.25], gunY: [-3, 3, 0.25], gunZ: [-3, 3, 0.25], bob: [0, 1.5, 0.05], hud: [0.75, 1.3, 0.05], pain: [0, 1, 0.05],
@@ -42,8 +42,8 @@ export function set(k, v) {
 export function loadOptions(d) { if (d && typeof d === 'object') for (const k in opt) if (typeof d[k] === typeof opt[k]) set(k, d[k]) }
 
 /* ---------- 按键 ---------- */
-export const ACTIONS = ['fwd', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'walk', 'fire', 'aim', 'reload', 'slot1', 'slot2', 'slot3', 'slot4', 'swap', 'arms', 'inspect', 'board', 'use', 'drop', 'ready']
-const KEYS = { fwd: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], jump: ['Space', ''], sprint: ['ShiftLeft', ''], crouch: ['KeyC', 'ControlLeft'], walk: ['AltLeft', ''], fire: ['Mouse0', ''], aim: ['Mouse2', ''], reload: ['KeyR', ''], slot1: ['Digit1', ''], slot2: ['Digit2', ''], slot3: ['Digit3', ''], slot4: ['Digit4', ''], swap: ['KeyQ', 'Wheel'], arms: ['KeyB', ''], inspect: ['KeyY', ''], board: ['Tab', ''], use: ['KeyF', ''], drop: ['KeyG', ''], ready: ['KeyP', ''] }
+export const ACTIONS = ['fwd', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'walk', 'fire', 'aim', 'reload', 'slot1', 'slot2', 'slot3', 'slot4', 'swap', 'arms', 'inspect', 'board', 'use', 'drop', 'ready', 'chat']
+const KEYS = { fwd: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'], jump: ['Space', ''], sprint: ['ShiftLeft', ''], crouch: ['KeyC', 'ControlLeft'], walk: ['AltLeft', ''], fire: ['Mouse0', ''], aim: ['Mouse2', ''], reload: ['KeyR', ''], slot1: ['Digit1', ''], slot2: ['Digit2', ''], slot3: ['Digit3', ''], slot4: ['Digit4', ''], swap: ['KeyQ', 'Wheel'], arms: ['KeyB', ''], inspect: ['KeyY', ''], board: ['Tab', ''], use: ['KeyF', ''], drop: ['KeyG', ''], ready: ['KeyP', ''], chat: ['KeyT', ''] }
 export const binds = structuredClone(KEYS)
 export function resetBinds() { Object.assign(binds, structuredClone(KEYS)) }
 export function loadBinds(d) {
@@ -53,7 +53,7 @@ export function loadBinds(d) {
   // 拾取从 E 换到了 F：没改过的跟着换
   if (!d.slot4 && Array.isArray(d.use) && d.use.join() === 'KeyE,' && !ACTIONS.some((a) => a !== 'use' && d[a]?.includes?.('KeyF'))) d = { ...d, use: KEYS.use }
   // 后来新增的动作：默认键已经被玩家用在别处时留空
-  { const used = ACTIONS.flatMap((a) => (Array.isArray(d[a]) ? d[a] : [])); for (const a of ['slot3', 'slot4', 'use', 'drop', 'ready']) if (!d[a]) binds[a] = KEYS[a].map((c) => (used.includes(c) ? '' : c)) }
+  { const used = ACTIONS.flatMap((a) => (Array.isArray(d[a]) ? d[a] : [])); for (const a of ['slot3', 'slot4', 'use', 'drop', 'ready', 'chat']) if (!d[a]) binds[a] = KEYS[a].map((c) => (used.includes(c) ? '' : c)) }
   for (const a of ACTIONS) if (Array.isArray(d[a]) && d[a].length === 2 && d[a].every((x) => typeof x === 'string' && /^[A-Za-z0-9]{0,24}$/.test(x))) binds[a] = [...d[a]]
 }
 /* 绑定一个键：别的动作占用着就让给新的，返回被抢走的动作名 */
@@ -84,10 +84,10 @@ export function drawCross(el, gap) {
 export const PAGES = [
   { id: 'control', groups: [['aim', [['adsMode', 'e', 'mouse'], ['adsTouch', 'e', 'touch'], ['sens', 'r', 'mouse'], ['dpi', 'r', 'mouse'], ['turn', 'x', 'mouse'], ['touchSens', 'r', 'touch'], ['sensAds', 'r'], ['sensScope', 'r'], ['invertY', 'b']]],
     ['holds', [['runMode', 'e', 'mouse'], ['crouchMode', 'e', 'mouse'], ['walkMode', 'e', 'mouse'], ['assist', 'b', 'touch'], ['btnSize', 'r', 'touch'], ['btnAlpha', 'r', 'touch']]]] },
-  { id: 'keys', when: 'mouse', groups: [['move', ['fwd', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'walk']], ['fight', ['fire', 'aim', 'reload', 'slot1', 'slot2', 'slot3', 'swap', 'arms', 'inspect', 'board']], ['bomb', ['use', 'slot4', 'drop', 'ready']]] },
+  { id: 'keys', when: 'mouse', groups: [['move', ['fwd', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'walk']], ['fight', ['fire', 'aim', 'reload', 'slot1', 'slot2', 'slot3', 'swap', 'arms', 'inspect', 'board']], ['bomb', ['use', 'slot4', 'drop', 'ready', 'chat']]] },
   { id: 'cross', groups: [['lines', [['xLen', 'r'], ['xWide', 'r'], ['xGap', 'r'], ['xAlpha', 'r'], ['xDyn', 'b'], ['xAds', 'b']]], ['dot', [['xDot', 'r'], ['xEdge', 'r'], ['xEdgeA', 'r']]]] },
   { id: 'video', groups: [['picture', [['quality', 'x'], ['res', 'r'], ['adapt', 'b'], ['cap', 'e'], ['full', 'b', 'mouse'], ['showFps', 'b']]], ['view', [['fov', 'r'], ['bright', 'r'], ['sharp', 'r', 'post']]],
     ['detail', [['shadow', 'e'], ['mirror', 'e', 'post'], ['aa', 'e', 'post'], ['bloom', 'b', 'post'], ['rays', 'b', 'post'], ['grain', 'b', 'post']]]] },
-  { id: 'sound', groups: [['mix', [['volume', 'r'], ['volSfx', 'r'], ['volUI', 'r'], ['volMusic', 'r'], ['hrtf', 'b']]]] },
+  { id: 'sound', groups: [['mix', [['volume', 'r'], ['volSfx', 'r'], ['volUI', 'r'], ['volVoice', 'r'], ['volMusic', 'r'], ['hrtf', 'b']]]] },
   { id: 'show', groups: [['hands', [['side', 'e'], ['gunX', 'r'], ['gunY', 'r'], ['gunZ', 'r'], ['bob', 'r']]], ['harm', [['blood', 'b'], ['pain', 'r']]], ['info', [['lang', 'x'], ['rim', 'e'], ['hud', 'r'], ['feed', 'b'], ['marker', 'b'], ['dmg', 'b']]]] },
 ]

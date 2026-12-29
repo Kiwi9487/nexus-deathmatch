@@ -18,7 +18,7 @@ const shown = (when) => !when || (when === 'touch' ? touchy() : when === 'mouse'
 const SWATCH = ['#ffffff', '#4df3ff', '#6bff7a', '#ffe14d', '#ff7ad9', '#ff5040']
 /* 数值怎么显示：[倍数, 小数位, 单位] */
 const PCT = [100, 0, '%']
-const FMT = { sens: [1, 2, ''], volume: PCT, volSfx: PCT, volUI: PCT, volMusic: PCT, xAlpha: PCT, xEdgeA: PCT, btnSize: PCT, btnAlpha: PCT, bob: PCT, pain: PCT, hud: PCT, bright: PCT, sharp: PCT, res: [1, 0, '%'], fov: [1, 0, '°'], sensAds: [1, 2, '×'], sensScope: [1, 2, '×'], touchSens: [1, 2, ''], gunX: [1, 2, ' cm'], gunY: [1, 2, ' cm'], gunZ: [1, 2, ' cm'] }
+const FMT = { sens: [1, 2, ''], volume: PCT, volSfx: PCT, volUI: PCT, volMusic: PCT, volVoice: PCT, xAlpha: PCT, xEdgeA: PCT, btnSize: PCT, btnAlpha: PCT, bob: PCT, pain: PCT, hud: PCT, bright: PCT, sharp: PCT, res: [1, 0, '%'], fov: [1, 0, '°'], sensAds: [1, 2, '×'], sensScope: [1, 2, '×'], touchSens: [1, 2, ''], gunX: [1, 2, ' cm'], gunY: [1, 2, ' cm'], gunZ: [1, 2, ' cm'] }
 const fmt = (k) => FMT[k] || [1, 0, '']
 const show = (k) => { const [m, d, u] = fmt(k); return (get(k) * m).toFixed(d) + u }
 const label = (k, t = T()) => `<span>${t.o[k]}${t.h[k] ? `<small>${t.h[k]}</small>` : ''}</span>`
