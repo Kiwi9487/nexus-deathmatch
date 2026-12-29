@@ -136,7 +136,7 @@ export class Character {
     // 换枪：先压低，换上新枪再举起来
     if (s.gun && !this.dead) { if (!this.root.visible || this.swapT > 0.16 || s.gun === this.gunId) { if (s.gun !== this.gunId) this.hold(s.gun) } this.swapT = s.gun === this.gunId ? Math.max(0, this.swapT - dt * 0.7) : this.swapT + dt }
     const w = this.w
-    this.probes.sample(s.pos[0], s.pos[2], this.probe.value, s.pos[1])
+    this.probes.body(s.pos, this.probe)
     this.root.position.set(...s.pos); this._bleed(dt, s.hp >= BODY.hp && s.armor >= BODY.armor)
     if (this.dead) return this._ragdoll(dt)
     this.root.rotation.set(0, s.yaw + Math.PI, 0)

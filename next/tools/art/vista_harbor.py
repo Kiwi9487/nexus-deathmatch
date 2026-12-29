@@ -16,8 +16,9 @@ def deckcrane(x):      # 甲板吊
 deckcrane(65.2)
 tower_block(T,84,-4.6,4.6,4.0,4.0,4,0); obox(T(89.4,0,14),(1.5,1.8,3.2),0,'steel',(.10,.17,.27),.6); obox(T(89.4,0,16.2),(1.55,1.85,.5),0,'steel',(.9,.9,.88),.4,skip='')
 obox(T(37.6,0,5.2),(1.3,1.6,.45),0,'steel',(.36,.16,.1),.5); [lathe(T(38.4+k*2.2,s*1.7,4.0),[(.28,0),(.28,.8),(.4,.85),(0,.95)],'steel',(.12,.12,.12),10,.3) for k in (0,1) for s in (-1,1)]; beam(T(36.6,0,4.7),T(36.6,0,10.5),.22,tint=(.85,.82,.74))
-def rope(a,b,sag,w=.07):
-    a,b=np.array(a,float),np.array(b,float); P=[a+(b-a)*i/10-V3(0,0,sag*4*(i/10)*(1-i/10)) for i in range(11)]; [beam(p,q,w,tint=(.42,.36,.26),d=.2) for p,q in zip(P,P[1:])]
+def rope(a,b,sag,w=.034):
+    a,b=np.array(a,float),np.array(b,float); P=[a+(b-a)*i/14-V3(0,0,sag*4*(i/14)*(1-i/14)) for i in range(15)]; t=norm(b-a); u=norm(np.cross(t,UP)); v=np.cross(u,t)
+    grid([[p+u*w*math.cos(q)+v*w*math.sin(q) for p in P] for q in np.linspace(0,2*math.pi,8)],'concrete',(.62,.52,.36),1,smooth=True,scale=.12)
 rope(T(40.2,half(40.2,4.2),4.7),(32,.75,.45),.5); rope(T(40.6,half(40.6,4.2),4.7),(39,.75,.45),.12); rope(T(61,6.55,4.1),(46,.75,.45),.7); rope(T(62,6.55,4.1),(53,.75,.45),.4)
 group('far')
 # ----- 陆地：码头面、岸壁、堆场 -----
@@ -57,7 +58,7 @@ def H(x,y):
     y=np.asarray(y,float); x=np.asarray(x,float); t=np.clip((y-120)/520,0,1); m=1-np.exp(-((x-60)/420)**2)*.35
     return np.where(y<118,-.4,t**1.35*150*m*(.62+.75*fbm(x,y,3,5,1/210.))+np.clip((y-120)/60,0,1)*(fbm(x,y,4,3,1/60.)-.5)*5-.4*np.clip(1-(y-118)/10,0,1))
 gz=lambda x,y: float(H(np.array(x),np.array(y)))
-dens(.4); terrain(H,(30,60),np.concatenate([np.linspace(58,300,26),np.geomspace(315,830,22)]),np.linspace(-.12,math.pi+.12,96),tint=lambda x,y,z:(1.0,1.0,.95),d=.16,skip=lambda x,y,z:y<112)
+dens(.4); terrain(H,(30,60),np.concatenate([np.linspace(58,300,26),np.geomspace(315,830,22)]),np.linspace(-.12,math.pi+.12,96),tint=lambda x,y,z:(1-.6*float(np.clip((400-y)/160,0,1)*np.clip((330-abs(x-30))/90,0,1)),1.0,.95),d=.16,skip=lambda x,y,z:y<112)
 dens(1); used=[]
 def free(x,y,r):
     if any((x-a)**2+(y-b)**2<(r+c)**2 for a,b,c in used): return False
@@ -85,7 +86,7 @@ def H2(x,y):
     x=np.asarray(x,float); y=np.asarray(y,float); t=SH(x)-y; r=np.clip((t-90)/430,0,1); m=.25+1.0*fbm(x,y,12,5,1/240.)+.55*np.exp(-((x+190)/150)**2)
     return np.where(t<0,np.maximum(-6,-2.6+t*.4),np.minimum(1.6,t*.5-1.0)+r**1.25*150*m+np.clip(t/60,0,1)*(fbm(x,y,14,3,1/50.)-.5)*4)
 g2=lambda x,y: float(H2(np.array(x),np.array(y)))
-dens(.4); terrain(H2,(20,30),np.concatenate([np.linspace(225,520,40),np.geomspace(535,860,18)]),np.linspace(math.pi+.05,2*math.pi-.05,130),tint=lambda x,y,z:(.95,1.0,.98),d=.14,skip=lambda x,y,z:z<-5)
+dens(.4); terrain(H2,(20,30),np.concatenate([np.linspace(225,520,40),np.geomspace(535,860,18)]),np.linspace(math.pi+.05,2*math.pi-.05,130),tint=lambda x,y,z:(1-.6*float(np.clip((230-(SH(x)-y))/110,0,1)*np.clip((330-abs(x-30))/110,0,1)),1.0,.98),d=.14,skip=lambda x,y,z:z<-5)
 for i in range(60):       # 岸壁
     a,b=-420+i*14,-420+(i+1)*14; ya,yb=float(SH(a))+2.2,float(SH(b))+2.2; wall((b,yb),(a,ya),SEA-1,1.7,'concrete',(.8,.76,.7),.3); face([(a,ya,1.7),(a,ya-14,1.7),(b,yb-14,1.7),(b,yb,1.7)],'quay',(.8,.8,.8),.3)
 dens(.8); used=[]

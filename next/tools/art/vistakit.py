@@ -238,7 +238,7 @@ def riprap(path,w,z0,z1,cap=True,rs=random,rough=1.1):
         row=[]
         for i,p in enumerate(S): t=norm(S[min(i+1,len(S)-1)]-S[max(i-1,0)]); s=V3(-t[1],t[0],0); j=0 if h==1 and abs(u)<.4 else rough; row.append(p+s*w*u+V3(rs.uniform(-j,j)*.8,rs.uniform(-j,j)*.6,z0+(z1-z0)*h+rs.uniform(-j,j)*.5))
         G.append(row)
-    grid(G,'riprap',(1,1,1),.8,smooth=False,flip=True)
+    grid(G,'riprap',(1,1,1),.8,smooth=False)
     if cap:
         for a,b in zip(P,P[1:]): m=(a+b)/2; L=np.linalg.norm(b-a); obox((m[0],m[1],z1+.35),(L/2+.6,w*.3,.7),math.atan2(b[1]-a[1],b[0]-a[0]),'concrete',(.95,.92,.86),.8)
 # ---------- 地形 ----------
@@ -250,7 +250,7 @@ def fbm(x,y,seed=0,oct=5,f=1.0):
     return v/t
 def terrain(H,c,rad,ang,layer='scrub',tint=lambda x,y,z:(1,1,1),d=.18,skip=None):
     """扇形地形网格：越远格子越大。H(x,y) 给高度；rad 是半径列表，ang 是角度列表"""
-    A,Rr=np.meshgrid(ang,rad); X=c[0]+Rr*np.cos(A); Y=c[1]+Rr*np.sin(A); Z=H(X,Y); G=np.stack([X,Y,Z],2); W,Hh=LAYERS[layer]; uv=np.stack([X/W,Y/Hh],2); n0=PILES[CUR].n; grid(G,layer,(1,1,1),d,uv=uv,smooth=True,flip=False)
+    A,Rr=np.meshgrid(ang,rad); X=c[0]+Rr*np.cos(A); Y=c[1]+Rr*np.sin(A); Z=H(X,Y); G=np.stack([X,Y,Z],2); W,Hh=LAYERS[layer]; uv=np.stack([X/W,Y/Hh],2); n0=PILES[CUR].n; grid(G,layer,(1,1,1),d,uv=uv,smooth=True,flip=True)
     s=PILES[CUR]; C=s.C[-1]; C[:,:3]=np.clip(np.array([tint(x,y,z) for x,y,z in G.reshape(-1,3)]),0,1)
     if skip is not None: I=s.I[-1]; m=G.reshape(-1,3)[(I-n0)].mean(1); keep=~skip(m[:,0],m[:,1],m[:,2]); s.I[-1]=I[keep]
 # ---------- 烘焙和导出 ----------
