@@ -33,7 +33,7 @@ export class Character {
   constructor(assets, q, self = false) {
     this.arsenal = assets.arsenal; this.q = q; this.self = self; this.clips = assets.clips; this.probes = assets.probes; this.legs = new Legs(); this.join = { p: null, q: Q(), dq: Q(), dp: V() }; this.pole = { L: V(), R: V() }
     this.root = new THREE.Group()
-    this.probe = probeUniform(); this.wounds = woundUniform(); this.hurts = []
+    this.probe = probeUniform(); this.gash = woundUniform(); this.hurts = []
     this.rimU = { value: new THREE.Vector4(1, 0.10, 0.06, 0.4) }
     this.gun = new THREE.Group()
     this.guns = {}; this.hold('nx4')
@@ -56,7 +56,7 @@ export class Character {
       if (g.attributes.color) { g.setAttribute('ao', g.attributes.color); g.deleteAttribute('color') }
       o.frustumCulled = false
       const k = o.skeleton, rest = { value: k ? flat.clone().multiply(k.bones[0].matrixWorld).multiply(k.boneInverses[0]).multiply(o.bindMatrix) : flat.clone().multiply(o.matrixWorld) }      // 顶点 → 绑定姿势下的真实尺寸
-      o.material = patch(o.material.clone(), 'probe', { wound: { ...this.wounds, rest }, taps: Math.min(this.q.taps, 5), probe: this.probe, rim: this.self ? null : this.rimU, rimK: /head|hood/.test(o.material.name) ? 0.12 : 1, spec: o.material.transparent ? 0.3 : 1.6, ao: g.attributes.ao ? 0.8 : 0, body: !this.q.post || !o.material.normalMap || o.material.transparent ? '' : /head/.test(o.material.name) ? 'skin' : /gear/.test(o.material.name) ? 'gear' : /hood/.test(o.material.name) ? 'wrap' : skin.side === 't' ? 'street' : skin.bare ? 'bare' : 'cloth' })
+      o.material = patch(o.material.clone(), 'probe', { wound: { ...this.gash, rest }, taps: Math.min(this.q.taps, 5), probe: this.probe, rim: this.self ? null : this.rimU, rimK: /head|hood/.test(o.material.name) ? 0.12 : 1, spec: o.material.transparent ? 0.3 : 1.6, ao: g.attributes.ao ? 0.8 : 0, body: !this.q.post || !o.material.normalMap || o.material.transparent ? '' : /head/.test(o.material.name) ? 'skin' : /gear/.test(o.material.name) ? 'gear' : /hood/.test(o.material.name) ? 'wrap' : skin.side === 't' ? 'street' : skin.bare ? 'bare' : 'cloth' })
       if (/hood/.test(o.material.name)) for (const t of [o.material.map, o.material.normalMap]) if (t) t.anisotropy = this.q.aniso || 4
       o.material.metalnessMap = null; o.material.metalness = 0; o.material.vertexColors = false; o.material.color.multiplyScalar(1.12)
       if (fine) { const c = o.clone(); c.geometry = g.userData.fine ||= refine(g); c.skeleton = o.skeleton; c.material = o.material; c.visible = false; o.parent.add(c); this.fine.push([o, c]) }
@@ -290,11 +290,16 @@ export class Character {
     const R = this.rig.by, p = V(...at), near = zone === 'head' ? ['Head'] : zone === 'legs' ? ['LThigh', 'RThigh', 'LCalf', 'RCalf'] : ['Pelvis', 'Spine1', 'Spine2']; this.root.updateMatrixWorld(true); this.body.updateMatrixWorld(true)
     const c = V(), b = near.map((n) => R[n].o).sort((x, y) => c.setFromMatrixPosition(x.matrixWorld).distanceToSquared(p) - c.setFromMatrixPosition(y.matrixWorld).distanceToSquared(p))[0], M = b.matrixWorld.clone().invert().premultiply(this.rest0[b.name])
     const d = V(...dir).transformDirection(M); p.applyMatrix4(M); p.addScaledVector(d, zone === 'head' ? 0.13 : 0.2)      // 线段的中点放在身体里
-    if (this.hurts.length >= WOUNDS) this.hurts.shift(); this.hurts.push({ p, d, r: size, t: 0, cell: Math.random() * 4 | 0 })
+    if (this.hurts.length >= WOUNDS) this.hurts.shift(); this.hurts.push({ p, d, r: size, t: 0, bone: b, zone, cell: Math.random() * 4 | 0 })
+  }
+  /* 伤口现在在哪：[{ p 世界坐标, dir 子弹方向, zone, k 出血强弱 }] */
+  wounds() {
+    this.root.updateMatrixWorld(true); this.body.updateMatrixWorld(true)
+    return this.hurts.map((h) => { const M = h.bone.matrixWorld.clone().multiply(this.rest0[h.bone.name].clone().invert()); return { p: h.p.clone().applyMatrix4(M), dir: h.d.clone().transformDirection(M), zone: h.zone, k: Math.min(1.3, h.r / (h.zone === 'head' ? 0.043 : 0.085)) } })
   }
   /* 血慢慢洇开；血量回满（击杀回血、重生）后褪掉 */
   _bleed(dt, full) {
-    const { a, b, c } = this.wounds; if (full && !this.dead) this.hurts = this.hurts.filter((h) => (h.off = (h.off || 0) + dt) < 1.2)
+    const { a, b, c } = this.gash; if (full && !this.dead) this.hurts = this.hurts.filter((h) => (h.off = (h.off || 0) + dt) < 1.2)
     for (let i = 0; i < WOUNDS; i++) { const h = this.hurts[i]; if (!h) { a.value[i].w = 0; continue } h.t += dt; c.value[i].set(h.cell, 0.03 + 0.8 * (1 - Math.exp(-h.t * 0.35))); a.value[i].set(h.p.x, h.p.y, h.p.z, h.r * (0.5 + 0.5 * (1 - Math.exp(-h.t * 1.1)))); b.value[i].set(h.d.x, h.d.y, h.d.z, Math.min(1, h.t * 12) * (1 - (h.off || 0) / 1.2)) }
   }
   fire() { this.kick = Math.min(2.2, this.L.kick ** 0.7) }

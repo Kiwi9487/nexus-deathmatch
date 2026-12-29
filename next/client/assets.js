@@ -47,11 +47,11 @@ export async function loadAssets(q, onProgress, from = base, guns = ['nx4', 'p9'
   base = from
   if (globalThis.__nxFiles) q.tex = 'hi'
   const track = progress(onProgress), arsenal = new Arsenal(glb, q)
-  const [enemy, arms, clips, spatter, spray] = await Promise.all([
-    track(glb(`enemy.${q.tex}.glb`)), track(glb(`arms.${q.tex}.glb`)), track(get('clips.json', 'json')), ...['spatter', 'spray'].map((n) => track(texture(`blood/${n}.${q.tex}.webp`, { repeat: false, aniso: n === 'spatter' ? q.aniso : 1 }).then((t) => { t.format = THREE.RGFormat; t.onUpdate = release; return t }))),
+  const [enemy, arms, clips, spatter, spray, holes] = await Promise.all([
+    track(glb(`enemy.${q.tex}.glb`)), track(glb(`arms.${q.tex}.glb`)), track(get('clips.json', 'json')), ...['spatter', 'spray'].map((n) => track(texture(`blood/${n}.${q.tex}.webp`, { repeat: false, aniso: n === 'spatter' ? q.aniso : 1 }).then((t) => { t.format = THREE.RGFormat; t.onUpdate = release; return t }))), track(texture(`fx/holes.${q.tex}.webp`, { repeat: false, aniso: q.aniso })),
     ...guns.map((g) => track(arsenal.load(g, 'fp'))), ...Object.keys(LOOK).map((g) => track(arsenal.load(g, 'tp'))),
   ])
-  return { enemy, arms, arsenal, clips, blood: { spatter, spray } }
+  return { enemy, arms, arsenal, clips, blood: { spatter, spray }, holes }
 }
 
 /* 其他敌人外形：进菜单后在后台下载，到一个用一个 */

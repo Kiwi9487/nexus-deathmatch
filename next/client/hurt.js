@@ -42,10 +42,10 @@ export class Hurt {
     const add = (x, y, z, sy, r, cell, life, run, blur) => { this.d[this.i] = { x, y, s: z, sy, r, cell, t: 0, life, run, blur }; this.i = (this.i + 1) % MAX }
     // 从侧面来就沾在那一侧，从正面或背后来就分在两边；一两道甩过来的，再加零星几滴
     const sideOf = () => Math.abs(side) > 0.45 && Math.random() < 0.8 ? Math.sign(side) : Math.random() < 0.5 ? -1 : 1, n = Math.round(lerp(2, 5, k)) + (dead ? 4 : 0)
-    for (let i = 0; i < (k > 0.45 || dead ? 2 : 1); i++) { const s = sideOf(), y = rnd(-0.75, 0.75); add(s * rnd(0.98, 1.1), y, rnd(0.42, 0.62) * lerp(0.8, 1.15, k), rnd(0.9, 1.3), Math.atan2(s, -y * 0.3) + rnd(-0.4, 0.4), 4 + (Math.random() * 4 | 0), rnd(1.4, 2.2) + k * 0.8, 0, 0.6) }
+    for (let i = 0; i < (k > 0.45 || dead ? 2 : 1); i++) { const s = sideOf(), y = rnd(-0.75, 0.75); add(s * rnd(0.98, 1.1), y, rnd(0.42, 0.62) * lerp(0.8, 1.15, k), rnd(0.9, 1.3), Math.atan2(s, -y * 0.3) + rnd(-0.4, 0.4), 6 + (Math.random() * 6 | 0), rnd(1.4, 2.2) + k * 0.8, 0, 0.6) }
     for (let i = 0; i < n; i++) {
       const s = sideOf(), o = Math.random() < 0.72 ? [s * rnd(0.74, 1.0), rnd(-1, 1) * rnd(0.3, 1)] : [s * rnd(0.3, 0.9), Math.random() < 0.6 ? rnd(-1.0, -0.84) : rnd(0.86, 1.0)], big = i < 1 + k * 2
-      add(o[0], o[1], big ? rnd(0.09, 0.19) : rnd(0.10, 0.22), rnd(0.9, 1.2), rnd(0, 6.28), big ? 8 : 9, rnd(1.6, 2.7) + k * 0.8, big ? rnd(0.008, 0.03) : 0, big ? 1.4 : 0.8)
+      add(o[0], o[1], big ? rnd(0.09, 0.19) : rnd(0.10, 0.22), rnd(0.9, 1.2), rnd(0, 6.28), big ? 12 : 13, rnd(1.6, 2.7) + k * 0.8, big ? rnd(0.008, 0.03) : 0, big ? 1.4 : 0.8)
     }
   }
   beat() { this.beatK = 1 }

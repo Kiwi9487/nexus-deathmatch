@@ -83,7 +83,7 @@ async function boot() {
     let pa = 0, pm = 0; const show = () => ui.loading((pa * 0.3 + pm * 0.7) * 0.92)
     setTimeout(() => audio.prefetch(), 0)
     const [a, m] = await Promise.all([loadAssets(stage.q, (p) => { pa = p; show() }, undefined, prefs.loadout), loadMap(prefs.map, MAPS[prefs.map], stage.q, probes, (p) => { pm = p; show() })])
-    kit = { ...a, probes }; arsenal = a.arsenal; vm = new ViewModel(kit, stage.q, stage.view); fx = new Effects(stage.scene, vm.flashTex); blood = new Blood(stage.scene, glow, a.blood); hurt = stage.hurt = new Hurt(blood.map); alive = new Alive(stage.scene, stage.q, stage.suns[0]); ses = new LocalSession()
+    kit = { ...a, probes }; arsenal = a.arsenal; vm = new ViewModel(kit, stage.q, stage.view); fx = new Effects(stage.scene, vm.flashTex, a.holes); blood = new Blood(stage.scene, glow, a.blood, stage.r); fx.hu.sun = blood.u.sun; hurt = stage.hurt = new Hurt(blood.map); alive = new Alive(stage.scene, stage.q, stage.suns[0]); ses = new LocalSession()
     body = new Character(kit, stage.q, true); body.root.visible = false; stage.scene.add(body.root)
     input.attach(canvas); touch.init({ game, player: avatar })
     pick(stage.q.tex === 'hi' ? 3 : 2); await enter(m, prefs.map)
@@ -287,12 +287,13 @@ let skyI = 0, skyV = SKY.map(() => 1)
 function openness(p) { const d = SKY[skyI]; skyV[skyI] = Math.min(1, ses.world.raycast([p.x, p.y, p.z], d, 14).t / 13); skyI = (skyI + 1) % SKY.length; let a = 0, w = 0; SKY.forEach((q, i) => { a += skyV[i] * q[3]; w += q[3] }); return Math.min(clamp((a / w - 0.25) / 0.45, 0, 1), clamp((probes.level(p.x, p.z) - 0.25) / 0.4, 0, 1)) }      // 有些屋顶不参与碰撞，再用亮度判断
 const IMPACT = { metal: 'metal', wood: 'wood', cloth: 'wood', awning: 'wood' }
 /* 某处朝某个方向受到的环境光 */
+const lit = (h) => glow(V(h.to).addScaledVector(V(h.n), 0.1), V(h.n))
 const UP = new THREE.Vector3(0, 1, 0), GLOW = Array.from({ length: 6 }, () => new THREE.Vector3())
 function glow(p, n) { probes.sample(p.x, p.z, GLOW, p.y); const [a, b, c] = [n.x * n.x, n.y * n.y, n.z * n.z], x = GLOW[n.x > 0 ? 0 : 1], y = GLOW[n.y > 0 ? 2 : 3], z = GLOW[n.z > 0 ? 4 : 5]; return ['x', 'y', 'z'].map((k) => a * x[k] + b * y[k] + c * z[k]) }
 /* 流血：溅开的血、墙和地上的痕迹、衣服上的血迹。离得太远又看不见的就不算了 */
 function bleed(e, who, mine, c) {
   const far = Math.hypot(e.at[0] - stage.camera.position.x, e.at[2] - stage.camera.position.z); if (!mine) fx.body(e.at, e.dir, e.zone, amb(e.at)); if (!opt.blood || (far > 45 && e.by !== ses.me.id)) return
-  const k = clamp(0.55 + e.dmg / 110, 0.6, 1.15) * (who.armor > 0 && e.zone !== 'head' ? 0.7 : 1); blood.burst(ses.world, e.at, e.dir, e.zone, glow(V(e.at), UP), k, mine); c.wound(e.at, e.dir, e.zone, (e.zone === 'head' ? 0.043 : 0.085) * Math.sqrt(k) * (0.9 + Math.random() * 0.3))
+  const k = clamp(0.55 + e.dmg / 110, 0.6, 1.15) * (who.armor > 0 && e.zone !== 'head' ? 0.7 : 1); const g = WEAPONS[ses.state.players.find((p) => p.id === e.by)?.gun]; blood.burst(ses.world, e.at, e.dir, e.zone, glow(V(e.at), UP), k, { self: mine, power: !g ? 0.8 : g.pellets > 1 ? 0.85 : clamp(0.72 + g.dmg[0][2] / 110, 0.8, 1.6), wide: g?.pellets > 1 ? 1.8 : g?.cls === 'sniper' ? 0.65 : 1 }); c.wound(e.at, e.dir, e.zone, (e.zone === 'head' ? 0.043 : 0.085) * Math.sqrt(k) * (0.9 + Math.random() * 0.3))
 }
 function react(e) {
   const me = ses.me, mine = e.id === me.id, who = ses.state.players[e.id - 1], c = mine ? null : chars[e.id - 2], name = (id) => (id === me.id ? s('you') : ses.state.players.find((p) => p.id === id).name)
@@ -309,8 +310,8 @@ function react(e) {
       const o = stage.camera.position, d = V(e.dir), k = new THREE.Vector3().subVectors(o, from), al = k.dot(d); if (al > 1 && k.addScaledVector(d, -al).length() < 1.2 && me.alive) audio.play('whiz', { gain: 0.35 })
     }
     const q = tracerOf(w), line = { own: mine, bright: !mine || e.i % q.every === 0 }; fx.tracer(from, V(e.to), q, line)
-    if (e.n && (e.mat === 'water' || e.n[1] > 0.9 && wetAt(e.to))) { fx.splash(e.to, amb(e.to), 1.3); audio.play('splash', at(e.to, { gain: 0.5, delay: 0.02 })) } else if (e.n) { fx.impact(e.to, e.n, e.mat, e.dir, amb(e.to)); audio.play(IMPACT[e.mat] || 'stone', at(e.to, { gain: 0.95, delay: 0.02 })); if (Math.random() < (e.mat === 'metal' ? 0.3 : 0.06)) audio.play('ricochet', at(e.to, { gain: 0.3, delay: 0.03 })) }
-    e.more?.forEach((r, i) => { if (r.n && (r.mat === 'water' || r.n[1] > 0.9 && wetAt(r.to))) fx.splash(r.to, amb(r.to), 0.5); else if (r.n) fx.impact(r.to, r.n, r.mat, r.dir, amb(r.to), true); if (i % (mine ? 2 : 4) === 0) fx.tracer(from, V(r.to), q, line) })
+    if (e.n && (e.mat === 'water' || e.n[1] > 0.9 && wetAt(e.to))) { fx.splash(e.to, amb(e.to), 1.3); audio.play('splash', at(e.to, { gain: 0.5, delay: 0.02 })) } else if (e.n) { fx.impact(e.to, e.n, e.mat, e.dir, amb(e.to), { light: lit(e), size: w.pellets > 1 ? 0.75 : clamp(0.78 + w.dmg[0][2] / 160, 0.9, 1.5) }); audio.play(IMPACT[e.mat] || 'stone', at(e.to, { gain: 0.95, delay: 0.02 })); if (Math.random() < (e.mat === 'metal' ? 0.3 : 0.06)) audio.play('ricochet', at(e.to, { gain: 0.3, delay: 0.03 })) }
+    e.more?.forEach((r, i) => { if (r.n && (r.mat === 'water' || r.n[1] > 0.9 && wetAt(r.to))) fx.splash(r.to, amb(r.to), 0.5); else if (r.n) fx.impact(r.to, r.n, r.mat, r.dir, amb(r.to), { light: lit(r), size: 0.75, lite: true }); if (i % (mine ? 2 : 4) === 0) fx.tracer(from, V(r.to), q, line) })
   } else if (e.t === 'hit') {
     if (!e.block && (mine || e.by === me.id)) { const q = tally[mine ? e.by : e.id] ||= { out: 0, outN: 0, in: 0, inN: 0 }; if (mine) { q.in += e.dmg; q.inN++ } else { q.out += e.dmg; q.outN++ } }
     if (e.by === me.id && !e.block) { ui.hitMark(e.zone, e.kill, e.dmg); if (!e.kill) audio.play(e.zone === 'head' ? 'head' : 'hit', { bus: 'ui', gain: e.zone === 'head' ? 0.95 : 1.35 }); audio.play('flesh', at(e.at, { gain: 0.9 })); c.hit(e.dir, e.zone) }
@@ -319,11 +320,11 @@ function react(e) {
   } else if (e.t === 'kill') {
     ui.kill(name(e.by), name(e.id), e.zone === 'head', e.by === me.id, e.gun)
     if (e.by === me.id) { ui.killed(name(e.id), e.zone === 'head', me.streak, beats(me.streak)); audio.kill(me.streak, e.zone === 'head'); if (navigator.vibrate) navigator.vibrate(beats(me.streak) ? [45, 80, 45, 220, 45, 65, 220] : me.streak > 2 ? [30, 30, 45] : 35) }
-    if (c) { c.update(who, 0, time); c.die(ses.world, who, e.dir, e.zone); c.pool = 0.9; audio.play('body', at(who.pos, { gain: 0.9, delay: 0.42 })) } else {
-      camS.dead = 0.0001; camS.killer = e.by; camS.shut = camS.out = false; camS.how = { gun: e.gun, head: e.zone === 'head' }; camS.tally = { ...tally[e.by] }; body.pool = 0.9; audio.fall(e.zone === 'head')
-      const w = { ...who, yaw: look.yaw, pitch: look.pitch }; body.update(w, 0, time); body.die(ses.world, w, e.dir, e.zone); dcam.start(stage.camera, body.P.pel.p, ses.state.players.find((p) => p.id === e.by), e.dir, e.zone === 'head', ses.world)
+    if (c) { c.update(who, 0, time); c.die(ses.world, who, e.dir, e.zone); if (opt.blood) blood.lie(ses.world, c); audio.play('body', at(who.pos, { gain: 0.9, delay: 0.42 })) } else {
+      camS.dead = 0.0001; camS.killer = e.by; camS.shut = camS.out = false; camS.how = { gun: e.gun, head: e.zone === 'head' }; camS.tally = { ...tally[e.by] }; audio.fall(e.zone === 'head')
+      const w = { ...who, yaw: look.yaw, pitch: look.pitch }; body.update(w, 0, time); body.die(ses.world, w, e.dir, e.zone); if (opt.blood) blood.lie(ses.world, body); dcam.start(stage.camera, body.P.pel.p, ses.state.players.find((p) => p.id === e.by), e.dir, e.zone === 'head', ses.world)
       audio.play('body', { gain: 0.8, delay: 0.3 }) }
-  } else if (e.t === 'spawn') { if (c) { c.revive(); delete tally[e.id] } else { tally = {}; body.revive(); body.ghost(false); ui.fallen(null); ui.blink(); audio.clear(); look.yaw = me.yaw; look.pitch = 0; camS.dead = 0; camS.step = 0; hurt.wipe(true); audio.play('gear', { gain: 0.8 }); audio.play('draw', { gain: 0.6, delay: 0.1 }) } } else if (e.t === 'step') {
+  } else if (e.t === 'spawn') { blood.leave(c || body); if (c) { c.revive(); delete tally[e.id] } else { tally = {}; body.revive(); body.ghost(false); ui.fallen(null); ui.blink(); audio.clear(); look.yaw = me.yaw; look.pitch = 0; camS.dead = 0; camS.step = 0; hurt.wipe(true); audio.play('gear', { gain: 0.8 }); audio.play('draw', { gain: 0.6, delay: 0.1 }) } } else if (e.t === 'step') {
     const m = ground(e.pos), wet = wetAt(e.pos), n = wet ? 'stepWet' : m === 'metal' ? 'stepMetal' : m === 'wood' ? 'stepWood' : 'step'
     if (wet && e.loud) fx.splash(e.pos, amb(e.pos), 0.35)
     audio.play(n, mine ? { gain: e.loud ? 0.32 : 0.1 } : at(e.pos, { gain: e.loud ? 1.8 : 0.35 })); if (e.loud && Math.random() < 0.6) audio.play('gear', mine ? { gain: 0.14 } : at(e.pos, { gain: 0.4 }))
@@ -410,7 +411,7 @@ function battle(dt, over) {
   contacts(casters.map((r) => (r === body.root ? body : chars.find((c) => c.root === r))), cam.position)
   fx.update(dt, me.alive ? vm.muzzle(cam, stage.vcam, MUZZLE) : null); audio.listener(cam); audio.space(openness(cam.position), dt); if (dt) audio.life(dt, cam.position)
   low = me.alive && me.hp <= 35 ? low - dt : 0; if (low < 0) { low = 0.95; audio.play('beat', { gain: 0.55 }); hurt.beat() }
-  blood.update(dt); for (const c of [...chars, body]) if (c.dead && c.pool > 0 && (c.pool -= dt) <= 0 && opt.blood) blood.pool(ses.world, c.P.chest.p.clone().lerp(c.P.pel.p, 0.35), 1.35 + Math.random() * 0.35)      // 倒下躺稳后，身下洇开一滩
+  blood.update(dt)
   stage.dead = damp(stage.dead, me.alive ? 0 : 0.2, 9, dt)
   // 界面
   const gap = Math.tan(spreadDeg(me) * RAD) / Math.tan(cam.fov * RAD / 2) * innerHeight / 2
@@ -464,5 +465,5 @@ function step(dt, ms = 16) {
   if (ms < 250) stage.adapt(ms)
 }
 // 自动测试用的把手：冻结循环后可逐帧推进
-window.__nx = { frozen: false, step, game, look, input, rayPlayer, get ses() { return ses }, get stage() { return stage }, get vm() { return vm }, get chars() { return chars }, get body() { return body }, get blood() { return blood }, get hurt() { return hurt }, get lobby() { return lobby }, IDLE, prefs, ui, start, audio }
+window.__nx = { frozen: false, step, game, look, input, rayPlayer, get ses() { return ses }, get stage() { return stage }, get vm() { return vm }, get chars() { return chars }, get body() { return body }, get blood() { return blood }, get hurt() { return hurt }, get lobby() { return lobby }, get fx() { return fx }, react, IDLE, prefs, ui, start, audio }
 boot()

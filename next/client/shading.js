@@ -323,6 +323,9 @@ const MAPS = `
   #ifdef NX_WET
   nxR = mix(nxR, vec3(dot(nxR, vec3(0.3, 0.55, 0.15))) * vec3(0.92, 0.98, 1.06), nxPool * 0.75);      // 全景只在一处拍，水洼里别映出不在场的颜色
   #ifdef NX_SSR
+  #ifdef NX_GORE
+  nxPool = max(nxPool, nxGoreP);      // 一滩血和水洼一样，映得出旁边的东西
+  #endif
   if (nxPool > 0.02) { vec3 r = reflect(normalize(nxP - cameraPosition), nxWN); r.y = max(r.y, 0.02); vec3 y = vec3(0.0, 0.0022, 0.0), q = nxP + vec3(0.0, 0.01, 0.0); vec4 m = nxMirror(q, normalize(r + y), 0.35), n = nxMirror(q, normalize(r - y), 0.75); m = vec4((m.rgb * m.a + n.rgb * n.a) / max(m.a + n.a, 1e-3), (m.a + n.a) * 0.5); nxR = mix(nxR, m.rgb, m.a * nxPool); nxOcc = mix(nxOcc, 1.0, m.a * nxPool); }
   #endif
   #endif
@@ -388,40 +391,51 @@ const BODY_END = `
 
 /* 墙和地面上的血。按位置查出这里有哪几块血迹，把厚度叠起来，再当成一层液体改掉材质：
  * 薄的地方透出底下的颜色（红光透得过，蓝绿光被吸掉），厚的地方近黑；湿的光滑反光并填平细小的凹凸，干了变哑发褐 */
+/* 查找表的排法：先是每格 12 个编号（世界按一米一格，每 32 米、高 4 米循环一次），再是每块血迹 4 个数，最后并排放着几块血泊的厚度 */
+export const GORE_W = 1024, GORE_PER = 12, GORE_CELLS = 32 * 32 * 4, GORE_BASE = GORE_CELLS * GORE_PER / 4, GORE_ROWS = 20
 const GORE_PARS = `
 #define NX_GORE
-uniform sampler2D nxGore; uniform highp sampler2D nxGoreD; uniform float nxGoreT; float nxGoreK = 0.0;
-vec4 nxGoreAt(int i){ return texelFetch(nxGoreD, ivec2(i & 127, i >> 7), 0); }
-float nxGoreH(vec2 u, vec2 cell, vec2 gx, vec2 gy, float front, float pool){
-  vec2 t = textureGrad(nxGore, (cell + clamp(u, 0.004, 0.996)) * 0.25, gx, gy).rg; float e = front - t.g;
-  return t.r * mix(smoothstep(0.0, 0.04, e), smoothstep(0.0, 0.03, e) * (0.42 + 0.58 * smoothstep(0.0, 0.30, e)), pool);
-}`
+uniform sampler2D nxGore; uniform highp sampler2D nxGoreD; uniform float nxGoreT; float nxGoreK = 0.0, nxGoreP = 0.0;
+vec4 nxGoreAt(int i){ return texelFetch(nxGoreD, ivec2(i & ${GORE_W - 1}, i / ${GORE_W}), 0); }
+float nxGoreN(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(rand(i), rand(i + vec2(1, 0)), f.x), mix(rand(i + vec2(0, 1)), rand(i + vec2(1, 1)), f.x), f.y) - 0.5; }
+float nxGoreH(vec2 u, vec2 cell, vec2 gx, vec2 gy, float front){ vec2 t = textureGrad(nxGore, (cell + clamp(u, 0.004, 0.996)) * 0.25, gx, gy).rg; return t.r * smoothstep(0.0, 0.04, front - t.g); }
+// 血泊的厚度：每个点存了相邻四格，读一次就能插值
+float nxGoreF(vec2 u, int slot){ vec2 p = clamp(u * 128.0 - 0.5, 0.0, 126.0), i = floor(p), f = p - i; vec4 t = texelFetch(nxGoreD, ivec2((slot & 7) * 128 + int(i.x), ${GORE_ROWS} + (slot >> 3) * 128 + int(i.y)), 0); return mix(mix(t.x, t.y, f.x), mix(t.z, t.w, f.x), f.y); }`
 const GORE = `
-{ vec3 gX = dFdx(nxP), gY = dFdy(nxP); ivec3 c = ivec3(floor(nxP)); int b = ((c.x & 31) + (c.z & 31) * 32 + (c.y & 3) * 1024) * 2; vec4 i0 = nxGoreAt(b);
-  if (i0.x > 0.5) {
-    vec4 i1 = i0.w > 0.5 ? nxGoreAt(b + 1) : vec4(0.0); vec3 gn = inverseTransformDirection(nonPerturbedNormal, viewMatrix), S = vec3(0.0); float H = 0.0, old = 0.0, gap = 0.0;
+{ vec3 gX = dFdx(nxP), gY = dFdy(nxP); ivec3 c = ivec3(floor(nxP)); int b = ((c.x & 31) + (c.z & 31) * 32 + (c.y & 3) * 1024) * ${GORE_PER / 4}; vec4 w = nxGoreAt(b);
+  if (w.x > 0.5) {
+    vec3 gn = inverseTransformDirection(nonPerturbedNormal, viewMatrix), S = vec3(0.0); float H = 0.0, F = 0.0, old = 0.0, gap = 0.0, near = 1.0 - smoothstep(4.0, 9.0, length(vViewPosition));
     #ifdef USE_ROUGHNESSMAP
     gap = clamp((0.86 - texelRoughness.r) * 2.2, 0.0, 1.0);      // 砖缝、石缝
     #endif
-    for (int i = 0; i < 8; i++) {
-      vec4 w = i < 4 ? i0 : i1; float id = w[i & 3]; if (id < 0.5) break;
-      int k = ${32 * 32 * 4 * 2} + (int(id + 0.5) - 1) * 4; vec4 P = nxGoreAt(k), X = nxGoreAt(k + 1), Y = nxGoreAt(k + 2), M = nxGoreAt(k + 3); float age = nxGoreT - P.w; if (age < 0.0 || age > X.w) continue;
+    for (int i = 0; i < ${GORE_PER}; i++) {
+      if (i > 0 && (i & 3) == 0) w = nxGoreAt(b + i / 4);
+      float id = w[i & 3]; if (id < 0.5) break;
+      int k = ${GORE_BASE} + (int(id + 0.5) - 1) * 4; vec4 P = nxGoreAt(k), X = nxGoreAt(k + 1), Y = nxGoreAt(k + 2), M = nxGoreAt(k + 3); float age = nxGoreT - P.w; if (age < 0.0 || age > X.w) continue;
       vec3 d = nxP - P.xyz, x = normalize(X.xyz), y = normalize(Y.xyz), n = cross(x, y); vec2 q = vec2(dot(d, X.xyz), dot(d, Y.xyz)); n *= sign(dot(n, gn)); if (max(abs(q.x), abs(q.y)) > 0.5 || abs(dot(d, n)) > 0.13) continue;
-      vec2 u = vec2(q.x + 0.5, 0.5 - q.y), cell = vec2(mod(M.x + 0.5, 4.0) - 0.5, floor((M.x + 0.5) * 0.25)), gx = vec2(dot(gX, X.xyz), -dot(gX, Y.xyz)) * 0.25, gy = vec2(dot(gY, X.xyz), -dot(gY, Y.xyz)) * 0.25;
-      float pool = step(11.5, M.x), front = M.y > 0.0 ? min((1.0 - exp(-age / M.y)) * 1.08, M.w) + pool * (gap * 0.16 - 0.05) : 1.0, a = Y.w * smoothstep(0.35, 0.65, dot(gn, n)) * (1.0 - smoothstep(X.w * 0.8, X.w, age)) * min(1.0, age * 24.0 + 0.2); cell = floor(cell + 0.5);
-      float h = nxGoreH(u, cell, gx, gy, front, pool); if (h * a < 0.002) continue;
-      vec2 e = vec2(0.0035, 0.0); S += (x * (nxGoreH(u + e.xy, cell, gx, gy, front, pool) - h) + y * (nxGoreH(u - e.yx, cell, gx, gy, front, pool) - h)) * a; H += h * a; old += h * a * (age * (1.0 + 1.6 * M.z) + 5.0 * M.z);
+      vec2 u = vec2(q.x + 0.5, 0.5 - q.y), e = vec2(0.0035, 0.0), g; float h, a = Y.w * smoothstep(0.35, 0.65, dot(gn, n)), gone = smoothstep(max(X.w - 16.0, X.w * 0.4), X.w, age), dryT = age, run = nxGoreN(q / vec2(length(X.xyz), length(Y.xyz)) * 26.0);
+      if (M.x > 15.5) {
+        int s = int(M.x + 0.5) - 16; vec2 o = vec2(1.0 / 128.0, 0.0); h = nxGoreF(u, s); if (h < 0.004) continue; g = vec2(nxGoreF(u + o.xy, s) - nxGoreF(u - o.xy, s), nxGoreF(u - o.yx, s) - nxGoreF(u + o.yx, s));
+        vec2 m = q / vec2(length(X.xyz), length(Y.xyz)); float r = run * 0.5 + (nxGoreN(m * 95.0) * 0.35 + nxGoreN(m * 260.0) * 0.25) * near, edge = smoothstep(0.035, 0.105, h + r * 0.05 + gap * 0.09 * step(0.012, h));      // 边缘是一道清楚的界线，会渗进缝里
+        S += (x * g.x + y * g.y) * a * edge * (1.0 + 1.6 * smoothstep(0.55, 0.12, h)) * 0.55; h *= edge; dryT = max(0.0, nxGoreT - M.y); nxGoreP = max(nxGoreP, smoothstep(0.10, 0.28, h) * a); F = max(F, edge * a);
+      } else {
+        vec2 cell = vec2(mod(M.x + 0.5, 4.0) - 0.5, floor((M.x + 0.5) * 0.25)), gx = vec2(dot(gX, X.xyz), -dot(gX, Y.xyz)) * 0.25, gy = vec2(dot(gY, X.xyz), -dot(gY, Y.xyz)) * 0.25; cell = floor(cell + 0.5);
+        float front = M.y > 0.0 ? min((1.0 - exp(-age / M.y)) * 1.08, M.w) : 1.0; a *= min(1.0, age * 24.0 + 0.2);
+        h = nxGoreH(u, cell, gx, gy, front); if (h * a < 0.002) continue; S += (x * (nxGoreH(u + e.xy, cell, gx, gy, front) - h) + y * (nxGoreH(u - e.yx, cell, gx, gy, front) - h)) * a;
+      }
+      h = max(0.0, h * (1.0 - gone * 0.7) - gone * (0.62 + run * 0.7)) * a; H += h; old += h * (dryT * (1.0 + 1.2 * M.z) + 4.0 * M.z + gone * 40.0);      // 到时间后从薄的地方开始一点点退掉
     }
     if (H > 0.002) {
       old /= H;
       H *= 1.0 + 0.7 * gap;                            // 缝里积得更厚
-      float full = smoothstep(0.30, 0.75, H), dry = smoothstep(3.0, 26.0, old) * (1.0 - 0.7 * full), cov = 1.0 - exp(-H * 9.0);
-      diffuseColor.rgb = diffuseColor.rgb * exp(-H * mix(vec3(2.4, 17.0, 19.0), vec3(4.5, 14.0, 16.0), dry)) + mix(vec3(0.068, 0.0012, 0.0010), vec3(0.046, 0.0050, 0.0032), dry) * cov * (1.0 - 0.74 * full);
-      roughnessFactor = mix(roughnessFactor, mix(mix(0.26, 0.15, full), 0.62, dry), cov); metalnessFactor *= 1.0 - cov;
-      nxGoreK = cov; normal = normalize(mix(normal, nonPerturbedNormal, full * mix(0.60, 0.25, gap) * (1.0 - 0.5 * dry)) - (viewMatrix * vec4(S, 0.0)).xyz * 2.6 * (1.0 - 0.65 * dry));
+      float full = smoothstep(0.28, 0.80, H), dry = smoothstep(6.0, 42.0, old) * (1.0 - 0.75 * full), cov = 1.0 - exp(-H * 9.0);
+      diffuseColor.rgb = diffuseColor.rgb * exp(-H * mix(vec3(mix(2.9, 6.5, F), 17.0, 19.0), vec3(5.5, 14.0, 16.0), dry)) + mix(vec3(mix(0.058, 0.040, F), 0.0011, 0.0009), vec3(0.034, 0.0042, 0.0028), dry) * cov * (1.0 - 0.80 * full);
+      roughnessFactor = mix(roughnessFactor, mix(mix(0.26, 0.09, full), 0.62, dry), cov); metalnessFactor *= 1.0 - cov; nxGoreP *= 1.0 - dry;
+      nxGoreK = cov; normal = normalize(mix(normal, nonPerturbedNormal, full * mix(0.75, 0.35, gap) * (1.0 - 0.5 * dry)) - (viewMatrix * vec4(S, 0.0)).xyz * 2.6 * (1.0 - 0.65 * dry));
     }
   } }
-#include <lights_physical_fragment>`
+#include <lights_physical_fragment>
+material.specularColor = mix(material.specularColor, vec3(0.026), nxGoreK);`
 
 /* 衣服上的血：子弹在绑定姿势里穿过身体的那条线，前后各留一处。先是布料被浸湿变深，再叠上溅开的血点和往下淌的几道 */
 export const WOUNDS = 5
