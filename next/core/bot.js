@@ -67,7 +67,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
   const taste = (x, z) => 0.55 + 0.3 * Math.sin(x * 0.55 + self.a + Math.sin(z * 0.31 + self.b)) + 0.25 * Math.sin(z * 0.62 + self.b + Math.sin(x * 0.27 + self.a))
   const enemy = brain ? (q) => q.team !== me().team : (q) => q.id !== id
   let aim = null                                                            // 这一刻想看哪：{ ty, tp, key, fast, size, relax } 或者 null（手不动）
-  return { think, hear, level, get debug() { return { foe: foe?.id, on, hide, last, lostT, path, slip, camp, seenT, burst, pause, hold, panic, listen, noise, look: gaze.kind, prize, rock } } }
+  return { id, think, hear, level, get debug() { return { foe: foe?.id, on, hide, last, lostT, path, slip, camp, seenT, burst, pause, hold, panic, listen, noise, look: gaze.kind, prize, rock } } }
 
   function me() { return sim.state.players.find((p) => p.id === id) }
   /* 听到枪声或脚步：只知道大概位置，水平越高越准；要过一会儿才会有反应 */

@@ -5,13 +5,14 @@ import { createWorld } from '../core/world.js'
 import { createNav } from '../core/nav.js'
 import { createBot, crowdOf } from '../core/bot.js'
 import { addPlayer, createSim, createState } from '../core/sim.js'
-import { WEAPONS, withKnife } from '../core/weapons.js'
+import { withKnife } from '../core/weapons.js'
+import { tell } from '../core/noise.js'
 import { NAKED, RULES, setupRounds } from '../core/rounds.js'
 import { createTeam } from '../core/tactics.js'
 import { RAD, wrap } from '../core/math.js'
 
 /* 接回旧存档：那时还没有刀，也没有这些新字段 */
-const renew = (p) => { p.load = withKnife(p.load); p.mags = [p.mags[0] || 0, p.mags[1] || 0, 0]; p.last ??= p.cur ? 0 : 1 }
+const renew = (p) => { p.load = withKnife(p.load); p.mags = [p.mags[0] || 0, p.mags[1] || 0, 0]; p.last ??= p.cur ? 0 : 1; for (const k of ['spin', 'rev', 'heat', 'over']) p[k] ??= 0; p.hot ??= null }
 
 export class LocalSession {
   setMap(layout) { this.layout = layout; this.world = createWorld(layout); this.nav = createNav(this.world); this.events = [] }
@@ -57,10 +58,8 @@ export class LocalSession {
       }
       if (this.teams) for (const e of ev) if (e.t === 'kill' || e.t === 'say') this.teams.forEach((t) => t.event(e))
       this.teams?.forEach((t) => { for (const q of t.talk.splice(0)) ev.push({ t: 'reply', id: q.id, k: q.k, at: q.at, n: typeof q.n === 'number' ? q.n : undefined, item: typeof q.n === 'string' ? q.n : undefined }) })      // 队友说的话，两队都有，画面那边按队伍过滤
-      for (const e of ev) for (const [i, b] of this.bots.entries()) {
-        if (e.id === i + 2 || (this.teams && this.state.players[i + 1].team === this.state.players[e.id - 1]?.team)) continue      // 队友的动静不用管
-        if (e.t === 'shot') b.hear(e.from, WEAPONS[e.gun].loud); else if (e.t === 'step' && e.loud) b.hear(e.pos, 11); else if (e.t === 'land') b.hear(e.pos, 9)
-      }
+      // 动静传到每个电脑对手耳朵里：能不能听到、隔不隔墙，都按 noise.js 的规则，和玩家听到的一样
+      tell(ev, this.state, this.world, this.bots)
       this.events.push(...ev)
     }
     return this.acc / DT
