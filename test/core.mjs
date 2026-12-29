@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createWorld } from '../next/core/world.js'
 import { createNav } from '../next/core/nav.js'
+import { weave } from '../next/core/crowd.js'
 import { createBot } from '../next/core/bot.js'
 import { addPlayer, createSim, createState, restore, snapshot, spreadDeg } from '../next/core/sim.js'
 import { AIM, BTN, DT, MOVE } from '../next/core/constants.js'
@@ -227,6 +228,34 @@ test('翻过栏杆、窗台、矮墙之后，不管落在哪里都走得出来�
     for (const p of fall.values()) { let ok = false; for (let k = 0; k < 16 && !ok; k++) ok = back(run(p, k * Math.PI / 8)); assert.ok(ok, `${id} 困在 ${p}`) }
     assert.ok(over > 10, `${id} 只翻过 ${over} 次`); console.log(`   ${id} 翻过 ${over} 次，落在路网外 ${fall.size} 处，都走得出来`)
   }
+})
+const dist = (a, b) => Math.hypot(a.pos[0] - b.pos[0], a.pos[2] - b.pos[2])
+test('人挡人：走过去会停住，站着的人不会被推走；滑铲、跳到头上都穿不过去', () => {
+  const E = -Math.PI / 2, go = (btn) => (i) => ({ 1: { seq: i + 1, buttons: btn, yaw: E, pitch: 0 }, 2: { seq: i + 1, buttons: 0, yaw: E, pitch: 0 } })
+  for (const [name, btn, gap] of [['走', BTN.FWD, 2], ['跑', BTN.FWD | BTN.SPRINT, 4]]) {
+    const { sim, a, b } = fresh(); place(a, -8, 3, E); place(b, -8 + gap, 3, E); let min = 9; run(sim, 128, (i) => { min = Math.min(min, dist(a, b)); return go(btn)(i) })
+    assert.ok(min > 0.6, `${name}着穿过去了：${min.toFixed(2)} 米`); assert.ok(a.pos[0] < b.pos[0], '不能走到身后'); assert.ok(b.pos[0] - (-8 + gap) < 0.7, `站着的人被推走 ${(b.pos[0] + 8 - gap).toFixed(2)} 米`)
+  }
+  { const { sim, a, b } = fresh(); place(a, -8, 3, E); place(b, -3.5, 3.05, E); let feet = 9, slid = 0; run(sim, 150, (i) => { if (a.lie > 0.5) { slid++; feet = Math.min(feet, Math.hypot(a.pos[0] + 0.52 - b.pos[0], a.pos[2] - b.pos[2])) } return go(BTN.FWD | BTN.SPRINT | (i > 24 ? BTN.CROUCH : 0))(i) }); assert.ok(slid > 5 && feet > 0.4, `滑铲的腿穿过去了：${feet.toFixed(2)} 米`) }
+  { const { sim, a, b } = fresh(); place(b, -5, 3, E); place(a, -4.9, 3, E); a.pos[1] = 2.6; a.ground = false; let low = 9; run(sim, 96, (i) => { if (dist(a, b) < 0.5) low = Math.min(low, a.pos[1]); return go(0)(i) }); assert.ok(low > 0.6 && a.ground && dist(a, b) > 0.6, `落在头上没有滑下来：${low.toFixed(2)} / ${dist(a, b).toFixed(2)}`) }
+  { const { sim, a, b } = fresh(); place(a, -5, 3, E); place(b, -5, 3, E); run(sim, 40, go(0)); assert.ok(dist(a, b) > 0.6, '重合的人应该分开') }
+})
+test('AI 互相让路：两队人对着穿过 1.3 米宽的门，都能过去，不顶牛也不穿模', () => {
+  const box = (x0, y0, x1, y1) => ({ c: [(x0 + x1) / 2, (y0 + y1) / 2, 1.5], h: [(x1 - x0) / 2, (y1 - y0) / 2, 1.5], mat: 'brick' })
+  const room = { size: [20, 12], spawns: [[2, 6, 0], [18, 6, 0]], colliders: [{ c: [10, 6, -0.5], h: [10, 6, 0.5], mat: 'stone' }, box(9.8, 0, 10.2, 5.35), box(9.8, 6.65, 10.2, 12)] }
+  const W = createWorld(room), N = createNav(W), s = createState(3), sim = createSim(W, s); s.phase = 'live'
+  for (let i = 0; i < 8; i++) { const p = addPlayer(s, i + 1, 'P' + i), L = i < 4; sim.spawn(p); p.pos = [(L ? -1 : 1) * (4 + (i % 4) * 0.8), 0, (i % 2) - 0.5]; p.yaw = L ? -Math.PI / 2 : Math.PI / 2 }
+  const paths = s.players.map((p) => N.path(p.pos, [-Math.sign(p.pos[0]) * 7, 0, -4 + (p.id % 4) * 2.4])), mem = s.players.map(() => ({})), done = new Set(); let min = 9, t = 0; assert.ok(paths.every((l) => l.length), '没有路')
+  for (; t < 64 * 20 && done.size < 8; t++) {
+    const cm = {}
+    s.players.forEach((p, i) => {
+      const path = paths[i]; if (path[0] && Math.hypot(path[0][0] - p.pos[0], path[0][2] - p.pos[2]) < 0.45) path.shift(); const n = path[0]; if (!n) { done.add(i); cm[p.id] = { seq: t + 1, buttons: 0, yaw: p.yaw, pitch: 0 }; return }
+      const yaw = Math.atan2(-(n[0] - p.pos[0]), -(n[2] - p.pos[2])); cm[p.id] = { seq: t + 1, buttons: weave(p, s.players, path, BTN.FWD, yaw, W, mem[i]), yaw, pitch: 0 }
+    })
+    sim.step(cm); for (const a of s.players) for (const b of s.players) if (a.id < b.id) min = Math.min(min, dist(a, b))
+  }
+  console.log(`   8 人对穿用了 ${(t / 64).toFixed(1)} 秒，最近 ${min.toFixed(2)} 米`)
+  assert.equal(done.size, 8, `${8 - done.size} 个人堵在门口`); assert.ok(min > 0.55, `穿模 ${min.toFixed(2)}`)
 })
 test('崩溃后接回对局：比分、时间、位置都在，对局能继续打完', () => {
   const setup = { name: 'A', enemies: ['B', 'C', 'D'], level: 'hard', load: ['kv7', 'r44'] }, idle = () => ({ seq: 1, buttons: 0, yaw: 0, pitch: 0 })

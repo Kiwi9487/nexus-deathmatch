@@ -12,41 +12,55 @@ export const V = {
     go: ['走，一起上！', '上上上！'], a: ['去 A 点！', '打 A，走！'], b: ['去 B 点！', '打 B，走！'], follow: ['跟着我！', '跟我来！'], hold: ['守在这里！', '就守这儿，别动！'], back: ['先撤，先撤！', '快撤！'], help: ['我需要支援！', '来个人帮我！'], enemy: ['这里有敌人！', '小心，这边有人！'], wait: ['等一下！', '先别急。'], quiet: ['放轻脚步。', '小声点，慢慢走。'], bag: ['你们拿一下炸弹。', '谁去拿包？'], bagme: ['炸弹给我。', '包给我，我来带。'], gun: ['给我买把枪！', '谁有钱，给我来一把。'], save: ['这回合省钱。', '这把别买了。'], keep: ['把枪保住！', '打不了了，保枪。'], free: ['大家自由行动。', '各打各的吧。'],
     nice: ['打得漂亮！', '漂亮！', '可以啊！'], thanks: ['谢谢！', '谢了兄弟！', '谢啦！'], sorry: ['我的错。', '不好意思。'], yes: ['好！', '行！', '没问题！'], no: ['不行！', '我走不开！', '不行，我这边有人！'],
     roger: ['收到！', '好，来了！', '明白！', '马上到！'], welcome: ['没事！', '小意思。'], grab: ['我去拿炸弹。', '包我来捡。'], plant: ['我来装，掩护我！', '我下包了，帮我看着！'], planted: ['炸弹装好了，守住！'], defusing: ['他们在拆弹！', '有人在拆包！'], defuse: ['我来拆，掩护我！', '我在拆，帮我挡一下！'],
-    switch: ['那边人多，转 {at} 点！'], hit: ['进 {at} 点，一起上！'], retake: ['准备夺回 {at} 点！'], 'help@': ['{at} 点人多，快来支援！'], bomb: ['炸弹在 {at} 点！'], many: ['{at} 点，好几个人！'], one: ['{at} 点，一个人！'], down: ['{at} 点有队友倒了！'],
-    'switch*': ['那边人多，换一边！'], 'hit*': ['进点，一起上！'], 'retake*': ['准备打回去！'], 'help@*': ['这边人多，快来支援！'], 'bomb*': ['带炸弹的在这边！'], 'many*': ['这边好几个人！', '小心，来了好几个！'], 'one*': ['这边有一个！', '看见一个！'], 'down*': ['有队友倒了！', '我们倒了一个！'],
+    switch: ['那边人多，转 {at} 点！'], hit: ['进 {at} 点，一起上！'], retake: ['准备夺回 {at} 点！'], 'help@': ['{at} 点人多，快来支援！'], bomb: ['炸弹在 {at} 点！'], many: ['{at} 点，{c}个人！'], one: ['{at} 点，一个人！'], down: ['{at} 点有队友倒了！'],
+    'switch*': ['那边人多，换一边！'], 'hit*': ['进点，一起上！'], 'retake*': ['准备打回去！'], 'help@*': ['这边人多，快来支援！'], 'bomb*': ['带炸弹的在这边！'], 'many*': ['这边{c}个人！'], 'one@': ['{at}，一个！'], 'many@': ['{at}，好几个！'], 'one*': ['这边有一个！', '看见一个！'], 'down*': ['有队友倒了！', '我们倒了一个！'],
     gift: ['给你买了把枪，接着！', '枪给你了！'], need: ['谁给我买把枪？', '我没钱了，来把枪！'],
   },
   en: {
     go: ['Go, go, go!', "Let's move, together!"], a: ['Go to A!', "We're hitting A, move!"], b: ['Go to B!', "We're hitting B, move!"], follow: ['Follow me!', 'On me!'], hold: ['Hold here!', 'Hold this spot!'], back: ['Fall back!', 'Get out of there!'], help: ['I need backup!', 'Need some help over here!'], enemy: ['Enemy here!', 'Watch out, right here!'], wait: ['Wait!', 'Hold on a second.'], quiet: ['Keep it quiet.', 'Slow down, no noise.'], bag: ['Somebody take the bomb.', 'Pick up the bomb, guys.'], bagme: ['Give me the bomb.', "I'll carry the bomb."], gun: ['Can someone buy me a gun?', 'I need a weapon!'], save: ['Save your money this round.', "Don't buy this round."], keep: ['Save your guns!', "We can't win this, save."], free: ['Do your own thing.', 'Play it your way.'],
     nice: ['Nice shot!', 'Nice one!', 'Well played!'], thanks: ['Thanks!', 'Thanks, man!', 'Appreciate it!'], sorry: ['My bad.', 'Sorry about that.'], yes: ['Yes!', 'Sure!', 'Okay!'], no: ['Negative!', "I can't, I'm busy!", 'No, I got one here!'],
     roger: ['Copy that!', 'On my way!', 'Got it!', 'Roger!'], welcome: ['No problem!', 'Anytime.'], grab: ["I'll get the bomb.", "I've got the bomb."], plant: ['Planting, cover me!', "I'm planting, watch my back!"], planted: ['Bomb is down, hold it!'], defusing: ["They're defusing!", 'Someone is on the bomb!'], defuse: ['Defusing, cover me!', "I'm on the bomb, cover me!"],
-    switch: ['Too many of them, switch to {at}!'], hit: ['Going in, {at}!'], retake: ["We're retaking {at}!"], 'help@': ['Need help at {at}!'], bomb: ['Bomb is at {at}!'], many: ['Several of them at {at}!'], one: ['One at {at}!'], down: ['Man down at {at}!'],
-    'switch*': ['Too many of them, switch!'], 'hit*': ['Going in, now!'], 'retake*': ["We're taking it back!"], 'help@*': ['Need help over here!'], 'bomb*': ["I see the bomb carrier!"], 'many*': ['Several of them, over here!', "There's a bunch of them!"], 'one*': ['I see one!', 'One over here!'], 'down*': ['Man down!', 'We lost one!'],
+    switch: ['Too many of them, switch to {at}!'], hit: ['Going in, {at}!'], retake: ["We're retaking {at}!"], 'help@': ['Need help at {at}!'], bomb: ['Bomb is at {at}!'], many: ['{c} at {at}!'], one: ['One at {at}!'], down: ['Man down at {at}!'],
+    'switch*': ['Too many of them, switch!'], 'hit*': ['Going in, now!'], 'retake*': ["We're taking it back!"], 'help@*': ['Need help over here!'], 'bomb*': ["I see the bomb carrier!"], 'many*': ['{c} of them, over here!'], 'one@': ['One, {at}!'], 'many@': ['Several, {at}!'], 'one*': ['I see one!', 'One over here!'], 'down*': ['Man down!', 'We lost one!'],
     gift: ['Bought you a gun, catch!', "Here, it's yours!"], need: ['Can anyone spare a gun?', "I'm broke, need a gun!"],
   },
   es: {
     go: ['¡Vamos, vamos, vamos!', '¡Todos juntos, venga!'], a: ['¡Vamos a A!', '¡A por A, venga!'], b: ['¡Vamos a B!', '¡A por B, venga!'], follow: ['¡Seguidme!', '¡Venid conmigo!'], hold: ['¡Quedaos aquí!', '¡Aguantad aquí!'], back: ['¡Retirada!', '¡Atrás, atrás!'], help: ['¡Necesito ayuda!', '¡Que venga alguien!'], enemy: ['¡Enemigo aquí!', '¡Cuidado, aquí hay uno!'], wait: ['¡Esperad!', 'Un momento.'], quiet: ['Sin hacer ruido.', 'Despacio, en silencio.'], bag: ['Que alguien coja la bomba.', 'Coged la bomba, chicos.'], bagme: ['Dame la bomba.', 'La bomba la llevo yo.'], gun: ['¿Alguien me compra un arma?', '¡Necesito un arma!'], save: ['Esta ronda ahorramos.', 'No compréis esta ronda.'], keep: ['¡Guardad las armas!', 'Esta está perdida, guardad.'], free: ['Cada uno a lo suyo.', 'Jugad como queráis.'],
     nice: ['¡Buen tiro!', '¡Muy bien!', '¡Qué bueno!'], thanks: ['¡Gracias!', '¡Gracias, tío!', '¡Muchas gracias!'], sorry: ['Culpa mía.', 'Perdón, chicos.'], yes: ['¡Sí!', '¡Vale!', '¡Claro!'], no: ['¡Negativo!', '¡No puedo, estoy liado!', '¡No, aquí tengo a uno!'],
     roger: ['¡Recibido!', '¡Voy para allá!', '¡Entendido!', '¡Ya voy!'], welcome: ['¡De nada!', 'Nada, hombre.'], grab: ['Voy a por la bomba.', 'La bomba la cojo yo.'], plant: ['¡Estoy plantando, cubridme!', '¡Planto yo, vigilad!'], planted: ['¡Bomba plantada, a defender!'], defusing: ['¡Están desactivando!', '¡Hay alguien en la bomba!'], defuse: ['¡Desactivo, cubridme!', '¡Estoy en la bomba, cubridme!'],
-    switch: ['¡Hay muchos, cambiamos a {at}!'], hit: ['¡Entramos en {at}!'], retake: ['¡Vamos a recuperar {at}!'], 'help@': ['¡Ayuda en {at}!'], bomb: ['¡La bomba está en {at}!'], many: ['¡Hay varios en {at}!'], one: ['¡Uno en {at}!'], down: ['¡Compañero caído en {at}!'],
-    'switch*': ['¡Hay muchos, cambiamos!'], 'hit*': ['¡Entramos ya!'], 'retake*': ['¡Vamos a recuperarlo!'], 'help@*': ['¡Ayuda por aquí!'], 'bomb*': ['¡Veo al de la bomba!'], 'many*': ['¡Hay varios por aquí!', '¡Cuidado, vienen varios!'], 'one*': ['¡Veo a uno!', '¡Uno por aquí!'], 'down*': ['¡Compañero caído!', '¡Hemos perdido a uno!'],
+    switch: ['¡Hay muchos, cambiamos a {at}!'], hit: ['¡Entramos en {at}!'], retake: ['¡Vamos a recuperar {at}!'], 'help@': ['¡Ayuda en {at}!'], bomb: ['¡La bomba está en {at}!'], many: ['¡{c} en {at}!'], one: ['¡Uno en {at}!'], down: ['¡Compañero caído en {at}!'],
+    'switch*': ['¡Hay muchos, cambiamos!'], 'hit*': ['¡Entramos ya!'], 'retake*': ['¡Vamos a recuperarlo!'], 'help@*': ['¡Ayuda por aquí!'], 'bomb*': ['¡Veo al de la bomba!'], 'many*': ['¡{c} por aquí!'], 'one@': ['¡Uno en {at}!'], 'many@': ['¡Varios en {at}!'], 'one*': ['¡Veo a uno!', '¡Uno por aquí!'], 'down*': ['¡Compañero caído!', '¡Hemos perdido a uno!'],
     gift: ['¡Te he comprado un arma, toma!', '¡Toma, para ti!'], need: ['¿Quién me compra un arma?', '¡No tengo dinero, necesito un arma!'],
   },
 }
-/* 有地名、但不是 A 或 B 时，左侧文字这样写：地名在前 */
-const PLACE = { zh: { many: '{at}，{n} 个人', one: '{at}，一个人', bomb: '{at}，带炸弹的', down: '{at} 有队友倒下', 'help@': '{at} 人多，快来支援', switch: '那边人多，转 {at}', hit: '进 {at}，一起上', retake: '准备夺回 {at}' }, en: { many: '{n} at {at}', one: 'One at {at}', bomb: 'Bomb carrier, {at}', down: 'Man down, {at}', 'help@': 'Need help, {at}', switch: 'Switch to {at}', hit: 'Going in, {at}', retake: 'Retaking {at}' }, es: { many: '{n} en {at}', one: 'Uno en {at}', bomb: 'La bomba, en {at}', down: 'Compañero caído, {at}', 'help@': 'Ayuda en {at}', switch: 'Cambiamos a {at}', hit: 'Entramos en {at}', retake: 'Recuperamos {at}' } }
+/* 带包的、倒下的队友：左侧写出地名，语音只说大意 */
+const PLACE = { zh: { bomb: '带炸弹的在{at}！', down: '{at}有队友倒了！', 'help@': '{at}人多，快来支援！', switch: '那边人多，转{at}！', hit: '进{at}，一起上！', retake: '准备打回{at}！' }, en: { bomb: 'Bomb carrier, {at}!', down: 'Man down, {at}!', 'help@': 'Need help, {at}!', switch: 'Switch, {at}!', hit: 'Going in, {at}!', retake: 'Retaking, {at}!' }, es: { bomb: '¡La bomba, en {at}!', down: '¡Compañero caído en {at}!', 'help@': '¡Ayuda en {at}!', switch: '¡Cambiamos a {at}!', hit: '¡Entramos en {at}!', retake: '¡Recuperamos {at}!' } }
 const ARM = { zh: { gift: '给你买了 {g}，接着！', need: '谁给我买把 {g}？' }, en: { gift: 'Bought you the {g}, catch!', need: 'Can anyone buy me the {g}?' }, es: { gift: '¡Te he comprado la {g}, toma!', need: '¿Quién me compra la {g}?' } }
+/* 几个人：下标是人数，0 是数不清 */
+const COUNT = { zh: ['好几', '', '两', '三', '四', '五'], en: ['Several', '', 'Two', 'Three', 'Four', 'Five'], es: ['Varios', '', 'Dos', 'Tres', 'Cuatro', 'Cinco'] }
 
 export const tongue = () => (V[settings.lang] ? settings.lang : 'en')
 export const label = (k) => L[tongue()][k] || k
 const fill = (t, v) => t.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
-/* 一条消息说成什么：返回 { text 左侧显示的字, clip 语音名 }。site 是 A 或 B，place 是其他地方的名字，gun 是枪名 */
-export function phrase(k, { site, place, n, gun } = {}) {
-  const l = tongue(); let key = k === 'help' && (site || place) ? 'help@' : k; if (!V[l][key]) return null
-  const spot = V[l][key + '*']; if (spot && !site) key += '*'
-  const list = V[l][key], i = Math.floor(Math.random() * list.length); let text = fill(list[i], { at: site })
-  if (spot && !site && place) text = fill(PLACE[l][key.slice(0, -1)], { at: place, n: n || 2 }); if (site && k === 'many' && n) text = fill(PLACE[l].many, { at: site, n }); if (gun && ARM[l][k]) text = fill(ARM[l][k], { g: gun })
-  return { text, clip: `${key}${spot && site ? site : ''}/${i}` }
+/* 一条消息说成什么：返回 { text 左侧显示的字, clip 语音名, spare 没有那段语音时改放哪段 }。
+ * site 是 A 或 B；zone 是其他地方的编号，place 是它的名字；n 是人数，gun 是枪名 */
+export function phrase(k, { site, zone, place, n, gun } = {}) {
+  const l = tongue(), key = k === 'help' && (site || zone) ? 'help@' : k; if (!V[l][key]) return null
+  const c = key === 'many' ? (COUNT[l][n] ? n : 0) : '', any = V[l][key + '*'], at = zone && place, pick = (list) => Math.floor(Math.random() * list.length)
+  if (at && V[l][key + '@']) return { text: fill(V[l][key + '@'][0], { at: place }), clip: `${key}@${zone}/0`, spare: `${key}${c}*/0` }
+  const form = any && !site ? key + '*' : key, list = V[l][form], i = pick(list); let text = fill(list[i], { at: site, c: COUNT[l][c] })
+  if (at && PLACE[l][key]) text = fill(PLACE[l][key], { at: place }); if (gun && ARM[l][k]) text = fill(ARM[l][k], { g: gun })
+  return { text, clip: `${key}${any && site ? site : ''}${c}${any && !site ? '*' : ''}/${i}` }
 }
-/* 要录的全部句子：[语音名, 文字]，做语音的脚本用 */
-export function script(l) { const o = []; for (const [k, list] of Object.entries(V[l])) list.forEach((t, i) => { if (t.includes('{at}')) for (const s of ['A', 'B']) o.push([`${k}${s}/${i}`, fill(t, { at: s })]); else o.push([`${k}/${i}`, t]) }); return o }
+/* 只有自己会说的（圆盘上的命令），队友不用录；其余的每个队友都录一遍 */
+const MINE = ['go', 'a', 'b', 'follow', 'hold', 'back', 'quiet', 'bag', 'bagme', 'gun', 'save', 'free'], BOTH = ['help', 'enemy', 'wait', 'keep', 'nice', 'thanks', 'sorry', 'yes', 'no']
+/* 要录的全部句子：[语音名, 文字]。mate 为真是队友的台词；names 是地图里的地名 { 编号: 名字 } */
+export function script(l, mate, names = {}) {
+  const o = []
+  for (const [form, list] of Object.entries(V[l])) {
+    const key = form.replace(/[@*]$/, ''), end = form.slice(key.length); if (mate ? MINE.includes(form) : !MINE.includes(form) && !BOTH.includes(form)) continue
+    if (end === '@' && key !== 'help') { for (const [id, at] of Object.entries(names)) if (id !== 'A' && id !== 'B') o.push([`${form}${id}/0`, fill(list[0], { at })]); continue }
+    list.forEach((t, i) => { for (const c of t.includes('{c}') ? [0, 2, 3, 4, 5] : ['']) for (const at of t.includes('{at}') ? ['A', 'B'] : ['']) o.push([`${key}${key === 'help' && end ? '@' : ''}${at}${c}${end === '*' ? '*' : ''}/${i}`, fill(t, { at, c: COUNT[l][c] })]) })
+  }
+  return o
+}

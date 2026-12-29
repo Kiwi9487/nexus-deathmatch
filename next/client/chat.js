@@ -43,8 +43,8 @@ export class Chat {
   react(e) {
     const { ses } = this, me = ses.me, p = ses.state.players.find((q) => q.id === e.id); if (!p || p.team !== me.team) return
     const own = p === me, names = this.layout.tac.names || {}, spot = typeof e.at === 'string' ? e.at : null, site = spot === 'A' || spot === 'B' ? spot : null
-    const said = phrase(this._key(e, p), { site, place: spot && !site ? names[spot]?.[lang()] || spot : '', n: e.n, gun: WEAPONS[e.item || (WEAPONS[e.n] && e.n)]?.name }); if (!said) return
-    this._line(p, own, said.text); this.voice.say(p.id, own ? 0 : this._who(p), said.clip, own); if (own) this._tick(0.4, 1)
+    const said = phrase(this._key(e, p), { site, zone: site ? null : spot, place: names[spot]?.[lang()], n: e.n, gun: WEAPONS[e.item || (WEAPONS[e.n] && e.n)]?.name }); if (!said) return
+    this._line(p, own, said.text); this.voice.say(p.id, own ? 0 : this._who(p), said.clip, own, said.spare); if (own) this._tick(0.4, 1)
     if (Array.isArray(e.at) && PING[e.k]) this._pin(p.id, e.k, e.at)
   }
   /* 每个队友一局里嗓音不变；换成女侦察兵的样子时用女声 */

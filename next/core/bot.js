@@ -1,6 +1,7 @@
 /* AI 只产生输入指令，和真人走同一条通道；换成联机玩家时模拟代码不用改。
  * 各档位的差别不只是枪法：反应、视野、听力、急停、压枪、找掩体、架枪和选枪都不同。 */
 import { AIM, BTN, DT } from './constants.js'
+import { weave } from './crowd.js'
 import { WEAPONS, gunOf } from './weapons.js'
 import { RAD, clamp, lerp, rand, wrap } from './math.js'
 import { eyeHeight, hitboxes } from './sim.js'
@@ -57,7 +58,7 @@ function survey(W, nav) {
 /* brain：5v5 里由全队共用的脑子（tactics.js）决定去哪；没有就是死斗，自己找地方打 */
 export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = null) {
   const r = { seed }, L = brain ? team5(level, r) : LEVEL[level], R = (a, b) => a + rand(r) * (b - a), W = sim.world
-  const spots = nav.spots ||= survey(sim.world, nav)
+  const spots = nav.spots ||= survey(sim.world, nav), crowd = {}             // crowd：绕人、让路时记住的东西
   let seq = 0, path = [], goal = null, repath = 0, seenT = 0, lostT = 9, last = null, foe = null, aimHead = false, need = 0.4, load = null
   let eX = 0, eY = 0, errT = 0, burst = 0, pause = 0, side = 1, sideT = 0, yaw = 0, pitch = 0, vy = 0, vp = 0, wasAlive = false, stuck = 0, jump = 0, held = 0, hide = null, hideT = 0, camp = 0, stopping = true, duck = false, sweep = 0, slowT = 0, tap = 0, hp = 100, slip = 0, quick = false, ty = 0, tp = 0, task = 0, shopT = 0, still = 0
   const H = brain ? HABIT[level] : null, self = { fidget: 0.4 + rand(r) * 1.2, hop: rand(r) < 0.45 ? 0 : rand(r) * 2, corner: 0.75 + rand(r) * 0.4, greedy: 0.8 + rand(r) * 0.35, knife: rand(r) < 0.75, a: rand(r) * 99, b: rand(r) * 99 }
@@ -209,6 +210,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
     if (brain && !foe) {
       if (J?.toss || (J?.use && J.k === 'plant' && dist2(p, { pos: J.goal }) < 9)) { slot = 3; if (p.cur === 3 && !p.equipT) b |= J.toss ? BTN.DROP : BTN.PLANT } else if (s.phase === 'buy') { if ((toyT -= DT) < 0) { toyT = R(1.2, 6); toy = rand(r) < 0.45 ? load.slot : rand(r) < 0.6 ? 2 : 1 } if (p.load[toy]) slot = toy } else if (self.knife && s.phase === 'live' && s.timeLeft > RULES.round - 5 - self.fidget * 3 && lostT > 5 && path.length && !p.climb) slot = 2
     }
+    if (!foe) b = weave(p, s.players, path, b, yaw, W, crowd); else crowd.wait = 0
     slip -= DT; if (slip > 0) b |= BTN.CROUCH
     jump -= DT; if (jump > 0) b |= BTN.JUMP
     // 视角：带惯性的跟踪，看起来像人手在甩枪
