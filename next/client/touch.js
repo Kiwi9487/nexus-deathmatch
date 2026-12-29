@@ -8,6 +8,8 @@ import { label } from './chat-text.js'
 
 const LOOK = 1.8                         // 手指每移动 1 像素折算成多少鼠标计数
 const R = 56, FOLLOW = 1.5               // 摇杆半径；手指超出半径的这个倍数后，底座跟着走，回拉时马上有反应
+const RUN = 0.62                         // 轻推（不到这么多）是静步，没有脚步声；推过了就跑
+const RUSH = 1.3                         // 往上推出圈外这么多倍半径就冲刺，拉回圈里停下
 const DEAD = 0.2, SLANT = Math.sin(Math.PI / 8)      // 八个方向各占 45 度，稍微推歪仍然是直走
 const SLOP = 6                           // 按钮上先拖过这么多像素才开始转视角，点一下不会带偏准星
 const CLUSTER = ['fire', 'aim', 'jump', 'crouch', 'reload', 'swap', 'inspect']
@@ -22,6 +24,7 @@ let game, player, root, base, knob, live = false, lit = {}
 function stick(f, x, y) {
   let dx = x - f.x, dy = y - f.y, len = Math.hypot(dx, dy)
   if (len > R * FOLLOW) { const k = 1 - R * FOLLOW / len; f.x += dx * k; f.y += dy * k; dx = x - f.x; dy = y - f.y; len = R * FOLLOW }
+  touch.rush = -dy > R * (touch.rush ? 1.05 : RUSH) && -dy > Math.abs(dx) * 1.3; base.className = touch.rush ? 'rush' : len > R * DEAD && len < R * RUN ? 'hush' : ''
   const k = len > R ? R / len : 1, ux = dx / (len || 1), uy = dy / (len || 1)
   touch.push = Math.min(1, len / R); dirs.clear()
   if (touch.push > DEAD) { if (uy < -SLANT) dirs.add('fwd'); if (uy > SLANT) dirs.add('back'); if (ux < -SLANT) dirs.add('left'); if (ux > SLANT) dirs.add('right') }
@@ -29,7 +32,7 @@ function stick(f, x, y) {
 }
 function drop(id) {
   const f = fingers.get(id); if (!f) return
-  fingers.delete(id); if (f.act === 'move') { dirs.clear(); touch.push = 0; base.style.opacity = 0 }
+  fingers.delete(id); if (f.act === 'move') { dirs.clear(); touch.push = 0; touch.rush = false; base.style.opacity = 0 }
 }
 function release() { for (const id of [...fingers.keys()]) drop(id); fresh.clear() }
 
@@ -50,7 +53,8 @@ function move(e) {
 }
 
 export const touch = {
-  enabled: false, push: 0,               // push：摇杆推了多少，0 到 1
+  enabled: false, push: 0, RUN,          // push：摇杆推了多少，0 到 1
+  rush: false,                           // 推到圈外，冲刺
   slide: { x: 0, y: 0 },                 // 按住“消息”的手指拖了多远，给圆盘用
   init(o) {
     game = o.game; player = o.player; this.enabled = coarse(); if (!this.enabled) return
@@ -61,7 +65,7 @@ export const touch = {
   },
   build() {
     const b = (act, key) => `<button class="tbtn" data-btn="${act}">${s(key)}</button>`
-    root.innerHTML = `<div id="move-zone" data-zone="move"></div><div id="look-zone" data-zone="look"></div><div id="board-zone" data-btn="board"></div><div id="gun-zone" data-btn="inspect"></div><div id="joy-base"><div id="joy-knob"></div></div>
+    root.innerHTML = `<div id="move-zone" data-zone="move"></div><div id="look-zone" data-zone="look"></div><div id="board-zone" data-btn="board"></div><div id="gun-zone" data-btn="inspect"></div><div id="joy-base"><em></em><svg viewBox="0 0 24 14"><path d="M3 12l9-8 9 8"/></svg><div id="joy-knob"></div></div>
       <div id="action-cluster">${b('fire', 'ctlFire')}${b('aim', 'ctlAim')}${b('jump', 'ctlJump')}${b('crouch', 'ctlCrouch')}${b('reload', 'ctlReload')}${b('swap', 'ctlSwitch')}</div>${b('pause', 'ctlPause')}${['use', 'arms', 'chat', 'drop'].map((k) => `<button class="tbtn b5" data-btn="${k}">${k === 'chat' ? label('chat') : t5({ use: 'use', arms: 'shop', drop: 'give' }[k])}</button>`).join('')}`
     base = root.querySelector('#joy-base'); knob = root.querySelector('#joy-knob')
   },

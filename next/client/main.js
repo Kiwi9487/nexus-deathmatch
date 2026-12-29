@@ -27,6 +27,7 @@ import { LocalSession } from './session.js'
 import { Probes, SUN_DIR, U, puddle } from './shading.js'
 import { Stage } from './stage.js'
 import { huddle } from '../core/crowd.js'
+import { headBob } from './gait.js'
 import { FALL, HARD_LAND, NOISE, heard, noiseOf } from '../core/noise.js'
 import { Lobby } from './lobby.js'
 import { s } from './strings.js'
@@ -233,7 +234,7 @@ function sense() {
   const me = ses.me, h = me.reloadT > 0 ? 1 : me.equipT > 0 ? 2 : 0; if (!me.alive) tog.aim = tog.crouch = tog.walk = false
   if (h && h !== hands) tog.aim = false; hands = h      // 开始换弹或换枪时退出瞄准；中途再按一次会记着，手一空就举枪
   const blade = !!gunOf(me).light; if (blade) { tog.aim = false; if (keys.hit('aim')) latch |= BTN.ADS }      // 拿刀时瞄准键是重击：按一下捅一下，不走点按切换
-  down = { blade, aim: blade ? keys.on('aim') : held('aim', touch.enabled ? opt.adsTouch : opt.adsMode), crouch: held('crouch', touch.enabled ? 'tap' : opt.crouchMode), walk: held('walk', opt.walkMode) }; sprint(me); touch.light(down)
+  down = { blade, aim: blade ? keys.on('aim') : held('aim', touch.enabled ? opt.adsTouch : opt.adsMode), crouch: held('crouch', touch.enabled ? 'tap' : opt.crouchMode), walk: held('walk', opt.walkMode) || touch.enabled && touch.push > 0 && touch.push < touch.RUN }; sprint(me); touch.light(down)
   if (keys.hit('jump')) { tog.crouch = false; latch |= BTN.JUMP }
 }
 /* 奔跑（使命召唤的按法）：按一下跑起来，连按两下冲刺；开火、开镜或松开前进就停。滑铲时按一下立刻起身 */
@@ -244,10 +245,11 @@ function sprint(me) {
   if (!me.alive || !fwd) { if (time - goAt > 0.25 || !me.alive) go = rush = false }
   else if (opt.runMode === 'tap' && !touch.enabled && (down.aim || keys.on('fire') || down.crouch && !me.slide && !me.run)) go = rush = false
   if (opt.runMode === 'hold' && !touch.enabled && !keys.on('sprint')) go = false
+  if (touch.enabled) rush = touch.rush && fwd && !down.crouch && me.dash > (me.run === 2 ? 0 : 0.5)      // 摇杆往上推过圈就冲刺；体力见底后缓一缓才能再冲
   if (rush && me.dash <= 0) rush = false
   if (wasSlide && !me.slide && fwd && tog.crouch) tog.crouch = down.crouch = false      // 滑完自动站起来，点按切换的下蹲要弹回去
   wasSlide = me.slide > 0
-  down.sprint = fwd && (auto ? (touch.enabled ? touch.push > 0.9 && !down.crouch : !down.walk) : go); down.dash = down.sprint && rush
+  down.sprint = fwd && (auto ? (touch.enabled ? touch.push >= touch.RUN && !down.crouch : !down.walk) : go); down.dash = down.sprint && rush
 }
 function buttons() {
   const w = gunOf(ses.me), hold = keys.on('fire') && !(touch.enabled && w.mode !== 'auto' && seq & 1)      // 触屏按住即连续点射
@@ -307,10 +309,13 @@ function bleed(e, who, mine, c) {
   const far = Math.hypot(e.at[0] - stage.camera.position.x, e.at[2] - stage.camera.position.z); if (!mine) fx.body(e.at, e.dir, e.zone, amb(e.at)); if (!opt.blood || (far > 45 && e.by !== ses.me.id)) return
   const k = clamp(0.55 + e.dmg / 110, 0.6, 1.15) * (who.armor > 0 && e.zone !== 'head' ? 0.7 : 1); blood.burst(ses.world, e.at, e.dir, e.zone, glow(V(e.at), UP), k, mine); c.wound(e.at, e.dir, e.zone, (e.zone === 'head' ? 0.043 : 0.085) * Math.sqrt(k) * (0.9 + Math.random() * 0.3))
 }
+/* 自己最近一次动静传多远：界面上的声音格和小地图上的声圈都看它 */
+const loud = { far: 0, t: 0, big: 0 }
 function react(e) {
   // 5v5 里自己倒下后看的是队友：他开枪、换弹、中弹都当成第一视角来表现
   const self = ses.me, me = five.on && e.t !== 'kill' ? five.eye() : self, mine = e.id === me.id, who = ses.state.players[e.id - 1], c = mine ? null : chars[e.id - 2], name = (id) => (id === self.id ? s('you') : ses.state.players.find((p) => p.id === id).name)
   const at = (p, o = {}) => ({ pos: p, muffle: covered(p) ? 1500 : 0, ...o })
+  if (mine && e.t !== 'step') { const n = noiseOf(e, ses.state, ses.world); if (n && (loud.t <= 0 || n.far >= loud.far)) { loud.far = n.far; loud.t = 0.7 } }
   if (five.on && five.react(e, at)) { if (e.t === 'round') { dress(); fx.clear(); blood.clear(); hurt.wipe(true) } return }
   // 别人的动静：能传多远看 core/noise.js，和电脑对手听到的是同一套规则；静步、轻落地这类没有声音的返回 null。快到边缘时渐渐听不见
   const ear = () => { const c = stage.camera.position; return [c.x, c.y, c.z] }
@@ -347,6 +352,7 @@ function react(e) {
       const w = { ...who, yaw: look.yaw, pitch: look.pitch }; body.update(w, 0, time); body.die(ses.world, w, e.dir, e.zone); dcam.start(stage.camera, body.P.pel.p, ses.state.players.find((p) => p.id === e.by), e.dir, e.zone === 'head', ses.world)
       audio.play('body', { gain: 0.8, delay: 0.3 }) }
   } else if (e.t === 'spawn') { if (e.id !== self.id) { chars[e.id - 2].revive(); delete tally[e.id] } else { tally = {}; body.revive(); body.ghost(false); ui.fallen(null); ui.blink(); audio.clear(); look.yaw = five.on ? (me.team === ses.state.rd.atk ? -Math.PI / 2 : Math.PI / 2) : me.yaw; look.pitch = 0; camS.dead = 0; camS.step = 0; hurt.wipe(true); audio.play('gear', { gain: 0.8 }); audio.play('draw', { gain: 0.6, delay: 0.1 }) } } else if (e.t === 'step') {
+    if (mine && e.loud) { const n = noiseOf(e, ses.state, ses.world); loud.far = n.far; loud.t = 0.55 }
     const m = ground(e.pos), wet = wetAt(e.pos), n = wet ? 'stepWet' : m === 'metal' ? 'stepMetal' : m === 'wood' ? 'stepWood' : 'step'
     if (wet && e.loud) fx.splash(e.pos, amb(e.pos), 0.35)
     // 静步和蹲走时别人听不到，自己只剩一点鞋底的声音
@@ -419,8 +425,8 @@ function battle(dt, over) {
   if (!camS.dead) cam.rotation.set(gaze.pitch + m.recP * RAD * (me.alive ? 1 : 0), gaze.yaw + m.recY * RAD * (me.alive ? 1 : 0), 0, 'YXZ')
   // 奔跑、滑铲、攀爬时镜头跟着身体走：视野略微张开，滑铲侧倾，攀爬时先抬头再压过边沿；晃动幅度跟随“镜头晃动”设置
   { const al = me.alive, q = clamp(1 - m.ads * 1.4, 0, 1), cl = al && m.climb ? clamp(m.climb.t / m.climb.T, 0, 1) : 0, B = vm.bobA * opt.bob * q
-    camS.wide = damp(camS.wide || 0, !al ? 0 : me.slide ? 1.5 : me.run, 7, dt); camS.tilt = damp(camS.tilt || 0, al && me.slide ? 1 : 0, me.slide ? 10 : 7, dt); camS.jog = damp(camS.jog || 0, al ? me.run : 0, 8, dt)
-    if (!camS.dead) { const j = camS.jog * B; cam.rotation.z += camS.tilt * 0.052 * q + Math.sin(vm.bob) * 0.0065 * j + Math.sin(cl * Math.PI) * 0.055 * opt.bob; cam.rotation.x += (Math.sin(cl * Math.PI * 2) * 0.05 - Math.sin(cl * Math.PI) * 0.20 * clamp(1 + gaze.pitch * 1.2, 0, 1)) * Math.min(1, opt.bob) + Math.sin(vm.bob * 2) * 0.0022 * j; cam.position.y -= Math.abs(Math.sin(vm.bob)) * 0.018 * j } }
+    camS.wide = damp(camS.wide || 0, !al ? 0 : me.slide ? 1.6 : [0, 0.8, 2.1][me.run], me.run === 2 ? 5 : 7, dt); camS.tilt = damp(camS.tilt || 0, al && me.slide ? 1 : 0, me.slide ? 10 : 7, dt); camS.jog = damp(camS.jog || 0, al ? Math.min(1, me.run) : 0, 8, dt); camS.rush = damp(camS.rush || 0, al && me.run === 2 ? 1 : 0, me.run === 2 ? 6 : 9, dt)
+    if (!camS.dead) { const h = headBob(vm.bob, camS.jog, camS.rush, B, vm.gait.breath, al ? vm.gait.wind * clamp(1 - m.ads, 0, 1) : 0); cam.rotation.y += h.ry; cam.rotation.z += camS.tilt * 0.052 * q + h.rz + Math.sin(cl * Math.PI) * 0.055 * opt.bob; cam.rotation.x += (Math.sin(cl * Math.PI * 2) * 0.05 - Math.sin(cl * Math.PI) * 0.20 * clamp(1 + gaze.pitch * 1.2, 0, 1)) * Math.min(1, opt.bob) + h.rx; cam.position.y += h.y } }
   cam.rotation.z += hurt.update(dt, me.hp, me.alive, time)
   const b = baseFov(), a = m.ads * m.ads * (3 - 2 * m.ads)
   camS.fov = 2 * Math.atan(Math.tan(b * RAD / 2) / lerp(1, gunOf(me).adsZoom, me.alive ? a : 0) * zoom * (1 + 0.032 * camS.wide * (1 - a))) / RAD; cam.fov = camS.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld()
@@ -452,10 +458,11 @@ function battle(dt, over) {
   stage.dead = damp(stage.dead, me.alive ? 0 : 0.2, 9, dt)
   // 界面
   const gap = gunOf(me).light ? innerHeight * 0.007 : Math.tan(spreadDeg(me) * RAD) / Math.tan(cam.fov * RAD / 2) * innerHeight / 2
-  ui.frame(me, ses.state, { ads: m.ads, gap, yaw: cam.rotation.y, pos: cam.position }, dt)
+  loud.t = Math.max(0, loud.t - dt); audio.rush(me.alive && !five.watching ? camS.rush || 0 : 0, me.alive ? vm.gait.wind : 0, dt)
+  ui.frame(me, ses.state, { loud: loud.t > 0 ? loud.far : 0, ads: m.ads, gap, yaw: cam.rotation.y, pos: cam.position }, dt)
   const cd = Math.ceil(ses.state.phaseT)
   if (ses.state.phase === 'countdown') { if (cd !== count) { count = cd; audio.play('beep', { bus: 'ui', gain: 0.8 }) } ui.ready(cd) } else if (five.on) { const q = !ses.me.alive && camS.dead && dcam.t > 0.35 && camS.how?.gun ? ses.state.players.find((p) => p.id === camS.killer) : null; ui.fallen(q, camS.tally, q && { ...camS.how, lost: dcam.lost }, false) } else if (!me.alive && game.state !== 'end') { ui.fallen(dcam.t > 0.35 ? ses.state.players.find((p) => p.id === me.killer) : null, camS.tally, { ...camS.how, lost: dcam.lost }, me.respawnT < MATCH.respawn - MATCH.skip); const on = dcam.t > 0.35; if (on !== picking) { picking = on; ui.picks(on) } ui.big('') } else ui.big('')
-  ui.board(keys.on('board'), ses.state, ses.me, five); if (five.on) five.frame(dt, cam, game.state === 'play')
+  ui.board(keys.on('board'), ses.state, ses.me, five); if (five.on) five.ui.noise = five.watching || !me.alive ? null : loud; if (five.on) five.frame(dt, cam, game.state === 'play')
   const scoped = gunOf(me).scope && m.ads > 0.72, ahead = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
   alive.update(dt); stage.look(probes, dt)
   stage.render(time, { showView: me.alive && !scoped && !over.veil && !foe, casters, near: new THREE.Vector3(m.pos[0], m.pos[1] + 0.6, m.pos[2]), far: new THREE.Vector3(m.pos[0], m.pos[1] + 1, m.pos[2]).addScaledVector(ahead, 9), ...over })

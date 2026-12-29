@@ -5,6 +5,7 @@ import { opt } from './options.js'
 import { settings } from '../../src/config.js'
 import { fetchAsset } from './assets.js'
 
+const lerp1 = (a, b, k) => a + (b - a) * k
 const rnd = (a, b) => a + Math.random() * (b - a)
 const SUP = { s9: 1, p9: 1, m11: 1 }                                    // 带消音器的枪：没有户外回声
 /* 没有单独录音的枪，借口径和枪管长短最接近的那一把，再调音高和响度：[借谁, 快慢, 响度] */
@@ -166,6 +167,19 @@ export class Audio {
     const R = this.ctx.sampleRate, N = 24, step = Math.round(R / 34), b = this.ctx.createBuffer(1, step * N, R), out = b.getChannelData(0), put = (src, at, g, len, rate) => { const d = src.getChannelData(0), k = src.sampleRate / R * rate; let o = 0, pk = 0; for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > pk) { pk = Math.abs(d[i]) } while (o < d.length && Math.abs(d[o]) < pk * 0.2) o++; for (let i = 0; i < len; i++) { const x = o + i * k | 0; if (x >= d.length) break; out[(at + i) % out.length] += d[x] / pk * g * Math.exp(-i / len * 3.5) } }
     for (let i = 0; i < N; i++) { put(this.buf.dry[i % this.buf.dry.length], i * step, i % 6 ? 0.42 : 0.6, step * 1.6 | 0, 1.25); put(this.buf.gear[i % this.buf.gear.length], i * step + (step >> 1), 0.2, step * 2, 0.7) }
     return (this.whir = b)
+  }
+  /* 冲刺时耳边的风和喘气，都取自风声录音：风随速度起来，喘气随体力掉下去，吸短呼长。k、tired 都是 0 到 1 */
+  rush(k, tired, dt) {
+    const l = this.buf.bed_wind; if (!this.ok || !l || this.ctx.state !== 'running') return
+    const c = this.ctx, t = c.currentTime
+    if (!this.air2 || this.air2.c !== c) {
+      if (k < 0.05 && tired < 0.05) return
+      const src = (rate, ...fs) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = l[0]; s.loop = true; s.playbackRate.value = rate; g.gain.value = 0; let out = s; for (const [type, f, q] of fs) { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; out.connect(b); out = b } out.connect(g).connect(this.sfx); s.start(0, Math.random() * l[0].duration); return { g, s, f: out } }
+      this.air2 = { c, wind: src(1.9, ['highpass', 260, 0.5], ['lowpass', 1500, 0.6]), lung: src(2.6, ['highpass', 420, 0.7], ['bandpass', 1250, 0.9]), u: 0 }
+    }
+    const A = this.air2; A.u += dt * lerp1(0.42, 0.78, tired); const u = A.u % 1, breath = u < 0.36 ? Math.sin(u / 0.36 * Math.PI) * 0.7 : u < 0.44 ? 0 : Math.sin((u - 0.44) / 0.56 * Math.PI)
+    A.wind.g.gain.setTargetAtTime(k * k * 0.85, t, 0.06); A.wind.f.frequency.setTargetAtTime(900 + 900 * k, t, 0.1)
+    A.lung.g.gain.setTargetAtTime(Math.max(0, tired - 0.12) * breath * 1.5, t, 0.035); A.lung.f.frequency.setTargetAtTime(u < 0.4 ? 1700 : 1050, t, 0.05)
   }
   /* 枪管过热：一阵蒸汽声，取海浪录音里的高频 */
   hiss(pos = null) {

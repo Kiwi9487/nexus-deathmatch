@@ -7,7 +7,7 @@ import { s } from './strings.js'
 import { SettingsPage } from './settings-ui.js'
 import { binds, drawCross, opt } from './options.js'
 import { keyName } from './binds.js'
-import { MATCH, BODY } from '../core/constants.js'
+import { MATCH, BODY, RUN } from '../core/constants.js'
 import { MAPS } from '../core/maps/index.js'
 import { WEAPONS, byClass, gunOf } from '../core/weapons.js'
 import { imageUrl, url } from './assets.js'
@@ -40,14 +40,15 @@ export class UI {
         <svg id="marker" viewBox="0 0 44 44"><path d="M8 8l8 8M36 8l-8 8M8 36l8-8M36 36l-8-8"/></svg>
         <div id="dirs"></div><div id="dmg"></div>
         <div id="top"><div class="s me"><b></b><small></small></div><div id="clock"><b></b><small></small></div><div class="s foe"><b></b><small></small></div></div>
+        <div id="stance"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.4L12 18.5v-13L7.4 9.5z"/></svg><i></i><i></i><i></i><i></i><span></span><u><b></b></u></div>
         <div id="vital"><b></b><span></span><div class="bar"><div class="hp"><u></u><i></i></div><div class="ar"><i></i></div></div></div>
-        <div id="ammo"><small></small><b></b><span></span><div class="slots"></div></div>
+        <div id="ammo"><small></small><b></b><span></span><em><i></i></em><div class="slots"></div></div>
         <div id="note" hidden><span></span><div class="r"><i></i></div></div>
         <div id="feed"></div><div id="kill">${BADGE}<p></p></div><div id="big" hidden></div><div id="down"><div id="fall" hidden></div><div id="picks" hidden></div></div><div id="vcur" hidden></div><div id="blink"></div><div id="fps" hidden></div><div id="board" hidden></div>
       </div>
       <div id="menu" class="layer" hidden></div><div id="panel" class="layer" hidden></div><div id="ask" class="layer" data-do="no" hidden></div>
       <div id="load" class="layer"><div class="art"></div><h1>NEXUS</h1><div class="foot"><h2></h2><div class="bar"><i></i></div><div class="msg"></div></div></div><div id="toast" role="status" hidden></div>`
-    this.el = Object.fromEntries(['hud', 'cross', 'marker', 'dirs', 'dmg', 'top', 'clock', 'vital', 'ammo', 'note', 'feed', 'kill', 'big', 'fall', 'picks', 'vcur', 'blink', 'fps', 'board', 'menu', 'panel', 'ask', 'load', 'toast', 'scope'].map((k) => [k, $('#' + k, root)]))
+    this.el = Object.fromEntries(['hud', 'cross', 'marker', 'dirs', 'dmg', 'top', 'clock', 'stance', 'vital', 'ammo', 'note', 'feed', 'kill', 'big', 'fall', 'picks', 'vcur', 'blink', 'fps', 'board', 'menu', 'panel', 'ask', 'load', 'toast', 'scope'].map((k) => [k, $('#' + k, root)]))
     this.cache = {}; this.rev = 0; this.arcs = []; this.mk = 0; this.kt = 0; this.spin = { yaw: 0, pitch: 0, v: 0, drag: false }
     root.addEventListener('click', (e) => {
       const b = e.target.closest('[data-do], .box'); if (performance.now() - (this.swallow || -999) < 400) { this.swallow = 0; return }
@@ -149,7 +150,7 @@ export class UI {
   // 不用 i18n 的 setLanguage：它会改写原版的存档
   lang(v) { settings.lang = v; savePrefs(); window.dispatchEvent(new Event('nexus-language-change')); this.cache = {}; if (!this.el.picks.hidden) this._load(); this.menu(this.view === 'menu' || this.from === 'menu' ? undefined : false); if (this.view !== 'menu') this.settings(this.from) }
   /* 按键一览：显示玩家自己绑定的键 */
-  _bound() { const n = (a) => binds[a].filter(Boolean).slice(0, 1).map((c) => keyName(c, settings.lang)).join(''), g = (...l) => l.map(n).filter(Boolean); return [[g('fwd', 'left', 'back', 'right'), s('mv')], [g('fire', 'aim'), s('fa')], [g('sprint'), s('sp')], [g('crouch'), s('cr')], [g('jump'), s('jp')], [g('slot1', 'slot2', 'slot3', 'swap'), s('sw')], [g('arms'), s('ar')], [g('reload'), s('rl')]] }
+  _bound() { const n = (a) => binds[a].filter(Boolean).slice(0, 1).map((c) => keyName(c, settings.lang)).join(''), g = (...l) => l.map(n).filter(Boolean); return [[g('fwd', 'left', 'back', 'right'), s('mv')], [g('fire', 'aim'), s('fa')], [g('sprint'), s('sp')], [g('walk'), s('wk')], [g('crouch'), s('cr')], [g('jump'), s('jp')], [g('slot1', 'slot2', 'slot3', 'swap'), s('sw')], [g('arms'), s('ar')], [g('reload'), s('rl')]] }
   _keys(list) { return list.map(([a, b]) => `<div><dt>${a.map((k) => `<kbd>${k}</kbd>`).join('')}</dt><dd>${b}</dd></div>`).join('') }
   close() { if (this.from === 'end' && this.view === 'arsenal') { this.shown = null; return this.on.again() } this.el.panel.hidden = true; this.shown = null; if (this.from === 'menu' || this.view === 'credits') { this.view = 'menu'; this.menu() } }
   credits() {
@@ -182,8 +183,13 @@ export class UI {
     set('hp', Math.ceil(me.hp), (v) => { $('b', E.vital).textContent = v; for (const e of E.vital.querySelectorAll('.hp i, .hp u')) e.style.transform = `scaleX(${v / BODY.hp})`; E.vital.classList.toggle('low', v <= 35) }); set('ar', Math.ceil(me.armor), (v) => { $('span', E.vital).textContent = v || ''; $('.ar i', E.vital).style.transform = `scaleX(${v / BODY.armor})` })
     set('mag', me.gun + me.mag, () => { const v = me.mag; $('b', E.ammo).textContent = w.mag ? v : ''; $('span', E.ammo).textContent = w.mag ? '/ ' + w.mag : ''; E.ammo.classList.toggle('bare', !w.mag); if (!w.mag) return E.ammo.classList.remove('low', 'empty'); E.ammo.classList.toggle('low', v <= w.mag * 0.28 && v > 0); E.ammo.classList.toggle('empty', !v) })
     const bag = state.rd?.bomb.st === 'held' && state.rd.bomb.id === me.id; set('gun', me.load + me.gun + bag, () => { $('small', E.ammo).textContent = w.mag || w.light ? w.name : ''; $('.slots', E.ammo).innerHTML = [...me.load, bag && 'c4'].map((g, i) => !g ? '' : `<i class="${i === me.cur ? 'on' : ''}"><kbd>${i + 1}</kbd>${g === 'c4' ? BAG : icon(g)}</i>`).join('') })
+    // 声音格：现在的动静能传多远（见 core/noise.js），静步时写明；旁边的细条是冲刺的体力
+    const mv = Math.hypot(me.vel[0], me.vel[2]) > 0.6 && me.ground, hush = mv && !view.loud, lv = !me.alive ? 0 : view.loud ? 1 + (view.loud > 18) + (view.loud > 24) + (view.loud > 31) : 0
+    set('nl', (hush ? 'h' : mv || lv ? 'm' : '') + lv, () => { E.stance.className = [mv || lv ? 'on' : '', hush ? 'hush' : '', 'n' + lv].join(' '); $('span', E.stance).textContent = hush ? s('hush') : '' })
+    const wind = Math.round((me.dash ?? RUN.dashT) / RUN.dashT * 50) / 50; set('wd', wind, (v) => { E.stance.classList.toggle('tired', v < 1); $('u b', E.stance).style.transform = `scaleX(${v})`; $('u', E.stance).classList.toggle('low', v < 0.25) })
+    const hot = w.heat ? Math.round((me.over ? me.over / w.heat.lock : me.heat) * 50) / 50 : 0; set('ht', [hot, !!me.over].join(), () => { const h = $('em', E.ammo); h.className = me.over ? 'over' : hot > w.heat?.warn ? 'warm' : ''; h.style.visibility = hot ? '' : 'hidden'; $('i', h).style.transform = `scaleX(${hot})` })
     const rel = me.reloadT > 0, low = !rel && me.alive && w.mag && me.mag <= Math.min(5, w.mag * 0.25)
-    set('note', rel ? 1 : low ? 2 : 0, (v) => { E.note.hidden = !v; $('span', E.note).textContent = v === 1 ? s('reloading') : s('low'); $('.r', E.note).hidden = v !== 1 }); if (rel) $('.r i', E.note).style.transform = `scaleX(${w.shell ? (me.mag + 1 - me.reloadT / w.shell.each) / w.mag : 1 - me.reloadT / w.reload})`
+    set('note', me.over && w.heat ? 3 : rel ? 1 : low ? 2 : 0, (v) => { E.note.hidden = !v; $('span', E.note).textContent = v === 3 ? s('hot') : v === 1 ? s('reloading') : s('low'); $('.r', E.note).hidden = v !== 1 }); if (rel) $('.r i', E.note).style.transform = `scaleX(${w.shell ? (me.mag + 1 - me.reloadT / w.shell.each) / w.mag : 1 - me.reloadT / w.reload})`
     // 准星：间隙就是真实散布
     const show = me.alive && settings.showCross && (view.ads < 0.5 || (opt.xAds && !w.scope)); set('xs', show, (v) => { E.cross.style.display = v ? '' : 'none' })
     const sc = me.alive && w.scope && view.ads > 0.72 ? w.scope : 0; set('sc', sc, (v) => { E.scope.hidden = !v; E.scope.className = 's' + v })

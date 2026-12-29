@@ -90,6 +90,8 @@ export class BombUI {
   }
   _map(me, eye, state, team, marks) {
     const c = this.el.map, g = c.getContext('2d'), k = this.mk, [sx, sz] = this.sz, X = (p) => (p[0] + sx / 2) * k, Y = (p) => (p[2] + sz / 2) * k, B = state.rd.bomb; g.clearRect(0, 0, c.width, c.height); g.drawImage(this.base, 0, 0)
+    // 自己刚才的动静能传多远：圈里的敌人在空地上听得到，隔着墙要近一些。静步时没有圈
+    const N = this.noise; if (N?.t > 0 && eye.alive) { const u = Math.min(1, N.t / 0.4), shot = N.far > 34 * 1.3; g.save(); g.beginPath(); g.arc(X(eye.pos), Y(eye.pos), N.far * k * (1 - 0.06 * u), 0, 7); g.globalAlpha = u * (shot ? 0.35 : 0.8); g.lineWidth = k * 0.7; g.strokeStyle = '#fff3e2'; g.setLineDash([k * 2.4, k * 1.8]); g.stroke(); if (!shot) { g.globalAlpha = u * 0.10; g.fillStyle = '#fff3e2'; g.fill() } g.restore() }
     const arrow = (p, col, r) => { g.save(); g.translate(X(p.pos), Y(p.pos)); g.rotate(-p.yaw); g.beginPath(); g.moveTo(0, -r * 1.35); g.lineTo(r * 0.95, r * 0.9); g.lineTo(0, r * 0.4); g.lineTo(-r * 0.95, r * 0.9); g.closePath(); g.fillStyle = col; g.fill(); g.lineWidth = k * 0.5; g.strokeStyle = 'rgba(10,12,15,.85)'; g.stroke(); g.restore() }
     const dot = (p, col, r) => { g.beginPath(); g.arc(X(p), Y(p), r, 0, 7); g.fillStyle = col; g.fill(); g.lineWidth = k * 0.5; g.strokeStyle = 'rgba(10,12,15,.85)'; g.stroke() }
     for (const q of team.seen(2.5)) dot(q.pos, `rgba(255,86,66,${Math.max(0.35, 1 - q.age / 2.5)})`, k * 1.9)
