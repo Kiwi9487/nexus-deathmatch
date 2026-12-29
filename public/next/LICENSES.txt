@@ -166,6 +166,8 @@ THE SOFTWARE.
    - From OpenGameArt: MedicineStorm (weapon impacts), Thimras (park ambiences, metal footsteps on concrete), Zane Little Music
      (bone breaks), bart (heartbeat), themightyglider (camera), Musheran (foghorn), isaiah658 (birds), RandomMind (waves),
      Fantozzi (stone and sand footsteps), "68 workshop sounds" (scrapes); collected at https://github.com/zuujis-cc0
+   - Snow map: Kenney (snow and concrete footsteps, glass impacts), Fantozzi (sand and stone footsteps), and from OpenGameArt the
+     avalanche minigame sounds, metal footsteps on concrete, wind ambiences and water drops, from the two collections linked here
    - Five-kill run (drums, timpani, anvil, tubular bells, piano, brass, cymbals): VSCO 2 Community Edition by Versilian Studios
      (https://github.com/sgossner/VSCO-2-CE)
    - From Freesound: squashy555 (seagull on beach), richardemoore (waves on the shore)
