@@ -26,6 +26,4 @@ export function bomb() {
     ['lamp', [block(0.010, 0.010, 0.010, 0.046, 0.052, 0.034, 0.003)], mat(0x300000, 0.3, 0, 1.4)],
   ])
 }
-/* 刀的占位模型 */
-function knife() { return pack([['blade', [block(0.004, 0.026, 0.17, 0, 0.006, -0.115, 0.0012)], mat(0x9aa0a4, 0.28, 1)], ['guard', [block(0.012, 0.044, 0.010, 0, 0.002, -0.026, 0.002)], mat(0x1a1b1c, 0.5, 0.6)], ['handle', [block(0.022, 0.030, 0.115, 0, 0, 0.036, 0.007)], mat(0x141516, 0.85)]]) }
-export const PROPS = { c4: bomb, knife }
+export const PROPS = { c4: bomb }

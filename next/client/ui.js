@@ -15,8 +15,7 @@ import { imageUrl, url } from './assets.js'
 const $ = (q, r = document) => r.querySelector(q)
 const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const BAG = '<svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M4 8h16v11H4z"/><path fill="#14120f" d="M6.500 10.500h6v3h-6zM14.500 10.500h3v1.600h-3zM14.500 13.200h3v1.600h-3zM6.500 15.600h11v1.200h-11z"/><path fill="none" stroke="currentColor" d="M8 8V5h2v3M14 8V3.600h2V8"/></svg>'
-const KNIFE = '<svg class="gi" viewBox="0 0 64 20" aria-hidden="true"><path fill="currentColor" d="M2 11 33 4q3-.6 4 1.6L38.4 9 60 8.2q2 0 2 2v2.4q0 2-2 2L38 14l-1.2 2.6-3-1L33 13q-18 1.600-31-2z"/></svg>'
-const icon = (id) => id === 'knife' ? KNIFE : `<img class="gi" src="${imageUrl(`gun/${id}.webp`)}" alt="${WEAPONS[id].name}" draggable="false">`
+const icon = (id) => `<img class="gi" src="${imageUrl(`gun/${id}.webp`)}" alt="${WEAPONS[id].name}" draggable="false">`
 const HEAD = '<svg class="hd" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.5v4M10 14.5v4M1.5 10h4M14.5 10h4"/><circle cx="10" cy="10" r="5.6"/><circle class="f" cx="10" cy="10" r="2.1"/></svg>'
 /* 击杀徽记：一枚枪矛，每多一杀往外展开一层翼；左右两面一亮一暗，像切面的金属 */
 const wing = (k, a, b) => ['', 'scale(-1 1)'].map((t) => `<g transform="${t}"><g class="w w${k}"><path class="${t ? 'l' : 'd'}" d="${a}"/><path class="${t ? 'd' : 'l'}" d="${b}"/></g></g>`).join('')
@@ -118,7 +117,7 @@ export class UI {
   // 不用 i18n 的 setLanguage：它会改写原版的存档
   lang(v) { settings.lang = v; savePrefs(); window.dispatchEvent(new Event('nexus-language-change')); this.cache = {}; if (!this.el.picks.hidden) this._load(); this.menu(this.view === 'menu' || this.from === 'menu' ? undefined : false); if (this.view !== 'menu') this.settings(this.from) }
   /* 按键一览：显示玩家自己绑定的键 */
-  _bound() { const n = (a) => binds[a].filter(Boolean).slice(0, 1).map((c) => keyName(c, settings.lang)).join(''), g = (...l) => l.map(n).filter(Boolean); return [[g('fwd', 'left', 'back', 'right'), s('mv')], [g('fire', 'aim'), s('fa')], [g('sprint'), s('sp')], [g('crouch'), s('cr')], [g('jump'), s('jp')], [g('slot1', 'slot2', 'swap'), s('sw')], [g('arms'), s('ar')], [g('reload'), s('rl')]] }
+  _bound() { const n = (a) => binds[a].filter(Boolean).slice(0, 1).map((c) => keyName(c, settings.lang)).join(''), g = (...l) => l.map(n).filter(Boolean); return [[g('fwd', 'left', 'back', 'right'), s('mv')], [g('fire', 'aim'), s('fa')], [g('sprint'), s('sp')], [g('crouch'), s('cr')], [g('jump'), s('jp')], [g('slot1', 'slot2', 'slot3', 'swap'), s('sw')], [g('arms'), s('ar')], [g('reload'), s('rl')]] }
   _keys(list) { return list.map(([a, b]) => `<div><dt>${a.map((k) => `<kbd>${k}</kbd>`).join('')}</dt><dd>${b}</dd></div>`).join('') }
   close() { if (this.from === 'end' && this.view === 'arsenal') { this.shown = null; return this.on.again() } this.el.panel.hidden = true; this.shown = null; if (this.from === 'menu' || this.view === 'credits') { this.view = 'menu'; this.menu() } }
   credits() {
@@ -149,8 +148,8 @@ export class UI {
     set('mn', [place, !me.kills, settings.lang].join(), () => { $('.me small', E.top).textContent = s('place', { n: place }); E.top.classList.toggle('lead', place === 1 && me.kills > 0); $('small', E.clock).textContent = s('first', { n: MATCH.firstTo }) }); set('fn', top.name, (v) => { $('.foe small', E.top).textContent = v })
     const t = Math.ceil(state.timeLeft); set('t', t, (v) => { $('b', E.clock).textContent = `${v / 60 | 0}:${String(v % 60).padStart(2, '0')}` })
     set('hp', Math.ceil(me.hp), (v) => { $('b', E.vital).textContent = v; for (const e of E.vital.querySelectorAll('.hp i, .hp u')) e.style.transform = `scaleX(${v / BODY.hp})`; E.vital.classList.toggle('low', v <= 35) }); set('ar', Math.ceil(me.armor), (v) => { $('span', E.vital).textContent = v || ''; $('.ar i', E.vital).style.transform = `scaleX(${v / BODY.armor})` })
-    set('mag', me.gun + me.mag, () => { const v = me.mag; $('b', E.ammo).textContent = w.mag ? v : ''; $('span', E.ammo).textContent = w.mag ? '/ ' + w.mag : ''; if (!w.mag) return E.ammo.classList.remove('low', 'empty'); E.ammo.classList.toggle('low', v <= w.mag * 0.28 && v > 0); E.ammo.classList.toggle('empty', !v) })
-    const bag = state.rd?.bomb.st === 'held' && state.rd.bomb.id === me.id; set('gun', me.load + me.gun + bag, () => { $('small', E.ammo).textContent = w.mag ? w.name : ''; $('.slots', E.ammo).innerHTML = [...me.load, bag && 'c4'].map((g, i) => !g ? '' : `<i class="${i === me.cur ? 'on' : ''}"><kbd>${i + 1}</kbd>${g === 'c4' ? BAG : icon(g)}</i>`).join('') })
+    set('mag', me.gun + me.mag, () => { const v = me.mag; $('b', E.ammo).textContent = w.mag ? v : ''; $('span', E.ammo).textContent = w.mag ? '/ ' + w.mag : ''; E.ammo.classList.toggle('bare', !w.mag); if (!w.mag) return E.ammo.classList.remove('low', 'empty'); E.ammo.classList.toggle('low', v <= w.mag * 0.28 && v > 0); E.ammo.classList.toggle('empty', !v) })
+    const bag = state.rd?.bomb.st === 'held' && state.rd.bomb.id === me.id; set('gun', me.load + me.gun + bag, () => { $('small', E.ammo).textContent = w.mag || w.light ? w.name : ''; $('.slots', E.ammo).innerHTML = [...me.load, bag && 'c4'].map((g, i) => !g ? '' : `<i class="${i === me.cur ? 'on' : ''}"><kbd>${i + 1}</kbd>${g === 'c4' ? BAG : icon(g)}</i>`).join('') })
     const rel = me.reloadT > 0, low = !rel && me.alive && w.mag && me.mag <= Math.min(5, w.mag * 0.25)
     set('note', rel ? 1 : low ? 2 : 0, (v) => { E.note.hidden = !v; $('span', E.note).textContent = v === 1 ? s('reloading') : s('low'); $('.r', E.note).hidden = v !== 1 }); if (rel) $('.r i', E.note).style.transform = `scaleX(${w.shell ? (me.mag + 1 - me.reloadT / w.shell.each) / w.mag : 1 - me.reloadT / w.reload})`
     // 准星：间隙就是真实散布

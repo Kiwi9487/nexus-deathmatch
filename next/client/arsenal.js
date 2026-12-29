@@ -28,8 +28,8 @@ export const LOOK = {
   m91: { sight: 0.035, z: -0.1, hip: [-0.02, 0.026, 0.03], muzzle: [0, 0, -0.708], eject: [0.016, 0.014, -0.03], bolt: 0, kick: 3, shell: 1.2, sup: { p: [-0.038, -0.100, -0.13] }, mag: { axis: DOWN, gate: 0.055, p: [-0.045, -0.135, 0.02] }, cycle: { kind: 'bolt', part: 'bolt', travel: 0.075, knob: [0.086, -0.032, 0.013], t: [0.30, 0.92] } },
   s20: { rack: { at: [-0.084, 0.033, -0.08], travel: 0.07, part: 'charge' }, hold: 1, sight: 0.0760, z: -0.11, muzzle: [0, 0, -0.688], eject: [0.024, 0.005, -0.041], bolt: 0.06, kick: 2.2, shell: 1.2, sup: { p: [-0.040, -0.092, -0.17] }, mag: { axis: DOWN, gate: 0.045, p: [-0.045, -0.182, 0.045] } },
   h2: { rack: { at: [-0.075, -0.075, 0.035], travel: 0, part: 'catch' }, hold: 1, sight: 0.0727, z: -0.18, muzzle: [0, 0, -0.564], eject: [0.021, 0.004, -0.036], bolt: 0.055, kick: 0.95, sup: { p: [-0.039, -0.098, -0.145] }, mag: { axis: DOWN, gate: 0.045, p: [-0.075, -0.215, 0.05] }, reticle: [1, 0.55, 0.08] },
-  // 不是枪的东西：prop 表示模型由 props.js 搭出来
-  knife: { prop: true, sight: 0, z: -0.3, muzzle: [0, 0, -0.2], eject: null, bolt: 0, kick: 0, hip: [0.02, 0.01, 0.02], sup: { kind: 'cup' }, shellAt: [0, 0, 0], pistol: true },
+  // 不是枪的东西：prop 表示模型由 props.js 搭出来；刀的动作在 blade.js
+  knife: { knife: true, sight: 0, z: 0, muzzle: [0, 0, -0.17], kick: 0, sup: {}, grip: 'saber' },
   c4: { prop: true, both: true, sight: 0, z: -0.3, muzzle: [0, 0, -0.1], eject: null, bolt: 0, kick: 0, hip: [-0.116, -0.075, -0.105], view: [0, 0, 0, 0, 0, 0], sup: { kind: 'carry' }, grip: { p: [0.158, -0.050, 0.105], f: [-0.22, 0.10, -0.97], n: [-0.72, 0.68, 0.10], fingers: [[0.35, 0.55, 0.35], [0.42, 0.62, 0.4], [0.5, 0.7, 0.4], [0.55, 0.75, 0.45]], thumb: [0.15, 0.35, 0.35, 0.15] }, shellAt: [0, 0, 0], pistol: true },
 }
 
