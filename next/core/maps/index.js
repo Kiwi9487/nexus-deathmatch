@@ -9,7 +9,7 @@ import harbor from './harbor.js'
 import oldtown from './oldtown.js'
 import yard from './yard.js'
 
-const fit = (id) => (FIT[id] || []).map(([x, y, z, a, b, c, mat]) => ({ c: [x, y, z], h: [a, b, c], mat, fit: true }))      // 顶棚、横梁、屋檐这些补上的碰撞
+const fit = (id) => (FIT[id] || []).map(([x, y, z, a, b, c, mat, grab]) => ({ c: [x, y, z], h: [a, b, c], mat, fit: !grab }))      // 顶棚、横梁、屋檐这些补上的碰撞
 const map = (id, m, climbY, look, sound, menu, enemies, crowd) => ({ ...m, colliders: [...m.colliders, ...fit(id)], climbY, view: { ...m.view, ...look }, sound, menu, enemies, crowd })
 export const MAPS = {
   harbor: map('harbor', harbor, 5.3, { fog: [0.95, 0.86, 0.74, 0.0018], ambient: 1.4, wet: 0.34, rays: 0.26, lit: 0.12 },

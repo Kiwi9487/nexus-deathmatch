@@ -1,5 +1,5 @@
 /* 自动跑图：让一个“探路的人”用真实的移动规则跑遍整张地图（走、跑、跳、滑铲、攀爬，专挑没去过的地方），每一刻都查两件事：
- *   穿模：眼睛、胸口走过的线段有没有穿过地图上看得见的面
+ *   穿模：眼睛、胸口、小腿走过的线段有没有穿过地图上看得见的面
  *   瞬移：一刻之内挪动的距离有没有超过身体能达到的速度
  * 用法：node test/clip.mjs [地图，默认全部] [秒数，默认每张 25] [随机种子]。发现问题就列出位置并以 1 退出。 */
 import fs from 'node:fs'
@@ -89,7 +89,7 @@ export async function check(id, L, mesh, secs = 25, seed = 1, up = 0) {
       const q = p.pos, h = Math.hypot(q[0] - a[0], q[2] - a[2]), up = q[1] - a[1]
       if (!climb && !p.climb && h > Math.max(sp, 3) * DT + 0.12) { jumps.push([h, `${at(a)} → ${at(q)}${p.ground ? '' : ' 空中'}`]); far = Math.max(far, h) }
       if (up > MOVE.stepH + 0.05 && !climb) jumps.push([up, `${at(a)} → ${at(q)} 向上`])
-      for (const [n, y0, y1] of [['眼睛', e, eyeHeight(p)], ['胸口', e * 0.72, eyeHeight(p) * 0.72]]) {
+      for (const [n, y0, y1] of [['眼睛', e, eyeHeight(p)], ['胸口', e * 0.72, eyeHeight(p) * 0.72], ['小腿', 0.42, 0.42]]) {
         const f = hit([a[0], a[1] + y0, a[2]], [q[0], q[1] + y1, q[2]]); if (!f) continue
 const q0 = mesh.part(f[2]), o = through.get(q0.id) || { n: 0, who: new Set(), part: q0, pos: at(q), climb: 0 }; o.n++; o.who.add(n); if (climb) o.climb++; through.set(q0.id, o)
       }
