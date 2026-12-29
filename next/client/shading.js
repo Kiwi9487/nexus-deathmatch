@@ -179,7 +179,12 @@ vec3 nxAmbient(vec3 n){
   #else
   vec3 e = vec3(0.4);
   #endif
-  return e * nxAmb * (1.0 + 0.5 * exp(-9.0 * dot(e, vec3(0.3, 0.55, 0.15))));      // 烘焙只算了有限几次反弹，最暗的角落补回后面那些次
+  #ifdef NX_PROBE
+  const float up = 1.2;      // 人多补一点：站在拱廊、门洞里也要看得出五官和装备，不是一团黑
+  #else
+  const float up = 0.5;
+  #endif
+  return e * nxAmb * (1.0 + up * exp(-9.0 * dot(e, vec3(0.3, 0.55, 0.15))));      // 烘焙只算了有限几次反弹，最暗的角落补回后面那些次
 }
 #ifndef NX_PROBE
 float nxContact(){

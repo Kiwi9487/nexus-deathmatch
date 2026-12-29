@@ -63,7 +63,7 @@ void main(){
   if (gl > 0.0) {      // 玻璃：每块略有倾斜，映着天；有几间亮着灯
     vec3 cell = vec3(floor(vU * vec2(4.0, 3.0)), floor(dot(floor(vP.xz / 23.0), vec2(1.0, 17.0)))); vec3 g = normalize(N + T * (hs(cell) - 0.5) * 0.05 + B * (hs(cell + 3.1) - 0.5) * 0.05), rr = reflect(v, g); float fr = 0.06 + 0.94 * pow(1.0 - max(dot(-v, g), 0.0), 5.0);
     vec3 sk = rr.y > 0.0 ? nxSky(normalize(rr), 0.0) : mix(nxSky(normalize(vec3(rr.x, 0.03, rr.z)), 0.0), up * 0.12, (1.0 - smoothstep(-0.12, 0.0, rr.y))); sk = min(sk, vec3(6.0)) * (0.35 + 0.65 * oc) + S * 30.0 * smoothstep(0.9975, 0.9996, dot(rr, sun)) * min(s, 1.0);
-    vec3 room = vec3(0.012, 0.014, 0.017) + E * 0.018 + step(hs(cell + 7.7), nxLit * 0.8) * vec3(1.0, 0.60, 0.27) * (0.55 + 0.6 * hs(cell + 1.3)); o = mix(o, room * (1.0 - fr) + sk * fr * 1.15, gl);
+    vec3 room = vec3(0.012, 0.014, 0.017) + E * 0.018 + step(hs(cell + 7.7), nxLit * mix(0.45, 0.8, smoothstep(0.1, 0.4, nxLit))) * vec3(1.0, 0.60, 0.27) * (0.55 + 0.6 * hs(cell + 1.3)) * smoothstep(-0.12, 0.4, nxLit); o = mix(o, room * (1.0 - fr) + sk * fr * 1.15, gl);
   } else o += nxSky(normalize(vec3(r.x, abs(r.y) + 0.12, r.z)), 0.0) * f5 * 0.22 * oc;
   `}
   // 空气透视：先蒙上一层本地的空气色，再慢慢融进它身后的天边
