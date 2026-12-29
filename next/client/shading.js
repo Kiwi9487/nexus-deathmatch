@@ -179,7 +179,7 @@ vec3 nxAmbient(vec3 n){
   #else
   vec3 e = vec3(0.4);
   #endif
-  return e * nxAmb;
+  return e * nxAmb * (1.0 + 0.5 * exp(-9.0 * dot(e, vec3(0.3, 0.55, 0.15))));      // 烘焙只算了有限几次反弹，最暗的角落补回后面那些次
 }
 #ifndef NX_PROBE
 float nxContact(){
@@ -307,7 +307,10 @@ vec3 nxRoom = vec3(0.0);
 const DIR = THREE.ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
   `getDirectionalLightInfo( directionalLight, directLight );
-   directLight.color *= nxSunVis(nxGN, dot(nxGN, nxSunW));`)
+   directLight.color *= nxSunVis(nxGN, dot(nxGN, nxSunW));
+   #ifdef NX_SURF      // 阳光擦着墙照过来时，砖缝和石头的坑洼里照不进光
+   { float o = clamp(dot(nxWN, nxGN), 0.0, 1.0); directLight.color *= clamp(max(dot(nxWN, nxSunW), 0.0) * 1.15 + 2.0 * o * o - 1.0, 0.0, 1.0); }
+   #endif`)
 
 const MAPS = `
 #if defined( RE_IndirectDiffuse )
@@ -333,6 +336,9 @@ const MAPS = `
     #endif
     nxOcc = clamp(dot(mix(nxE, l * o, 0.6), vec3(0.3, 0.5, 0.2)) * NX_SPEC, 0.02, 1.0); nxR = mix(nxR, l * o * 1.2 / nxOcc, 0.75 * smoothstep(0.3, 0.85, material.roughness));
   }
+  #endif
+  #ifdef NX_SURF      // 粗糙的面映出的是身边的墙和地，不是远处的天，背阴处才不会整片发蓝
+  nxR = mix(nxR, nxE * 1.2 / nxOcc, 0.6 * smoothstep(0.4, 0.85, material.roughness));
   #endif
   #ifdef NX_GORE
   nxR = mix(nxR, vec3(dot(nxR, vec3(0.3, 0.55, 0.15))) * vec3(1.0, 0.93, 0.92), nxGoreK * 0.85);      // 血面上映出的天光不带蓝，否则整滩发紫
@@ -492,6 +498,7 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
   mat.defines = { ...mat.defines, NX_TAPS: taps, NX_SPEC: spec.toFixed(2), [{ lightmap: 'NX_LIGHTMAP', vertex: 'NX_VERTEX_IRR', probe: 'NX_PROBE' }[mode]]: '' }
   if (rim) mat.defines.NX_RIM = ''
   if (wet) mat.defines.NX_WET = ''
+  if (surface && mode !== 'probe') mat.defines.NX_SURF = ''
   if (slab >= 0) mat.defines.NX_SLAB = slab
   if (bay) mat.defines.NX_BAY = ''
   if (wet && ssr) mat.defines.NX_SSR = ''
