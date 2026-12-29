@@ -6,13 +6,13 @@ import { clamp, wrap } from '../core/math.js'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0)
 const ease = (t, a, b) => { const k = clamp((t - a) / (b - a), 0, 1); return k * k * (3 - 2 * k) }
-export const LEAVE = 1.05, FLY = 0.8, INSIDE = LEAVE + FLY                                  // 什么时候离开自己，飞多久，什么时候到
-const FAR = 2.9, NEAR = 1.15
+export const LEAVE = 1.0, FLY = 1.0, INSIDE = LEAVE + FLY                                  // 什么时候离开自己，飞多久，什么时候到
+const FAR = 3.2, NEAR = 1.15
 
 export class DeathCam {
   /* body：尸体；killer：击杀者，没有就是 null；dir：子弹飞行方向；head：是否被爆头 */
   start(cam, body, killer, dir, head, world) {
-    Object.assign(this, { t: 0, lost: false, u: 0, dark: 0, world, body, head, killer: killer?.id ?? null, from: cam.position.clone(), q0: cam.quaternion.clone(), side: 0, path: null, turn: 0, exit: null })
+    Object.assign(this, { t: 0, lost: false, u: 0, dark: 0, world, body, head, killer: killer?.id ?? null, from: cam.position.clone(), q0: cam.quaternion.clone(), side: 0, arc: undefined, gap: undefined, exit: null })
     // 被打的一瞬间视线朝子弹飞行方向甩一下
     const r = V(1, 0, 0).applyQuaternion(this.q0), f = V(0, 0, -1).applyQuaternion(this.q0), pel = body.P.pel.p
     this.jerk = [clamp(-(dir[0] * f.x + dir[2] * f.z), -1, 1) * (head ? 0.55 : 0.22), clamp(dir[0] * r.x + dir[2] * r.z, -1, 1) * (head ? 0.4 : 0.2)]
@@ -28,9 +28,9 @@ export class DeathCam {
   /* 倒下以后看哪儿最清楚：不同方位和高度都试一遍，取离得开、又不用大转弯的。实在没地方就留在自己头部的高度往下看，那里一定是空的 */
   _spot(p) {
     let best = null, score = -Infinity
-    for (const up of [0.62, 0.95, 1.3]) for (const o of [0.3, -0.3, 0.9, -0.9, 1.6, -1.6, 2.4, -2.4, Math.PI]) {
+    for (const up of [0.42, 0.62, 0.95, 1.3]) for (const o of [0.3, -0.3, 0.9, -0.9, 1.6, -1.6, 2.4, -2.4, Math.PI]) {
       const a = this.back + o, d = V(Math.sin(a) * Math.cos(up), Math.sin(up), Math.cos(a) * Math.cos(up)), l = this._free(p, p.clone().addScaledVector(d, FAR)); if (l < NEAR) continue
-      const to = p.clone().addScaledVector(d, l), way = this._free(this.from, to, 0.12) >= this.from.distanceTo(to) - 0.05, s = l - Math.abs(o) * 0.22 - (up - 0.62) * 0.9 - (way ? 0 : 2.5); if (s > score) { score = s; best = d.clone() }
+      const to = p.clone().addScaledVector(d, l), way = this._free(this.from, to, 0.12) >= this.from.distanceTo(to) - 0.05, s = (l + this._free(p, p.clone().addScaledVector(d, FAR), 0.75)) / 2 - Math.abs(o) * 0.22 - Math.abs(up - 0.5) * 2.2 - (way ? 0 : 2.5); if (s > score) { score = s; best = d.clone() }
     }
     return best || V().subVectors(this.from, p).setY(Math.max(1.35, this.from.y - p.y)).normalize()
   }
@@ -50,25 +50,27 @@ export class DeathCam {
     this.last = cam.position.clone(); this.lastQ = cam.quaternion.clone(); return zoom
   }
   _look(cam, pos, see) { cam.position.copy(pos); cam.up.copy(UP); cam.lookAt(see); cam.rotation.reorder('YXZ') }
-  /* 2) 飞向击杀者。eye 是他的眼睛，rot 是他的视线 */
+  /* 2) 飞向击杀者。eye 是他的眼睛，rot 是他的视线。
+   * 机位用「离他多远、在他哪个方位」来算：先拉近，再匀匀地绕半圈到他脑后，最后推进眼睛。镜头一直看着他，所以到了脑后，视线自然就和他一致 */
   _fly(cam, pos, see, eye, rot, x) {
     const u = this.u = clamp(x, 0, 1); if (u >= 1) { cam.position.copy(eye); return }                    // 到了：镜头就是他的眼睛
-    const f = V(-Math.sin(rot.y), 0, -Math.cos(rot.y)), r = V(Math.cos(rot.y), 0, -Math.sin(rot.y))
-    if (!this.side) {                                                                                    // 从哪边绕：本来就在哪边、哪边空就走哪边
-      const d = V().subVectors(pos, eye), s = Math.sign(d.dot(r)) || 1, room = (q) => this._free(eye, eye.clone().addScaledVector(r, q * 0.85).addScaledVector(f, 0.2), 0.15); this.side = room(s) > 0.5 || room(s) >= room(-s) ? s : -s
-      this.blind = this._free(pos, eye, 0.05) < pos.distanceTo(eye) - 0.7; this.via = this.blind && this._free(this.from, eye, 0.05) >= this.from.distanceTo(eye) - 0.7 ? this.from.clone().setY(this.from.y + 0.15) : null
-      cam.up.copy(UP); cam.position.copy(pos); cam.lookAt(eye); cam.rotation.reorder('YXZ')
+    const TAU = 2 * Math.PI, back = rot.y, at = (a, r) => V(eye.x + Math.sin(a) * r, eye.y + 0.08, eye.z + Math.cos(a) * r)                    // 方位 a：0 是正南；在他脑后时正好等于他的朝向角
+    const room = (a) => this._free(eye, at(a, 1.35), 0.14), start = !this.arc
+    if (start) {
+      this.blind = this._free(pos, eye, 0.05) < pos.distanceTo(eye) - 0.7; this.via = this.blind && this._free(this.from, eye, 0.05) >= this.from.distanceTo(eye) - 0.7
+      this._look(cam, pos, see); this.see0 = [cam.rotation.y, cam.rotation.x]
     }
-    const s = this.side, near = (v) => { const l = this._free(eye, v, 0.12), d = V().subVectors(v, eye), n = d.length(); return eye.clone().addScaledVector(d, Math.min(1, l / n)) }
-    const P1 = near(eye.clone().addScaledVector(r, s * 0.62).addScaledVector(f, 0.35).add(V(0, 0.10, 0))), P2 = near(eye.clone().addScaledVector(f, -0.55).addScaledVector(r, s * 0.26).add(V(0, 0.09, 0)))
-    // 前七成时间到他身侧，然后绕到脑后，再推进眼睛
-    const w = u * u * (3 - 2 * u), A = 0.66, pts = this.via ? [pos, this.via, P1, P2, eye] : [pos, P1, P2, eye], at = this.via ? [0, 0.22, A, 0.84, 1] : [0, A, 0.84, 1]; let i = 0; while (i < at.length - 2 && w > at[i + 1]) i++
-    const g = (w - at[i]) / (at[i + 1] - at[i]), m = (n) => (n <= 0 || n >= pts.length - 1 ? V() : V().subVectors(pts[n + 1], pts[n - 1]).divideScalar(at[n + 1] - at[n - 1])), h = at[i + 1] - at[i], lim = (v, d) => { const n = v.length(), q = d * 2.2; return n > q ? v.multiplyScalar(q / n) : v }, seg = pts[i].distanceTo(pts[i + 1])
-    const m0 = lim(m(i).multiplyScalar(h), seg), m1 = lim(m(i + 1).multiplyScalar(h), seg), g2 = g * g, g3 = g2 * g, p = V().addScaledVector(pts[i], 2 * g3 - 3 * g2 + 1).addScaledVector(m0, g3 - 2 * g2 + g).addScaledVector(pts[i + 1], -2 * g3 + 3 * g2).addScaledVector(m1, g3 - g2)
-    // 视线：先从自己身上抬起来看向击杀者，经过他身边时顺着他的方向转过去；左右只往一个方向转，不会翻跟头
-    const look = eye.clone().add(V(0, -0.08, 0)); this._look(cam, p, see.clone().lerp(look, ease(u, 0, 0.32))); const y0 = cam.rotation.y, x0 = cam.rotation.x, d = wrap(rot.y - y0), way = Math.abs(d) > 1.9 ? (Math.sign(d) === s ? d : d + s * 2 * Math.PI) : d, q = ease(u, 0.42, 0.97)
-    if (this.y1 === undefined || q === 0) this.y1 = y0; if (q > 0) { this.turn ||= Math.abs(way) > 1.9 ? s : Math.sign(way) || s; let e = wrap(rot.y - this.y1); if (Math.abs(e) > 1.9 && Math.sign(e) !== this.turn) e += this.turn * 2 * Math.PI; cam.rotation.set(x0 + (rot.x - x0) * q, this.y1 + e * q, 0, 'YXZ') }
-    this.dark = this.blind && !this.via ? Math.sin(clamp((u - 0.08) / 0.6, 0, 1) * Math.PI) : 0                                    // 中间隔着墙：穿过去的那一段压暗
+    const base = this.via ? pos.lerp(V(this.from.x, this.from.y + 0.15, this.from.z), ease(u, 0, 0.3)) : pos, dx = base.x - eye.x, dz = base.z - eye.z, D = Math.hypot(dx, dz), a0 = Math.atan2(dx, dz)
+    if (start) {                                                                                         // 往哪边绕：哪边空就走哪边，差不多就走近的
+      const d = wrap(back - a0), sum = (s) => { let n = 0; for (let i = 1; i < 6; i++) n += room(a0 + s * Math.abs(wrap(back - a0) * s < 0 ? TAU - Math.abs(d) : d) * i / 6); return n - Math.abs(wrap(back - a0) * s < 0 ? TAU - Math.abs(d) : d) * 0.9 }
+      this.side = sum(1) > sum(-1) ? 1 : -1; this.arc = wrap(back - a0); if (Math.sign(this.arc) !== this.side && Math.abs(this.arc) > 0.05) this.arc += this.side * TAU
+    }
+    let arc = wrap(back - a0); arc += Math.round((this.arc - arc) / TAU) * TAU; this.arc = arc            // 他转身时接着算，不会忽然改道
+    const a = a0 + arc * ease(u, 0.2, 0.98), far = D + (1.15 - D) * ease(u, 0, 0.6), free = room(a); this.gap = this.gap === undefined ? free : this.gap + (free - this.gap) * 0.25
+    const r = (far + (Math.min(far, this.gap) - far) * ease(u, 0.2, 0.6)) * (1 - ease(u, 0.66, 1)), h = (base.y - eye.y) * (1 - ease(u, 0, 0.5)) + 0.1 * Math.sin(clamp((u - 0.2) / 0.8, 0, 1) * Math.PI)
+    cam.position.set(eye.x + Math.sin(a) * r, eye.y + h, eye.z + Math.cos(a) * r); const k = ease(u, 0, 0.4), tilt = ease(u, 0.45, 0.95), down = Math.atan2(-h - 0.05, Math.max(0.5, r))
+    cam.rotation.set((this.see0[1] + (down - this.see0[1]) * k) * (1 - tilt) + rot.x * tilt, a + wrap(this.see0[0] - a) * (1 - k), 0, 'YXZ')
+    this.dark = this.blind && !this.via ? Math.sin(clamp((u - 0.08) / 0.6, 0, 1) * Math.PI) : 0           // 中间隔着墙：穿过去的那一段压暗
   }
   /* 3) 看着看着击杀者也倒了：从他的位置往后上方退开 */
   _leave(dt, cam) {

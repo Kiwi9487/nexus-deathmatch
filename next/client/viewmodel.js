@@ -141,7 +141,7 @@ export class ViewModel {
   /* 复活后的无敌护膜：手和枪上也裹一层，自己看得见还剩多久 */
   shield(k) {
     if (!k && !this.film) return; const wrap = (root) => { const l = []; root.traverse((o) => { if (o.isMesh && !o.material.transparent) l.push(o) }); return l.map((o) => { const c = o.clone(false); if (o.isSkinnedMesh) c.skeleton = o.skeleton; c.material = this.film; c.renderOrder = 8; o.parent.add(c); return c }) }
-    this.film ||= shieldMaterial(this.shieldU = { value: 0 }, { swell: 0.0016, attr: 'normal' }); this.shieldU.value = k; if (k) { this.armFilm ||= wrap(this.arms); this.m.film ||= wrap(this.m.group) }
+    this.film ||= shieldMaterial(this.shieldU = { value: 0 }, { swell: 0.0016, attr: 'normal', thin: { value: 0.13 } }); this.shieldU.value = k; if (k) { this.armFilm ||= wrap(this.arms); this.m.film ||= wrap(this.m.group) }
     for (const o of [...(this.armFilm || []), ...(this.m.film || [])]) o.visible = k > 0
   }
   onShell() { this.shellBack = 1; this._jolt(0.10, 0.35, 0.5) }
