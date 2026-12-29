@@ -376,7 +376,7 @@ const breathers = (cam, me, chars) => {
 const V3 = new THREE.Vector3(), FACE = new THREE.Vector3()
 const mid = (p, t) => (!p.prev ? { ...p } : { ...p, pos: [lerp(p.prev.x, p.pos[0], t), lerp(p.prev.y, p.pos[1], t), lerp(p.prev.z, p.pos[2], t)], crouch: lerp(p.prev.crouch, p.crouch, t), ads: lerp(p.prev.ads, p.ads, t), low: lerp(p.prev.low, p.low, t), swing: p.swing && { ...p.swing, t: Math.max(0, p.swing.t - (1 - t) / 64) }, climb: p.climb && { ...p.climb, t: p.climb.t - (1 - t) / 64 }, yaw: p.prev.yaw + wrap(p.yaw - p.prev.yaw) * t, pitch: lerp(p.prev.pitch, p.pitch, t), recP: lerp(p.prev.recP, p.recP, t), recY: lerp(p.prev.recY, p.recY, t) })
 /* 自己换弹、举枪时的机械声，由手部动作在碰到零件的那一刻触发 */
-const CUE = { magout: ['magout', 0.55], magin: ['magin', 0.7], tap: ['gear', 0.5], bolt: ['bolt', 0.5], slide1: ['drop', 0.5], pump: ['pump', 0.5, 1.15], shell: ['shell', 0.6], catch: ['gear', 0.55, 1.3] }
+const CUE = { magout: ['magout', 0.55], magin: ['magin', 0.7], tap: ['gear', 0.5], bolt: ['bolt', 0.5], slide1: ['drop', 0.5], pump: ['pump', 0.5, 1.15], shell: ['shell', 0.6], lever: ['lever', 0.5], cloth: ['cloth', 0.5], click: ['dry', 0.35], twist: ['gear', 0.32, 1.3], catch: ['gear', 0.55, 1.3] }
 /* 暂停时打开“敌人描边”：请一个活着的敌人站到镜头前，改颜色和粗细马上看得到；关掉后它回到原处 */
 function model(cam) {
   const me = ses.me, i = ses.state.players.findIndex((p, k) => k && p.alive && !chars[k - 1].dead); if (i < 0 || !me.alive || innerWidth < innerHeight) return null
@@ -400,7 +400,7 @@ function battle(dt, over) {
   avatar.alive = me.alive; if (me.alive && picking) { picking = false; ui.picks(false) }
   if (five.on) { if (five.follow(dt, me.alive ? 0 : camS.dead ? dcam.t : 9)) { if (!me.alive) { camS.dead = 0; camS.y = undefined; camS.step = 0; body.revive(); body.ghost(false); ui.fallen(null); ui.blink(); stage.hurt = 0; audio.clear() } } me = five.eye() }
   const watch = me !== ses.me, m = mid(me, t), gaze = watch ? { yaw: m.yaw, pitch: m.pitch } : look
-  if (me.use) m.low = 1
+  if (me.use) m.work = five.work
   // 镜头：台阶平滑、后坐力直接作用于视线，准星指哪打哪
   camS.step = damp(camS.step + (me.ground && Math.abs(m.pos[1] - (camS.y ?? m.pos[1])) > 0.03 && Math.abs(m.pos[1] - (camS.y ?? 0)) < 0.5 ? (camS.y - m.pos[1]) : 0), 0, 14, dt); camS.y = m.pos[1]
   cam.position.set(m.pos[0], m.pos[1] + eyeHeight(m) + clamp(camS.step, -0.4, 0.4) + vm.land.x * 0.25, m.pos[2])
@@ -434,7 +434,7 @@ function battle(dt, over) {
   ses.state.players.forEach((p, i) => {
     if (!i) return
     const c = chars[i - 1]; if (show?.i === i) { c.update(show.s, real, time); c.rimU.value.w = opt.rim === 'off' ? 0 : 0.5; c.detail(3); c.root.visible = true; casters.push(c.root); return }
-    if (five.on) { const h = p === me && p.alive; if (!c.dead || h) c.root.visible = !h } c.rimU.value.set(...(five.on && five.rim(p) || RIM[opt.rim]), c.rimU.value.w); c.update(p.use?.k === 'defuse' || huddle(p, ses.state.players) ? { ...mid(p, t), low: 1 } : mid(p, t), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); const far = c.root.position.distanceTo(cam.position); c.detail(far * cam.fov / baseFov(), far < 3 || V3.copy(c.root.position).sub(cam.position).dot(cam.getWorldDirection(FACE)) > far * 0.3); if (c.root.visible) casters.push(c.root)
+    if (five.on) { const h = p === me && p.alive; if (!c.dead || h) c.root.visible = !h } c.rimU.value.set(...(five.on && five.rim(p) || RIM[opt.rim]), c.rimU.value.w); c.update(p.use || huddle(p, ses.state.players) ? { ...mid(p, t), low: p.use ? 0 : 1, work: p.use && five.work } : mid(p, t), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); const far = c.root.position.distanceTo(cam.position); c.detail(far * cam.fov / baseFov(), far < 3 || V3.copy(c.root.position).sub(cam.position).dot(cam.getWorldDirection(FACE)) > far * 0.3); if (c.root.visible) casters.push(c.root)
   })
   contacts(casters.map((r) => (r === body.root ? body : chars.find((c) => c.root === r))), cam.position); if (five.on) casters.push(...five.shadows())
   if (weather.on) weather.update(dt, cam, breathers(cam, me, chars), fx, 1, audio)

@@ -187,7 +187,7 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
       if (p.use?.k !== k) { p.use = { k, t: k === 'defuse' && B.half ? RULES.defuse / 2 : 0 }; p.reloadT = 0; ev.push({ t: k + 'ing', id: p.id, pos: [...p.pos] }) }
       p.use.t += DT
       if (k === 'plant' && p.use.t >= RULES.plant) {
-        Object.assign(B, { st: 'live', id: 0, pos: [p.pos[0] - Math.sin(p.yaw) * 0.35, p.pos[1], p.pos[2] - Math.cos(p.yaw) * 0.35], site: plant, t: RULES.fuse, half: false, by: p.id, beep: 0 }); p.use = null; hold(p, best(p))
+        Object.assign(B, { st: 'live', id: 0, pos: [p.pos[0] - Math.sin(p.yaw) * 0.35, p.pos[1], p.pos[2] - Math.cos(p.yaw) * 0.35], yaw: p.yaw, site: plant, t: RULES.fuse, half: false, by: p.id, beep: 0 }); p.use = null; hold(p, best(p))
         for (const q of state.players) if (isAtk(state, q)) pay(q, RULES.planted)
         ev.push({ t: 'planted', id: p.id, site: plant, pos: B.pos })
       } else if (k === 'defuse') {
