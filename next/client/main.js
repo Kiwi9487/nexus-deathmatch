@@ -356,6 +356,14 @@ function model(cam) {
   const off = Math.atan(Math.tan(cam.fov * RAD / 2) * innerWidth / innerHeight * 0.54), right = look.yaw - off, d = [-Math.sin(right), 0, -Math.cos(right)], o = [cam.position.x, cam.position.y - 0.5, cam.position.z], far = Math.min(3.3, ses.world.raycast(o, d, 5).t - 0.5); if (far < 1.4) return null
   const x = o[0] + d[0] * far, z = o[2] + d[2] * far; return { i, s: { ...IDLE, pos: [x, ses.world.groundAt(x, z, me.pos[1] + 0.5), z], yaw: look.yaw + Math.PI - off, gaze: null, gun: gunOf(ses.state.players[i]).id } }
 }
+/* 阵亡时手里没有枪，贴着墙时面前站不下人：这两种情况改用主菜单的镜头来预览 */
+function studied(dt, over) {
+  if (game.state !== 'pause' || !over.peek || ses.me.alive && (ui.tab !== 'foe' || model(stage.camera))) return false
+  if (ui.tab !== 'foe' && ui.tab !== 'hold') return false
+  const c = chars.find((q, i) => !q.dead && ses.state.players[i + 1]?.alive); if (!c) return false
+  const was = poser, grey = stage.dead; poser = c; stage.dead = 0; hurt.lens.visible = false; body.root.visible = false
+  stage.render(time, { ...menuScene(dt, over.hand, true), ...over }); poser = was; stage.dead = grey; return true
+}
 function battle(dt, over) {
   const real = dt, foe = over.peek && ui.tab === 'foe'
   const playing = game.state === 'play', mv = playing ? aim() : { dx: 0, dy: 0 }, cam = stage.camera, me = ses.me
@@ -450,7 +458,7 @@ function overlay(dt) {
 const studio = () => { const o = Array.from({ length: 6 }, () => new THREE.Vector3()); probes.sample(IDLE.pos[0], IDLE.pos[2], o); for (const v of o) v.multiplyScalar(1.7); return o }
 function step(dt, ms = 16) {
   time += dt; touch.update(); const over = overlay(dt)
-  if (game.state === 'menu') stage.render(time, { ...menuScene(dt, over.hand, over.peek), ...over }); else battle(dt, over)
+  if (game.state === 'menu') stage.render(time, { ...menuScene(dt, over.hand, over.peek), ...over }); else if (!studied(dt, over)) battle(dt, over)
   input.endFrame(); keys.end(); ui.demo(time); if (inMatch()) keep.tick(dt, record)
   fpsN++; fpsT += ms; if (fpsT > 500) { ui.fps(Math.round(fpsN * 1000 / fpsT)); fpsN = fpsT = 0 }
   if (ms < 250) stage.adapt(ms)
