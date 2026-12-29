@@ -32,6 +32,7 @@ import { s } from './strings.js'
 import { touch } from './touch.js'
 import { UI } from './ui.js'
 import { ViewModel } from './viewmodel.js'
+import { Weather } from './snowfx.js'
 
 loadPrefs()
 const NAMES = ['VEGA', 'ORION', 'NOX', 'LYRA', 'ATLAS', 'RHEA', 'CORVUS', 'TALOS', 'IRIS']
@@ -41,7 +42,7 @@ for (const t of ['pointerup', 'touchend', 'keydown']) addEventListener(t, () => 
 const game = { state: 'load', pause }                       // touch.js 读取 state 与 pause()
 const avatar = { alive: false }
 const probes = new Probes()
-let five, lobby, stage, vm, fx, blood, hurt, alive, ses, kit, mapId, chars = [], body, poser, arsenal, slot = -1, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, dcam = new DeathCam(), tally = {}, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0, low = 0
+let five, weather, lobby, stage, vm, fx, blood, hurt, alive, ses, kit, mapId, chars = [], body, poser, arsenal, slot = -1, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, dcam = new DeathCam(), tally = {}, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0, low = 0
 
 const ui = new UI(document.getElementById('ui'), {
   click: () => { audio.start(); audio.play('click', { bus: 'ui', gain: 0.6 }) },
@@ -115,7 +116,7 @@ async function skins() {
 
 /* 进入一张已下载的地图：换场景、碰撞与导航，补足敌人，预编译着色器并各画一帧，避免第一次开枪时卡顿 */
 async function enter(m, id) {
-  const map = layoutOf(id); mapId = id; stage.setMap(m); blood.u.sun.value.set(...m.view.sun.slice(1)).multiplyScalar(m.view.sun[0]); lobby ||= new Lobby(stage); lobby.set(map.menu); audio.scene(map.sound); ses.setMap(map); resize()
+  const map = layoutOf(id); mapId = id; stage.setMap(m); blood.u.sun.value.set(...m.view.sun.slice(1)).multiplyScalar(m.view.sun[0]); lobby ||= new Lobby(stage); lobby.set(map.menu); audio.scene(map.sound); ses.setMap(map); weather ||= new Weather(stage.scene, stage.q); weather.set(m.map.userData.snow, m.view, ses.world); resize()
   while (chars.length < (map.mode === 'bomb' ? 9 : Math.max(...map.enemies))) { const c = new Character(kit, stage.q); stage.scene.add(c.root); chars.push(c) }
   for (const c of [...chars, body]) c.ground = (x, z, y) => ses.world.groundAt(x, z, y)                        // 上楼梯时脚踩在台阶上
   apply(); dress(); poser = chars[0]; IDLE.pos = [map.menu.at[0], map.floorAt?.(...map.pose) || 0, map.menu.at[1]]
@@ -297,7 +298,7 @@ const wetAt = (p) => ground(p) === 'water' || p[1] < 1.2 && puddle(p[0], p[2]) &
 const SKY = [[0, 1, 0, 3], [0.5, 0.86, 0, 1.4], [-0.5, 0.86, 0, 1.4], [0, 0.86, 0.5, 1.4], [0, 0.86, -0.5, 1.4], [0.82, 0.57, 0, 0.6], [-0.82, 0.57, 0, 0.6], [0, 0.57, 0.82, 0.6], [0, 0.57, -0.82, 0.6]]
 let skyI = 0, skyV = SKY.map(() => 1)
 function openness(p) { const d = SKY[skyI]; skyV[skyI] = Math.min(1, ses.world.raycast([p.x, p.y, p.z], d, 14).t / 13); skyI = (skyI + 1) % SKY.length; let a = 0, w = 0; SKY.forEach((q, i) => { a += skyV[i] * q[3]; w += q[3] }); return Math.min(clamp((a / w - 0.25) / 0.45, 0, 1), clamp((probes.level(p.x, p.z) - 0.25) / 0.4, 0, 1)) }      // 有些屋顶不参与碰撞，再用亮度判断
-const IMPACT = { metal: 'metal', wood: 'wood', cloth: 'wood', awning: 'wood' }
+const IMPACT = { metal: 'metal', wood: 'wood', cloth: 'wood', awning: 'wood', snow: 'hitSnow', ice: 'hitIce' }, STEP = { metal: 'stepMetal', wood: 'stepWood', snow: 'stepSnow', ice: 'stepIce' }
 /* 某处朝某个方向受到的环境光 */
 const UP = new THREE.Vector3(0, 1, 0), GLOW = Array.from({ length: 6 }, () => new THREE.Vector3())
 function glow(p, n) { probes.sample(p.x, p.z, GLOW, p.y); const [a, b, c] = [n.x * n.x, n.y * n.y, n.z * n.z], x = GLOW[n.x > 0 ? 0 : 1], y = GLOW[n.y > 0 ? 2 : 3], z = GLOW[n.z > 0 ? 4 : 5]; return ['x', 'y', 'z'].map((k) => a * x[k] + b * y[k] + c * z[k]) }
@@ -343,17 +344,17 @@ function react(e) {
       const w = { ...who, yaw: look.yaw, pitch: look.pitch }; body.update(w, 0, time); body.die(ses.world, w, e.dir, e.zone); dcam.start(stage.camera, body.P.pel.p, ses.state.players.find((p) => p.id === e.by), e.dir, e.zone === 'head', ses.world)
       audio.play('body', { gain: 0.8, delay: 0.3 }) }
   } else if (e.t === 'spawn') { if (e.id !== self.id) { chars[e.id - 2].revive(); delete tally[e.id] } else { tally = {}; body.revive(); body.ghost(false); ui.fallen(null); ui.blink(); audio.clear(); look.yaw = five.on ? (me.team === ses.state.rd.atk ? -Math.PI / 2 : Math.PI / 2) : me.yaw; look.pitch = 0; camS.dead = 0; camS.step = 0; hurt.wipe(true); audio.play('gear', { gain: 0.8 }); audio.play('draw', { gain: 0.6, delay: 0.1 }) } } else if (e.t === 'step') {
-    const m = ground(e.pos), wet = wetAt(e.pos), n = wet ? 'stepWet' : m === 'metal' ? 'stepMetal' : m === 'wood' ? 'stepWood' : 'step'
-    if (wet && e.loud) fx.splash(e.pos, amb(e.pos), 0.35)
+    const m = ground(e.pos), wet = wetAt(e.pos), n = wet ? 'stepWet' : STEP[m] || 'step'
+    if (wet && e.loud) fx.splash(e.pos, amb(e.pos), 0.35); if (weather.on) { const p = ses.state.players.find((q) => q.id === e.id); if (p) weather.step(e.id, e.pos, Math.hypot(p.vel[0], p.vel[2]) > 0.8 ? Math.atan2(-p.vel[0], -p.vel[2]) : p.yaw, e.loud) }
     audio.play(n, mine ? { gain: e.loud ? 0.32 : 0.1 } : at(e.pos, { gain: e.loud ? 1.8 : 0.35 })); if (e.loud && Math.random() < 0.6) audio.play('gear', mine ? { gain: 0.14 } : at(e.pos, { gain: 0.4 }))
-  } else if (e.t === 'land') { if (mine) vm.onLand(e.v); if (wetAt(e.pos)) { fx.splash(e.pos, amb(e.pos), 1); audio.play('splash', mine ? { gain: 0.5 } : at(e.pos)) } audio.play('land', mine ? { gain: 0.4 } : at(e.pos, { gain: 1.1 })); if (ground(e.pos) === 'metal') audio.play('stepMetal', mine ? { gain: 0.4, rate: 0.86 } : at(e.pos, { gain: 1.6, rate: 0.86 })) } else if (e.t === 'reload') {
+  } else if (e.t === 'land') { if (mine) vm.onLand(e.v); if (wetAt(e.pos)) { fx.splash(e.pos, amb(e.pos), 1); audio.play('splash', mine ? { gain: 0.5 } : at(e.pos)) } audio.play(ground(e.pos) === 'snow' ? 'landSnow' : 'land', mine ? { gain: 0.4 } : at(e.pos, { gain: 1.1 })); if (ground(e.pos) === 'metal') audio.play('stepMetal', mine ? { gain: 0.4, rate: 0.86 } : at(e.pos, { gain: 1.6, rate: 0.86 })) } else if (e.t === 'reload') {
     if (mine) vm.onReload(e.empty); audio.play('cloth', own({ gain: 0.5 })); const w = gunOf(who); if (!w.shell && !mine) audio.part('magout', e.gun || w.id, own({ gain: 0.55, delay: w.reload * 0.17 }))
   } else if (e.t === 'shell') { if (mine) vm.onShell(); audio.play('shell', own({ gain: 0.6 })) } else if (e.t === 'magin') {
     const w = gunOf(who); if (w.shell) { if (mine) audio.part('pump', w.id, { gain: 0.35, rate: 1.15 }) } else if (!mine) audio.part('magin', w.id, own({ gain: 0.7 }))
   } else if (e.t === 'draw') audio.play(e.gun === 'knife' ? 'knifeDraw' : 'draw', own({ gain: 0.55 }))
   else if (e.t === 'dry' && mine) audio.play('dry', { gain: 0.6 })
   else if (e.t === 'jump') { if (mine) vm.onJump(); audio.play('gear', own({ gain: 0.3 })) }
-  else if (e.t === 'slide') { if (mine) vm.onSlide(); audio.play('skid', mine ? { gain: 0.5 } : at(e.pos, { gain: 1.5 })); if (wetAt(e.pos)) { fx.splash(e.pos, amb(e.pos), 1.2); audio.play('splash', mine ? { gain: 0.45 } : at(e.pos)) } if (ground(e.pos) === 'metal') audio.play('stepMetal', mine ? { gain: 0.3, rate: 0.8 } : at(e.pos, { gain: 1.2, rate: 0.8 })) }
+  else if (e.t === 'slide') { if (mine) vm.onSlide(); audio.play(ground(e.pos) === 'snow' ? 'skidSnow' : 'skid', mine ? { gain: 0.5 } : at(e.pos, { gain: 1.5 })); if (wetAt(e.pos)) { fx.splash(e.pos, amb(e.pos), 1.2); audio.play('splash', mine ? { gain: 0.45 } : at(e.pos)) } if (ground(e.pos) === 'metal') audio.play('stepMetal', mine ? { gain: 0.3, rate: 0.8 } : at(e.pos, { gain: 1.2, rate: 0.8 })) }
   else if (e.t === 'climb') audio.play('climb', mine ? { gain: 0.6 } : at(who.pos, { gain: 1.3 }))
   else if (e.t === 'go') { audio.play('go', { bus: 'ui', gain: 0.6 }); count = -1 } else if (e.t === 'end') finish()
 }
@@ -365,6 +366,12 @@ function finish() { game.state = 'end'; keep.clear(); audio.play(won() ? 'win' :
 function contacts(list, eye) {
   const N = U.nxChars.value; N.forEach((v) => { v.w = 0 })
   list.map((c) => ({ c, d: c.root.position.distanceToSquared(eye) })).sort((a, b) => a.d - b.d).slice(0, N.length).forEach(({ c }, i) => { const p = c.dead ? c.P.pel.p : c.root.position; N[i].set(p.x, p.y - (c.dead ? 0.12 : 0), p.z, 1) })
+}
+/* 近处会呼白气的人 */
+const breathers = (cam, me, chars) => {
+  const f = cam.getWorldDirection(new THREE.Vector3()), out = me.alive ? [{ id: me.id, own: true, run: me.run > 0.5, at: cam.position.clone().addScaledVector(f, 0.24).add(new THREE.Vector3(0, -0.13, 0)), dir: f, vel: new THREE.Vector3(...me.vel), amb: amb(me.pos) }] : []
+  ses.state.players.forEach((p, i) => { if (!i || !p.alive || p === me || Math.hypot(p.pos[0] - cam.position.x, p.pos[2] - cam.position.z) > 22) return; const d = new THREE.Vector3(-Math.sin(p.yaw), 0, -Math.cos(p.yaw)); out.push({ id: p.id, run: p.run > 0.5, at: new THREE.Vector3(p.pos[0], p.pos[1] + eyeHeight(p) - 0.09, p.pos[2]).addScaledVector(d, 0.2), dir: d, vel: new THREE.Vector3(...p.vel).multiplyScalar(0.7), amb: amb(p.pos) }) })
+  return out
 }
 const V3 = new THREE.Vector3(), FACE = new THREE.Vector3()
 const mid = (p, t) => (!p.prev ? { ...p } : { ...p, pos: [lerp(p.prev.x, p.pos[0], t), lerp(p.prev.y, p.pos[1], t), lerp(p.prev.z, p.pos[2], t)], crouch: lerp(p.prev.crouch, p.crouch, t), ads: lerp(p.prev.ads, p.ads, t), low: lerp(p.prev.low, p.low, t), swing: p.swing && { ...p.swing, t: Math.max(0, p.swing.t - (1 - t) / 64) }, climb: p.climb && { ...p.climb, t: p.climb.t - (1 - t) / 64 }, yaw: p.prev.yaw + wrap(p.yaw - p.prev.yaw) * t, pitch: lerp(p.prev.pitch, p.pitch, t), recP: lerp(p.prev.recP, p.recP, t), recY: lerp(p.prev.recY, p.recY, t) })
@@ -430,7 +437,8 @@ function battle(dt, over) {
     if (five.on) { const h = p === me && p.alive; if (!c.dead || h) c.root.visible = !h } c.rimU.value.set(...(five.on && five.rim(p) || RIM[opt.rim]), c.rimU.value.w); c.update(p.use?.k === 'defuse' || huddle(p, ses.state.players) ? { ...mid(p, t), low: 1 } : mid(p, t), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); const far = c.root.position.distanceTo(cam.position); c.detail(far * cam.fov / baseFov(), far < 3 || V3.copy(c.root.position).sub(cam.position).dot(cam.getWorldDirection(FACE)) > far * 0.3); if (c.root.visible) casters.push(c.root)
   })
   contacts(casters.map((r) => (r === body.root ? body : chars.find((c) => c.root === r))), cam.position); if (five.on) casters.push(...five.shadows())
-  fx.update(dt, me.alive ? vm.muzzle(cam, stage.vcam, MUZZLE) : null); audio.listener(cam); audio.space(openness(cam.position), dt); if (dt) audio.life(dt, cam.position)
+  if (weather.on) weather.update(dt, cam, breathers(cam, me, chars), fx, 1, audio)
+  fx.update(dt, me.alive ? vm.muzzle(cam, stage.vcam, MUZZLE) : null); audio.listener(cam); audio.space(openness(cam.position), dt, cam.position); if (dt) audio.life(dt, cam.position)
   low = me.alive && me.hp <= 35 ? low - dt : 0; if (low < 0) { low = 0.95; audio.play('beat', { gain: 0.55 }); hurt.beat() }
   blood.update(dt); for (const c of [...chars, body]) if (c.dead && c.pool > 0 && (c.pool -= dt) <= 0 && opt.blood) blood.pool(ses.world, c.P.chest.p.clone().lerp(c.P.pel.p, 0.35), 1.35 + Math.random() * 0.35)      // 倒下躺稳后，身下洇开一滩
   stage.dead = damp(stage.dead, me.alive ? 0 : 0.2, 9, dt)
@@ -455,7 +463,7 @@ function menuScene(dt, hand = false, peek = false) {
   cam.lookAt(IDLE.pos[0] - sz * off, IDLE.pos[1] + (tall ? 0.97 : 1.3), IDLE.pos[2] + sx * off); cam.updateProjectionMatrix(); cam.updateMatrixWorld()
   const turn = 0.62; IDLE.yaw = M.yaw + turn; IDLE.gaze = [-turn + 0.10 - mx * 0.10 + Math.sin(time * 0.23) * 0.03, 0.06 + my * 0.05]; IDLE.low = 1; IDLE.pitch = 0; IDLE.gun = prefs.loadout[0]
   poser.root.visible = true; poser.rimU.value.w = opt.rim === 'off' || !(hand || ui.tab === 'foe' && peek) ? 0 : 0.5; poser.detail(3); poser.update(IDLE, dt, time)
-  contacts([poser], cam.position); fx.update(dt); alive.update(dt); stage.look(probes, dt)
+  contacts([poser], cam.position); if (weather.on) weather.update(dt, cam, [{ id: 0, at: cam.position.clone().lerp(poser.root.position.clone().setY(cam.position.y + 0.1), 0.86), dir: new THREE.Vector3(-Math.sin(IDLE.yaw), 0, -Math.cos(IDLE.yaw)), vel: new THREE.Vector3(), amb: 0.6 }], fx, 1); fx.update(dt); alive.update(dt); stage.look(probes, dt)
   // 调持枪位置时，在菜单里也把枪拿出来
   if (hand) { stage.vcam.fov = 54; stage.vcam.updateProjectionMatrix(); vm.update({ gun: prefs.loadout[0], mag: 1, pos: IDLE.pos, vel: [0, 0, 0], yaw: 0, crouch: 0, ads: 0, ground: true, reloadT: 0, equipT: 0 }, { dx: 0, dy: 0 }, cam, dt, time); vm.cues.length = 0 }
   return { showView: hand, casters: [poser.root], near: new THREE.Vector3(IDLE.pos[0], IDLE.pos[1] + 0.9, IDLE.pos[2]), focus: peek ? null : () => lobby.render(poser.root, D, cam) }      // 调画面的设置页要看清背景，不打棚灯
