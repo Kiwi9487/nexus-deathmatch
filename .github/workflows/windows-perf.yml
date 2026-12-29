@@ -1,0 +1,21 @@
+name: windows-perf
+on: { push: { branches: ['claude/project-thread-n1z2ki'], paths: ['.github/perf/**', '.github/workflows/windows-perf.yml'] } }
+permissions: { contents: read }
+jobs:
+  d3d11:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { include: [ { name: micro, micro: '1' }, { name: base, ref: 90679f2c22a9403fd6117480b32ec193e489187f, cases: 'yard:high' }, { name: new, cases: 'yard:high harbor:medium' } ] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp -r .github/perf ../kit
+        shell: bash
+      - uses: actions/checkout@v4
+        if: matrix.ref != ''
+        with: { ref: '${{ matrix.ref }}' }
+      - run: npm ci && npm i --no-save playwright-core@1.49 && cp ../kit/win.mjs win.mjs && node win.mjs
+        shell: bash
+        env: { KIT: '../kit', NAME: '${{ matrix.name }}', CASES: '${{ matrix.cases }}', MICRO: '${{ matrix.micro }}' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.name }}", path: 'shot-*.jpg', if-no-files-found: ignore }
