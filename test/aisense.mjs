@@ -17,20 +17,17 @@ export function measure(level, seed) {
   const s = new LocalSession(); let me
   if (mode === 'bomb') { s.setMap(BOMB_MAPS.snow); s.startRounds({ name: 'ME', mates: ['a', 'b', 'c', 'd'], enemies: ['e', 'f', 'g', 'h', 'i'], level, first: 4 }); me = createBot(s.sim, s.nav, 1, level, 99 + seed, s.teams[0]) }
   else { s.setMap(MAPS[process.env.MAP || 'harbor']); s.start({ name: 'ME', enemies: [...'abcdefg'], load: ['kv7', 'p9'], levels: Array(7).fill(level) }); me = createBot(s.sim, s.nav, 1, level, 99 + seed) }
-  s.me.isBot = true; const st = s.state, bots = [me, ...s.bots], W = s.world, o = { ep: [], still: 0, frozen: 0, alive: 0, heard: { step: [0, 0], shot: [0, 0] }, lanes: {}, idleAt: 0, plan: {}, pitch: [], kills: 0, back: 0, wait: [] }
+  s.me.isBot = true; const st = s.state, bots = [me, ...s.bots], W = s.world, o = { ep: [], still: 0, frozen: 0, alive: 0, does: {}, heard: { step: [0, 0], shot: [0, 0] }, lanes: {}, idleAt: 0, plan: {}, pitch: [], kills: 0, back: 0, wait: [] }
   const clear = (a, b) => { const d = b.map((v, i) => v - a[i]), l = Math.hypot(...d) || 1; return W.raycast(a, d.map((v) => v / l), l).t >= l - 0.1 }
   const foe = (p, q) => p !== q && (mode !== 'bomb' || p.team !== q.team), live = new Map(), mem = {}
   const end = (k, e) => { live.delete(k); if (e.vis >= 0.4) o.ep.push(e) }
-  for (const b of bots) { const h = b.hear; void h }
-  const orig = s.sim.step; s.sim.step = (c) => { const ev = orig(c); s.lastEv = ev; return ev }
-  if (s.me && mode !== 'bomb') s.bots.length
   let t = 0; const T = mode === 'bomb' ? 64 * 60 * 25 : 64 * 200
   while (st.phase !== 'end' && t++ < T) {
     s.advance(DT + 1e-9, () => me.think()); if (s.teams) s.teams.forEach((x) => { x.talk.length = 0 })
     for (const e of s.drain()) {
       if (e.t === 'kill') { o.kills++; for (const [k, v] of live) if (k.endsWith('>' + e.id) || k.startsWith(e.id + '>')) end(k, v); const by = st.players[e.by - 1], v = st.players[e.id - 1]; if (by && v) { const a = Math.abs(wrap(Math.atan2(-(by.pos[0] - v.pos[0]), -(by.pos[2] - v.pos[2])) - v.yaw)); if (a > HALF_W) o.back++ } }
       if (e.t === 'go' && mode === 'bomb') { const p = s.teams[st.rd.atk].plan; o.plan[p.style] = (o.plan[p.style] || 0) + 1; o.first = t; for (const q of st.players) mem[q.id] = null }
-      if (me.hear && (e.t === 'step' || e.t === 'shot')) { const q = st.players[e.id - 1]; if (!q || (e.t === 'step' && !e.loud)) continue; const far = e.t === 'step' ? 25 : Math.min(60, (WEAPONS[e.gun].loud || 30) * 1.6); for (const p of st.players) if (p.alive && foe(p, q)) { const d = Math.hypot(p.pos[0] - q.pos[0], p.pos[2] - q.pos[2]), D = bots[p.id - 1].debug; if (d < far && !D.on) { o.heard[e.t][1]++; if (D.noise && D.noise.t < 0.6 && Math.hypot(D.noise.pos[0] - q.pos[0], D.noise.pos[2] - q.pos[2]) < 14) o.heard[e.t][0]++ } } }
+      if (me.hear && (e.t === 'step' || e.t === 'shot')) { const q = st.players[e.id - 1]; if (!q || (e.t === 'step' && !e.loud)) continue; const far = e.t === 'step' ? 13 : Math.min(50, (WEAPONS[e.gun].loud || 30) * 1.6); for (const p of st.players) if (p.alive && foe(p, q)) { const d = Math.hypot(p.pos[0] - q.pos[0], p.pos[2] - q.pos[2]), D = bots[p.id - 1].debug; if (d < far && !D.on) { o.heard[e.t][1]++; const c = D.contacts?.[q.id]; if (c && c.told && Math.hypot(c.pos[0] - q.pos[0], c.pos[2] - q.pos[2]) < Math.max(8, d * 0.6)) { o.heard[e.t][0]++; const k = D.tip?.k || (c.t - c.first < 1.5 ? '还没想' : '不管'); o.does[k] = (o.does[k] || 0) + 1 } } } }
     }
     if (st.phase !== 'live') { live.clear(); continue }
     if (t % 2) continue
@@ -54,5 +51,5 @@ for (const level of levels) {
   const all = []; for (let i = 0; i < games; i++) all.push(measure(level, 31 + i * 57)); const S = (f) => all.reduce((a, o) => a + f(o), 0), ep = all.flatMap((o) => o.ep).filter((e) => !e.busy), one = ep.filter((e) => e.vis >= 1)
   console.log(`${mode} ${level}  死 ${S((o) => o.kills)}  屏幕里有敌人的次数 ${ep.length}`)
   for (const [n, a, b] of [['0-12m', 0, 12], ['12-25m', 12, 25], ['25m+', 25, 99]]) { const l = ep.filter((e) => e.d >= a && e.d < b), r = l.filter((e) => e.react !== null), l1 = one.filter((e) => e.d >= a && e.d < b); console.log(`  ${n.padEnd(7)} ${l.length} 次  没反应 ${pct(l.length - r.length, l.length)}  看得见满一秒仍没反应 ${pct(l1.filter((e) => e.react === null || e.react > 1).length, l1.length)} (${l1.length})  反应 中位 ${f2(med(r.map((e) => e.react)))}s 九成 ${f2(med(r.map((e) => e.react), 0.9))}s  开火 ${f2(med(l.filter((e) => e.fire !== null).map((e) => e.fire)))}s`) }
-  console.log(`  听见 25 米内跑步 ${pct(S((o) => o.heard.step[0]), S((o) => o.heard.step[1]))}  枪声 ${pct(S((o) => o.heard.shot[0]), S((o) => o.heard.shot[1]))}  站着 ${pct(S((o) => o.still), S((o) => o.alive))}  人和准星都不动 ${pct(S((o) => o.frozen), S((o) => o.alive))}  背后被杀 ${pct(S((o) => o.back), S((o) => o.kills))}  俯仰中位 ${f2(med(all.flatMap((o) => o.pitch)))}°  打法 ${JSON.stringify(all.reduce((a, o) => { for (const k in o.plan) a[k] = (a[k] || 0) + o.plan[k]; return a }, {}))}`)
+  console.log(`  听见 13 米内跑步 ${pct(S((o) => o.heard.step[0]), S((o) => o.heard.step[1]))}  枪声 ${pct(S((o) => o.heard.shot[0]), S((o) => o.heard.shot[1]))}  站着 ${pct(S((o) => o.still), S((o) => o.alive))}  人和准星都不动 ${pct(S((o) => o.frozen), S((o) => o.alive))}  背后被杀 ${pct(S((o) => o.back), S((o) => o.kills))}  俯仰中位 ${f2(med(all.flatMap((o) => o.pitch)))}°  听见以后 ${((d) => { const n = Object.values(d).reduce((a, v) => a + v, 0) || 1; return Object.entries(d).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + ' ' + Math.round(v / n * 100) + '%').join(' ') })(all.reduce((a, o) => { for (const k in o.does) a[k] = (a[k] || 0) + o.does[k]; return a }, {}))}  打法 ${JSON.stringify(all.reduce((a, o) => { for (const k in o.plan) a[k] = (a[k] || 0) + o.plan[k]; return a }, {}))}`)
 }

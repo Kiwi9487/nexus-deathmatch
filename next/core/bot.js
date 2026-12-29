@@ -19,21 +19,24 @@ const dist2 = (a, p) => (a.pos[0] - p.pos[0]) ** 2 + (a.pos[2] - p.pos[2]) ** 2
  * corner 查拐角；sense 会判断敌人从哪露头；gap 看前方的点隔多久换一次；idle 走神乱看；glance 看小地图多久；listen 听到动静会停下来听；doubt 进门前犹豫；
  * fidget 站着闲不住；hop 赶路乱跳；panic 突然撞见人会慌；mull 听到动静以后想多久才有动作；act 想完以后会怎么做的倾向（见 decide）；keen 守点时多久动一下；greedy 弹匣剩多少就忍不住换弹；pick 看得上地上的枪 */
 export const LEVEL = {
-  easy: { soft: 0.06, mull: [0.45, 1.3], act: { none: 0.55, face: 0.8, freeze: 0.5, hold: 0.2, push: 0.9, back: 0.12 }, keen: [1.4, 5], comp: 0.18, head: 0.04, burst: [5, 15], rest: [0.25, 0.75], strafe: 0.22, stop: 0.18, push: 0.45, cover: 0.08, hold: 0.05, walk: 0.18, crouch: 0.16, lead: 0, run: 0.5, slide: 0.05, tol: 1.15,
+  easy: { soft: 0.06, mull: [0.45, 1.3], act: { none: 0.55, face: 0.8, freeze: 0.5, hold: 0.2, push: 0.9, back: 0.12 }, keen: [0.9, 3.4], comp: 0.18, head: 0.04, burst: [5, 15], rest: [0.25, 0.75], strafe: 0.22, stop: 0.18, push: 0.45, cover: 0.08, hold: 0.05, walk: 0.18, crouch: 0.16, lead: 0, run: 0.5, slide: 0.05, tol: 1.15,
     corner: 0.14, sense: 0.12, gap: [0.8, 2.2], idle: 0.17, glance: [0.6, 1.6], listen: 0.18, doubt: 0.14, fidget: 0.9, hop: 0.5, panic: 0.55, greedy: 0.88, pick: 0.6,
     guns: ['nx4', 'f7', 's9', 'm11', 'u45', 'p90', 'b5', 'g12', 'a12', 'h6', 'h2', 'p9', 'f18'] },
-  normal: { soft: 0.28, mull: [0.28, 0.8], act: { none: 0.2, face: 0.9, freeze: 0.7, hold: 0.7, push: 0.75, back: 0.3 }, keen: [2, 6], comp: 0.5, head: 0.14, burst: [4, 11], rest: [0.2, 0.5], strafe: 0.5, stop: 0.6, push: 0.18, cover: 0.32, hold: 0.12, walk: 0.12, crouch: 0.26, lead: 0.4, run: 0.8, slide: 0.15, tol: 0.8,
+  normal: { soft: 0.28, mull: [0.28, 0.8], act: { none: 0.2, face: 0.9, freeze: 0.7, hold: 0.7, push: 0.75, back: 0.3 }, keen: [1.3, 4.4], comp: 0.5, head: 0.14, burst: [4, 11], rest: [0.2, 0.5], strafe: 0.5, stop: 0.6, push: 0.18, cover: 0.32, hold: 0.12, walk: 0.12, crouch: 0.26, lead: 0.4, run: 0.8, slide: 0.15, tol: 0.8,
     corner: 0.45, sense: 0.5, gap: [0.55, 1.5], idle: 0.07, glance: [0.4, 1.1], listen: 0.4, doubt: 0.3, fidget: 0.65, hop: 0.35, panic: 0.26, greedy: 0.72, pick: 0.8,
     guns: ['nx4', 'nx4', 'nx4', 'kv7', 'kv7', 'kv7', 'f7', 'g5', 's9', 'u45', 'p90', 'm11', 'b5', 'd8', 'g12', 'l7', 'm91', 'h6', 'h2'] },
-  hard: { soft: 0.6, mull: [0.14, 0.42], act: { none: 0.05, face: 0.8, freeze: 0.55, hold: 1.2, push: 0.6, back: 0.6 }, keen: [2.2, 7], comp: 0.8, head: 0.3, burst: [3, 9], rest: [0.12, 0.32], strafe: 0.82, stop: 0.93, push: 0.06, cover: 0.65, hold: 0.24, walk: 0.1, crouch: 0.3, lead: 0.8, run: 0.95, slide: 0.35, tol: 0.72,
+  hard: { soft: 0.6, mull: [0.14, 0.42], act: { none: 0.05, face: 0.8, freeze: 0.55, hold: 1.2, push: 0.6, back: 0.6 }, keen: [1.4, 5], comp: 0.8, head: 0.3, burst: [3, 9], rest: [0.12, 0.32], strafe: 0.82, stop: 0.93, push: 0.06, cover: 0.65, hold: 0.24, walk: 0.1, crouch: 0.3, lead: 0.8, run: 0.95, slide: 0.35, tol: 0.72,
     corner: 0.78, sense: 0.82, gap: [0.35, 0.95], idle: 0.025, glance: [0.3, 0.75], listen: 0.55, doubt: 0.4, fidget: 0.55, hop: 0.25, panic: 0.08, greedy: 0.52, pick: 0.92,
     guns: ['kv7', 'kv7', 'kv7', 'nx4', 'nx4', 'nx4', 'g5', 'f7', 'd8', 'x50', 'l7', 'm91', 's20', 's9', 'u45', 'p90'] },
-  elite: { soft: 0.82, mull: [0.08, 0.26], act: { none: 0.02, face: 0.7, freeze: 0.45, hold: 1.4, push: 0.6, back: 0.8 }, keen: [2, 6.5], comp: 0.96, head: 0.45, burst: [3, 8], rest: [0.08, 0.2], strafe: 0.95, stop: 1, push: 0.02, cover: 0.9, hold: 0.3, walk: 0.12, crouch: 0.18, lead: 1, run: 1, slide: 0.5, tol: 0.62,
+  elite: { soft: 0.82, mull: [0.08, 0.26], act: { none: 0.02, face: 0.7, freeze: 0.45, hold: 1.4, push: 0.6, back: 0.8 }, keen: [1.3, 4.8], comp: 0.96, head: 0.45, burst: [3, 8], rest: [0.08, 0.2], strafe: 0.95, stop: 1, push: 0.02, cover: 0.9, hold: 0.3, walk: 0.12, crouch: 0.18, lead: 1, run: 1, slide: 0.5, tol: 0.62,
     corner: 0.93, sense: 0.96, gap: [0.25, 0.7], idle: 0.01, glance: [0.25, 0.55], listen: 0.6, doubt: 0.45, fidget: 0.5, hop: 0.2, panic: 0.02, greedy: 0.4, pick: 0.97,
     guns: ['kv7', 'kv7', 'kv7', 'kv7', 'nx4', 'nx4', 'g5', 'x50', 's20', 'd8'] },
 }
 /* 死斗里混着各种水平的人：高手少，普通人多 */
 export const crowdOf = (n, r) => { const base = ['normal', 'hard', 'easy', 'normal', 'elite', 'normal', 'hard', 'easy', 'hard'], l = Array.from({ length: n }, (_, i) => base[i % base.length]); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rand(r) * (i + 1)); [l[i], l[j]] = [l[j], l[i]] } return l }
+/* 守点时爱做什么：shift 换个角度，info 往前摸一段抢信息，jiggle 缩回去再探，look 就看着 */
+const HABIT = { easy: { shift: 0.35, info: 0.4, jiggle: 0.05, look: 0.2 }, normal: { shift: 0.35, info: 0.22, jiggle: 0.2, look: 0.23 }, hard: { shift: 0.25, info: 0.14, jiggle: 0.4, look: 0.21 }, elite: { shift: 0.24, info: 0.12, jiggle: 0.44, look: 0.2 } }
+const DUG = ['hold', 'post', 'stay', 'save']
 /* 每类枪的舒适距离：远了就靠近，近了就拉开 */
 const SIDE = ['p9', 'p9', 'p9', 'r44', 'r44', 'm8', 'e50']
 const REACH = { shotgun: [0, 6], smg: [2, 14], rifle: [4, 40], heavy: [5, 32], sniper: [10, 90], sidearm: [2, 16], melee: [0, 1.5], item: [0, 99] }
@@ -54,7 +57,7 @@ function survey(W, nav) {
 /* brain：5v5 里由全队共用的脑子（tactics.js）决定去哪；没有就是死斗，自己找地方打 */
 export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = null) {
   const r = { seed }, R = (a, b) => a + rand(r) * (b - a), W = sim.world, G = (v, s = 0.15) => v * R(1 - s, 1 + s)
-  const L = { ...LEVEL[level], tol: G(LEVEL[level].tol) }
+  const L = { ...LEVEL[level], habit: HABIT[level], tol: G(LEVEL[level].tol) }
   const spots = nav.spots ||= survey(sim.world, nav), crowd = {}             // crowd：绕人、让路时记住的东西
   /* 每个人自己的习惯，一整局不变。high 准星平时偏高偏低（米）；stray 看得有多偏；wide 离墙角留多宽 */
   const self = { fidget: R(0.4, 1.6), hop: rand(r) < 0.45 ? 0 : R(0, 2), corner: R(0.8, 1.15), greedy: R(0.8, 1.15), knife: rand(r) < 0.4 + L.comp * 0.5, ads: rand(r), a: R(0, 99), b: R(0, 99),
@@ -69,13 +72,13 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
   const taste = (x, z) => 0.55 + 0.3 * Math.sin(x * 0.55 + self.a + Math.sin(z * 0.31 + self.b)) + 0.25 * Math.sin(z * 0.62 + self.b + Math.sin(x * 0.27 + self.a))
   const enemy = brain ? (q) => q.team !== me().team : (q) => q.id !== id
   let aim = null                                                            // 这一刻想看哪：{ ty, tp, key, fast, size, relax } 或者 null（手不动）
-  return { think, hear, told, struck, level, get debug() { return { foe: foe?.id, on, hide, last, lostT, path, slip, camp, burst, pause, hold, panic, listen, tip, plan, play, look: gaze.kind, prize, rock, contacts: senses.list() } } }
+  return { id, think, hear, told, struck, level, get debug() { return { foe: foe?.id, on, hide, last, lostT, path, slip, camp, burst, pause, hold, panic, listen, tip, plan, play, look: gaze.kind, prize, rock, contacts: senses.list() } } }
 
   function me() { return sim.state.players.find((p) => p.id === id) }
   /* 听见声音：能不能听清、听出多远由 senses.js 定 */
-  function hear(pos, range, more = {}) { senses.hear(pos, range, { ...more, busy: on }) }
+  function hear(pos, far, kind = 'shot', { id: who = -1, k, wall } = {}) { senses.hear(pos, far, { who, kind, k, wall, busy: on }) }
   /* 队友报点、队友倒下、队友在旁边开枪：不一定都听得进去 */
-  function told(i, src = 'call') { if (me()?.alive && rand(r) < senses.S.call * (on ? 0.4 : 1)) { senses.note({ who: i.id, pos: [i.pos[0] + R(-1.5, 1.5), i.pos[1], i.pos[2] + R(-1.5, 1.5)], sure: 0.75, src }); senses.glance(R(0.2, 1.4)) } }
+  function told(i) { const src = i.fell && me() && flat(i.fell, me().pos) < 16 ? 'trade' : 'call'; if (me()?.alive && rand(r) < senses.S.call * (on ? 0.4 : 1)) { senses.note({ who: i.id, pos: [i.pos[0] + R(-1.5, 1.5), i.pos[1], i.pos[2] + R(-1.5, 1.5)], sure: 0.75, src }); senses.glance(R(0.2, 1.4)) } }
   /* 中弹：屏幕上会标出子弹从哪边来，方向人人都知道，远近要猜 */
   function struck(q) {
     const p = me(); if (!p?.alive || on || !q) return
@@ -201,19 +204,19 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
     const now = senses.now; tip = null; if (plan && now > plan.until) { plan = null; path = []; repath = 0 }
     for (const c of senses.contacts(p)) {
       let d = plans[c.who]
-      if (!d || d.first !== c.first || (d.k && ((Math.hypot(c.pos[0] - d.from[0], c.pos[2] - d.from[2]) > 8 && now - d.t > 2.5) || (c.src === 'see' && d.src !== 'see')))) d = plans[c.who] = { first: c.first, src: c.src, from: c.pos, t: now, wait: R(...L.mull) * (c.src === 'see' ? 0.35 : c.src === 'hurt' ? 0.4 : c.d < 12 ? 0.6 : 1), k: null }
+      if (!d || d.first !== c.first || (d.k && ((Math.hypot(c.pos[0] - d.from[0], c.pos[2] - d.from[2]) > 8 && now - d.t > 2.5) || (['see', 'trade'].includes(c.src) && d.src !== c.src)))) d = plans[c.who] = { first: c.first, src: c.src, from: c.pos, t: now, wait: R(...L.mull) * (c.src === 'see' ? 0.35 : c.src === 'hurt' || c.src === 'trade' ? 0.4 : c.d < 12 ? 0.6 : 1), k: null }
       if ((d.wait -= 4 * DT) > 0) continue
-      if (!d.k) { d.k = choose(p, c, J); d.t = now; start(p, w, c, d.k) }
+      if (!d.k) { d.k = choose(p, c, J); d.t = now; start(p, w, c, d.k); if (brain && d.k !== 'none' && !['see', 'map', 'call'].includes(c.src)) brain.echo(p, c) }
       if (d.k === 'none') continue
-      if (plan?.who === c.who && plan.k === 'push') plan.pos = c.pos; tip = c; last = c.pos; lostT = Math.max(0.03, c.age); break
+      if (plan?.who === c.who && plan.k === 'push') plan.pos = c.pos; tip = { ...c, k: d.k }; last = c.pos; lostT = Math.max(0.03, c.age); break
     }
   }
-  const DUG = ['hold', 'post', 'stay', 'save']
   function choose(p, c, J) {
     const W = { ...L.act }, hurt = p.hp < 45, step = c.src === 'step' || c.src === 'reload', near = clamp((26 - c.d) / 16, 0, 1.2), sure = ['see', 'hurt'].includes(c.src); if (J?.stick || J?.toss) return 'face'
     if (sure) W.none *= 0.04; else W.none *= c.d > 30 ? 2.2 : c.d < 12 ? 0.5 : 1
     W.freeze *= (step ? near * 1.3 : 0.12) * (brain ? 1 : 0.4); W.hold *= (J && (DUG.includes(J.k) || J.there) ? 2.4 : 1) * (hurt ? 1.4 : 1) * (c.d < 34 ? 1 : 0.35) * (brain ? 1 : 0.35)
     const gang = senses.contacts(p, 5).length; W.push *= (hurt ? 0.25 : 1) * (gang > 1 ? 0.6 : 1) * (brain ? (DUG.includes(J?.k) ? 0.35 : J?.hunt ? 1.6 : 0.6) * (c.d > 30 ? 0.15 : 1) * (brain.chase(p, c.pos) ? 1 : 0.15) : 2 * (c.d > 45 ? 0.5 : 1))
+    if (c.src === 'trade') { W.push *= lerp(0.6, 5, L.comp) * (hurt ? 0.4 : 1); W.none *= 0.4; W.freeze *= 2 }                    // 队友刚在旁边倒下：会玩的人立刻补枪，趁对面还没换位；新手常常愣住
     W.back *= (hurt ? 2.5 : gang > 1 ? 0.9 : 0.25) * near * (brain ? 1 : 0.5); if (J?.use || J?.bag) { W.push = W.freeze = 0; W.hold *= c.d < 18 ? 1 : 0.2 } if (hide) W.back = 0
     let x = rand(r) * Object.values(W).reduce((a, v) => a + v, 0); for (const k in W) if ((x -= W[k]) <= 0) return k; return 'face'
   }
@@ -291,7 +294,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
   function fidget(p, w, b) {
     actT -= DT
     if (actT <= 0) {
-      if (act && again) { act = act & BTN.LEFT ? BTN.RIGHT : BTN.LEFT; actT = again; again = 0 } else if (act) { act = 0; actT = R(1.5, 7) / (L.fidget * self.fidget + 0.2) } else {
+      if (act && again) { act = act & BTN.LEFT ? BTN.RIGHT : BTN.LEFT; actT = again; again = 0 } else if (act) { act = 0; actT = R(0.8, 4) / (L.fidget * self.fidget + 0.35) } else {
         const k = rand(r), calm = lostT > 7
         if (k < 0.5) { act = rand(r) < 0.5 ? BTN.LEFT : BTN.RIGHT; actT = R(0.08, 0.3); if (rand(r) < 0.35) act |= BTN.WALK; else if (rand(r) < 0.7) again = actT * R(0.9, 1.1) } else if (k < 0.75) { act = BTN.CROUCH; actT = rand(r) < 0.4 ? R(0.12, 0.3) : R(0.6, 3.5) } else if (k < 0.85 && calm) { act = BTN.INSPECT; actT = 0.1 } else if (k < 0.92 && calm && rand(r) < L.hop * self.hop) { act = BTN.JUMP; actT = 0.1 } else actT = R(0.5, 2)
       }
@@ -367,13 +370,12 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
     return b
   }
   /* 守在一个地方时不会一直站着：换个角度、缩回去再探、往前摸一段抢信息。每隔一会儿挑一样，爱做什么看水平 */
-  const HABIT = { easy: { shift: 0.35, info: 0.4, jiggle: 0.05, look: 0.2 }, normal: { shift: 0.35, info: 0.22, jiggle: 0.2, look: 0.23 }, hard: { shift: 0.25, info: 0.14, jiggle: 0.4, look: 0.21 }, elite: { shift: 0.24, info: 0.12, jiggle: 0.44, look: 0.2 } }[level]
   function stance(p, J) {
     if (play?.key !== J.key) { play = { key: J.key, at: J.goal, n: 0, t: R(...L.keen), site: J.look ? around(J.goal, J.look) : null, again: 0 }; return }
     if (!play.site || tip || (play.t -= DT) > 0) return
     const S = play.site, go = (at, t, more = {}) => { Object.assign(play, { at, t, tight: false, walk: rand(r) < 0.25 + L.comp * 0.75, back: null, ...more }); play.n++ }
     if (play.back) return go(play.back, play.again-- > 0 ? R(0.25, 0.9) : R(...L.keen), { tight: true, back: play.again > 0 ? play.at : null })
-    let x = rand(r), k = 'look'; for (const q in HABIT) if ((x -= HABIT[q]) <= 0) { k = q; break } if (J.k === 'post' && k === 'info') k = 'jiggle'
+    let x = rand(r), k = 'look'; for (const q in L.habit) if ((x -= L.habit[q]) <= 0) { k = q; break } if (J.k === 'post' && k === 'info') k = 'jiggle'
     if (k === 'shift' && S.spots.length) return go(S.spots[Math.floor(rand(r) * S.spots.length)], R(...L.keen))
     if (k === 'info' && S.info) return go(S.info, R(0.7, 2.6), { back: rand(r) < 0.5 || !S.spots.length ? J.goal : S.spots[Math.floor(rand(r) * S.spots.length)], again: 0 })
     if (k === 'jiggle') { const c = S.cover.find((c) => flat(c, p.pos) < 2.2); if (c) return go(c, R(0.2, 1.1), { back: [...p.pos], tight: true, again: rand(r) < 0.45 ? 2 : 0, walk: rand(r) < L.comp }) }

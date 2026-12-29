@@ -1,17 +1,18 @@
 /* 对局会话：客户端只认识 send / advance / state / events。
  * 现在由本机充当主机；以后换成 WebSocket 或 WebRTC 实现同样的接口即可，画面与手感代码不用改。 */
-import { DT, MATCH, SOUND } from '../core/constants.js'
+import { DT, MATCH } from '../core/constants.js'
 import { createWorld } from '../core/world.js'
 import { createNav } from '../core/nav.js'
 import { createBot, crowdOf } from '../core/bot.js'
 import { addPlayer, createSim, createState } from '../core/sim.js'
-import { WEAPONS, withKnife } from '../core/weapons.js'
+import { withKnife } from '../core/weapons.js'
+import { tell } from '../core/noise.js'
 import { NAKED, RULES, setupRounds } from '../core/rounds.js'
 import { createTeam } from '../core/tactics.js'
 import { RAD, wrap } from '../core/math.js'
 
 /* 接回旧存档：那时还没有刀，也没有这些新字段 */
-const renew = (p) => { p.load = withKnife(p.load); p.mags = [p.mags[0] || 0, p.mags[1] || 0, 0]; p.last ??= p.cur ? 0 : 1 }
+const renew = (p) => { p.load = withKnife(p.load); p.mags = [p.mags[0] || 0, p.mags[1] || 0, 0]; p.last ??= p.cur ? 0 : 1; for (const k of ['spin', 'rev', 'heat', 'over']) p[k] ??= 0; p.hot ??= null }
 
 export class LocalSession {
   setMap(layout) { this.layout = layout; this.world = createWorld(layout); this.nav = createNav(this.world); this.events = [] }
@@ -57,19 +58,12 @@ export class LocalSession {
       }
       if (this.teams) for (const e of ev) if (e.t === 'kill' || e.t === 'say') this.teams.forEach((t) => t.event(e))
       this.teams?.forEach((t) => { for (const q of t.talk.splice(0)) ev.push({ t: 'reply', id: q.id, k: q.k, at: q.at, n: typeof q.n === 'number' ? q.n : undefined, item: typeof q.n === 'string' ? q.n : undefined }) })      // 队友说的话，两队都有，画面那边按队伍过滤
-      this.listen(ev)
+      // 动静传到每个电脑对手耳朵里：能不能听到、隔不隔墙，都按 noise.js 的规则，和玩家听到的一样
+      tell(ev, this.state, this.world, this.bots)
+      for (const e of ev) if (e.t === 'hit' && e.by && e.id > 1 && !e.kill) this.bots[e.id - 2].struck(this.state.players[e.by - 1])
       this.events.push(...ev)
     }
     return this.acc / DT
-  }
-  /* 每个 AI 听见、感觉到什么：和真人耳机里的一样，隔墙也听得到，队友的动静不当成敌人 */
-  listen(ev) {
-    const P = this.state.players, mate = (a, b) => this.teams && P[a - 1].team === P[b - 1]?.team
-    for (const e of ev) {
-      const [pos, far, kind] = e.t === 'shot' ? [e.from, WEAPONS[e.gun].loud * SOUND.gun, 'shot'] : e.t === 'step' && e.loud ? [e.pos, SOUND.step, 'step'] : e.t === 'land' && !(e.v < 3) ? [e.pos, SOUND.land, 'step'] : e.t === 'slide' ? [e.pos, SOUND.slide, 'step'] : e.t === 'reload' ? [P[e.id - 1].pos, SOUND.reload, 'reload'] : []
-      if (pos) this.bots.forEach((b, i) => { if (e.id !== i + 2 && !mate(e.id, i + 2)) b.hear(pos, far, { who: e.id, kind }) })
-      if (e.t === 'hit' && e.by && e.id > 1 && !e.kill) this.bots[e.id - 2].struck(P[e.by - 1])
-    }
   }
   drain() { const e = this.events; this.events = []; return e }
 }
