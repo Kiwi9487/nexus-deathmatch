@@ -5,7 +5,7 @@ jobs:
   d3d11:
     runs-on: windows-latest
     timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { include: [ { name: micro, micro: '1' }, { name: base, ref: 90679f2c22a9403fd6117480b32ec193e489187f, cases: 'yard:high' }, { name: new, cases: 'yard:high harbor:medium' } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { name: yard, cases: 'yard:high' }, { name: harbor, cases: 'harbor:high' }, { name: oldtown, cases: 'oldtown:medium' }, { name: low, cases: 'harbor:low' } ] } }
     steps:
       - uses: actions/checkout@v4
       - run: cp -r .github/perf ../kit

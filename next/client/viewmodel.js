@@ -4,6 +4,7 @@ import { LOOK } from './arsenal.js'
 import { POSES, Rig, arcPose, mixPose, supportPose } from './rig.js'
 import { opt } from './options.js'
 import { refine } from './skin.js'
+import { shareBones } from './perf.js'
 import { patch, probeUniform } from './shading.js'
 import { rifleMaterial } from './character.js'
 import { clamp, damp, lerp } from '../core/math.js'
@@ -32,7 +33,7 @@ export class ViewModel {
     this.gun = new THREE.Group(); this.gun.matrixAutoUpdate = false; this.root.add(this.gun)
     this.arms = assets.arms.scene; this.arms.rotation.y = Math.PI
     this.arms.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; if (q.fine && o.isSkinnedMesh) o.geometry = refine(o.geometry, 0.75); o.material = patch(o.material, 'probe', { taps: q.taps, probe: this.probe, spec: 1.5, solo: q.post ? 2 : 1, body: q.post ? 'arms' : '' }); o.material.metalness = 0; o.material.metalnessMap = null } })
-    this.root.add(this.arms)
+    this.root.add(this.arms); shareBones(this.arms)
     this.rig = new Rig(this.arms)
     this.armsM = new THREE.Matrix4()
     this.kickZ = new Spring(420, 26); this.kickP = new Spring(330, 20); this.kickR = new Spring(260, 17); this.kickY = new Spring(260, 18)

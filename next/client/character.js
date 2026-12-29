@@ -5,6 +5,7 @@ import { LOOK } from './arsenal.js'
 import { POSES, Rig, basisQuat, mixPose, supportPose } from './rig.js'
 import { Legs, SIDES, footTable } from './legs.js'
 import { refine } from './skin.js'
+import { shareBones } from './perf.js'
 import { claim, edgeNormals, lineMaterial } from './outline.js'
 import { WOUNDS, patch, probeUniform, woundUniform } from './shading.js'
 import { clamp, damp, lerp, wrap } from '../core/math.js'
@@ -28,11 +29,18 @@ export function rifleMaterial(src, q, probe, solo = false) {
   return patch(m, 'probe', { taps: Math.min(q.taps, 5), probe, spec: 1.8, solo: solo ? (q.post ? 2 : 1) : false, body: q.post && solo && m.normalMap ? 'gun' : '' })
 }
 
+/* 一套外形里最费时间的计算（细分网格、描边法线）：分块先做好，换装时直接用 */
+const geo = (o) => { const g = o.geometry; if (g.attributes.color) { g.setAttribute('ao', g.attributes.color); g.deleteAttribute('color') } return g }
+export function* prepare(skin, q) {
+  const list = []; skin.scene.traverse((o) => { if (o.isMesh) list.push(o) })
+  for (const o of list) { const g = geo(o); if (o.material.transparent) continue; if (q.fine && o.isSkinnedMesh) { g.userData.fine ||= refine(g); yield; edgeNormals(g.userData.fine); yield } edgeNormals(g); yield }
+}
+
 export class Character {
   /* self：自己的身体。镜头里只露出腰和腿，完整的身体只用来投影 */
   constructor(assets, q, self = false) {
     this.arsenal = assets.arsenal; this.q = q; this.self = self; this.clips = assets.clips; this.probes = assets.probes; this.legs = new Legs(); this.join = { p: null, q: Q(), dq: Q(), dp: V() }; this.pole = { L: V(), R: V() }
-    this.root = new THREE.Group()
+    this.root = new THREE.Group(); this.root.userData.who = this
     this.probe = probeUniform(); this.wounds = woundUniform(); this.hurts = []
     this.rimU = { value: new THREE.Vector4(1, 0.10, 0.06, 0.4) }
     this.gun = new THREE.Group()
@@ -48,12 +56,11 @@ export class Character {
   _dress(skin) {
     this.next = null; if (this.skin === skin) return
     if (this.body) { this.root.remove(this.body); this.body.traverse((o) => { if (o.isMesh) { if (o.material !== this.edge) o.material.dispose(); o.skeleton?.dispose() } }) }
-    this.skin = skin; this.body = clone(skin.scene)
+    this.skin = skin; this.body = clone(skin.scene); shareBones(this.body)
     this.fine = []; this.line = []; const list = []; this.body.traverse((o) => { if (o.isMesh) list.push(o) })
     this.body.updateMatrixWorld(true); const flat = this.body.matrixWorld.clone().invert(); this.rest0 = {}; this.body.traverse((o) => { if (o.isBone) this.rest0[o.name] = flat.clone().multiply(o.matrixWorld) })
     for (const o of list) {
-      const g = o.geometry, fine = this.q.fine && !this.self && o.isSkinnedMesh && !o.material.transparent
-      if (g.attributes.color) { g.setAttribute('ao', g.attributes.color); g.deleteAttribute('color') }
+      const g = geo(o), fine = this.q.fine && !this.self && o.isSkinnedMesh && !o.material.transparent
       o.frustumCulled = false
       const k = o.skeleton, rest = { value: k ? flat.clone().multiply(k.bones[0].matrixWorld).multiply(k.boneInverses[0]).multiply(o.bindMatrix) : flat.clone().multiply(o.matrixWorld) }      // 顶点 → 绑定姿势下的真实尺寸
       o.material = patch(o.material.clone(), 'probe', { wound: { ...this.wounds, rest }, taps: Math.min(this.q.taps, 5), probe: this.probe, rim: this.self ? null : this.rimU, rimK: /head|hood/.test(o.material.name) ? 0.12 : 1, spec: o.material.transparent ? 0.3 : 1.6, ao: g.attributes.ao ? 0.8 : 0, body: !this.q.post || !o.material.normalMap || o.material.transparent ? '' : /head/.test(o.material.name) ? 'skin' : /gear/.test(o.material.name) ? 'gear' : /hood/.test(o.material.name) ? 'wrap' : skin.side === 't' ? 'street' : skin.bare ? 'bare' : 'cloth' })

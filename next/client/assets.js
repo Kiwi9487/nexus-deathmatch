@@ -214,7 +214,7 @@ function buildSky(map, { sun, sky }, mark) {
       }`,
   })
   const s = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), m)
-  s.frustumCulled = false; s.renderOrder = -10
+  s.frustumCulled = false; s.renderOrder = 5              // 不透明的东西画完再画天空，被挡住的部分就不用算；排在敌人描边（6）之前
   return s
 }
 

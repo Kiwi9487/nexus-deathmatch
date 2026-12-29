@@ -13,7 +13,8 @@ import { eyeHeight, rayPlayer, spreadDeg } from '../core/sim.js'
 import { Audio, beats } from './audio.js'
 import { Alive } from './alive.js'
 import { CAST, loadAssets, loadMap, loadSkin } from './assets.js'
-import { Character } from './character.js'
+import { Character, prepare, rifleMaterial } from './character.js'
+import { LOOK } from './arsenal.js'
 import { DeathCam, FREEZE } from './deathcam.js'
 import { Blood } from './blood.js'
 import { Effects, tracerOf } from './fx.js'
@@ -97,15 +98,23 @@ async function boot() {
 let looks = []
 const pick = (n) => { looks = Object.values(CAST).map((l) => l.map((id) => ({ id, src: null, k: id ? Math.random() : -1 })).sort((a, b) => a.k - b.k).slice(0, n)).reduce((a, b) => a.flatMap((x, i) => [x, b[i]])) }
 const dress = () => chars.forEach((c, i) => { const w = looks[i % looks.length].src || kit.enemy; if (w !== (c.next || c.skin)) c.wear(w) })
+const spare = []
 async function skins() {
   for (const l of looks) {
     if (!l.id) continue
     try {
       const src = await loadSkin(l.id, stage.q), tex = new Set()
       src.scene.traverse((o) => { if (o.isMesh) for (const k of ['map', 'normalMap', 'roughnessMap']) if (o.material[k]) tex.add(o.material[k]) })
-      for (const t of tex) { await new Promise((r) => requestAnimationFrame(r)); stage.r.initTexture(t) }
+      const calm = () => new Promise((r) => requestAnimationFrame(r)); for (const t of tex) { await calm(); stage.r.initTexture(t) }
+      for (const _ of prepare(src, stage.q)) await calm()
+      const c = new Character({ ...kit, enemy: src }, stage.q); spare.push(c); await stage.primer.add(c.root)      // 着色器和网格都备好了再换上；样板一直留着，编译好的着色器才不会被回收
       l.src = src; dress()
     } catch (e) { console.warn(e) }                                                                                                 // 没下载到就继续穿基本款
+  }
+  // 敌人每次重生可能换枪：第三人称的枪也提前传进显存。手机显存紧，还是用到再传
+  if (stage.q.post) for (const id of Object.keys(LOOK)) {
+    const g = new THREE.Group(), U0 = chars[0].probe; for (const o of arsenal.get(id, 'tp')?.children || []) if (o.name !== 'rifle_glass') { const c = o.clone(); c.material = rifleMaterial(o.material, stage.q, U0); g.add(c) }
+    await stage.primer.add(g); g.traverse((o) => { if (o.isMesh) o.material.dispose() })
   }
 }
 
@@ -118,7 +127,7 @@ async function enter(m, id) {
   for (const c of [...chars, body]) c.root.visible = true
   // 贴图在载入时就分批传进显存：打起来不会边走边传，内存里的副本也能马上释放
   for (let i = 0; i < m.textures.length; i++) { stage.r.initTexture(m.textures[i]); if (i % 12 === 11) await new Promise((r) => setTimeout(r)) }
-  await stage.warm(); ui.loading(0.97)
+  await stage.warm(); stage.primer.all(); ui.loading(0.97)
   vm.fl.visible = true; fx.fl.visible = true; fx.impact([0, -5, 0], [0, 1, 0], 'metal', [0, -1, 0]); fx.tracer(new THREE.Vector3(0, -5, 0), new THREE.Vector3(9, -5, 0), tracerOf(WEAPONS[prefs.loadout[0]])); fx.update(0.001)
   blood.burst({ raycast: (o, d, m) => ({ t: m, n: null }) }, [0, -5, 0], [1, 0, 0], 'body', [1, 1, 1]); blood.update(0.001); hurt.hit(1, 0, 1, true); hurt.update(0.001, 1, true, 0)
   menuScene(0.016); vm.update({ gun: prefs.loadout[0], mag: 1, pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, crouch: 0, ads: 0, ground: true, reloadT: 0, equipT: 0 }, { dx: 0, dy: 0 }, stage.camera, 0.016, 0)

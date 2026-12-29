@@ -106,6 +106,8 @@ export class Post {
     const c = this.cm.uniforms, u = this.dofm.uniforms, H = this.main.height; c.t.value = this.main.texture; c.d.value = this.main.depthTexture; c.nf.value.set(cam.near, cam.far); this._pass(this.cm, this.prev)
     u.t.value = this.prev.texture; u.px.value.set(0.0135 * H / this.main.width, 0.0135); u.f.value = dist; this._pass(this.dofm, this.main); this.depth(false)
   }
+  /* 平时用不到的几步（朝太阳看的光束、暂停时的虚化）也先编译好，免得打到一半才编译 */
+  warm() { for (const t of [this.prev, ...this.rays, ...this.down, ...this.up]) this.r.initRenderTarget(t); return [this.cm, this.dm, this.um, this.vm, this.rm, this.fm].map((m) => { this.r.setRenderTarget(m === this.fm ? null : this.prev); const q = new THREE.Mesh(quad.geometry, m); return this.r.compileAsync(q, qcam) }) }
   setSize(w, h) {
     this.main.setSize(w, h); this.prev.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1)); U.nxPrevOn.value = 0
     for (let i = 0; i < 5; i++) { const s = 2 << i; this.down[i].setSize(Math.max(2, w / s | 0), Math.max(2, h / s | 0)); if (i < 4) this.up[i].setSize(Math.max(2, w / s | 0), Math.max(2, h / s | 0)) }
