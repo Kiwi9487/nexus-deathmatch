@@ -500,7 +500,7 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
       .replace('#include <lights_fragment_maps>', MAPS)
       .replace('#include <opaque_fragment>', (solo ? '' : HAZE) + 'if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) outgoingLight = vec3(0.0);\noutgoingLight = clamp(outgoingLight, vec3(0.0), vec3(' + (solo ? '6.0' : rim ? '12.0' : '40.0') + '));\n' + (mode === 'probe' ? 'if (nxStage[0].w > 0.0) outgoingLight *= min(1.0, 1.7 / max(max(outgoingLight.r, outgoingLight.g), max(outgoingLight.b, 0.001)));\n' : '') + '#include <opaque_fragment>')      // 棚灯下不留过亮的细边，否则抗锯齿后会断成一串亮点
       .replace('#include <lights_fragment_end>', END + (rim ? `
-        { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * ${rimK.toFixed(2)} * f * clamp(dot(nxE, vec3(0.3, 0.5, 0.2)) * 2.2, 0.5, 1.0); }` : ''))      // 背光处描边跟着变弱，不然整个人泛红光
+        { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * 0.6 * ${rimK.toFixed(2)} * f * clamp(dot(nxE, vec3(0.3, 0.5, 0.2)) * 2.2, 0.5, 1.0); }` : ''))      // 背光处描边跟着变弱，不然整个人泛红光
   }
   if (gore) {
     const f = mat.onBeforeCompile
