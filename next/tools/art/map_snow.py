@@ -21,7 +21,7 @@ STY={ # 外墙（从下到上的分段：到多高、什么材质），内墙
  'station':([(3.0,CB),(99,RED)],GRY),'gallery':([(6.0,CB),(6.9,GRY),(99,RED)],GRY),'gstair':([(99,CB)],CP),'control':([(6.9,CB),(99,RED)],CP),'boiler':([(4.6,CB),(99,GRY)],CP),
  'tunnel':([(99,CB)],CD),'hangar':([(5.4,CB),(99,GRY)],CP),'garage':([(4.6,CB),(99,BLU)],CP),'glink':([(99,CB)],CD)}
 def shellof(k):
-    b=P.B[k]; x0,y0,x1,y1=b['r']; lo=min(b['z'],0)-1; top=b['top']+(.25 if k!='tunnel' else 0); bands,inn=STY[k]; h=T_/2
+    b=P.B[k]; x0,y0,x1,y1=b['r']; x1-=.03*(k=='glink'); lo=min(b['z'],0)-1; top=b['top']+(.25 if k!='tunnel' else 0); bands,inn=STY[k]; h=T_/2
     for s in 'SNWE':
         ns=s in 'SN'; a0,a1=(x0,x1) if ns else (y0,y1); n=NV[s]; ne=tuple(-v for v in n)
         ol,il={'S':((y0,y0+h),(y0+h,y0+T_)),'N':((y1-h,y1),(y1-T_,y1-h)),'W':((x0,x0+h),(x0+h,x0+T_)),'E':((x1-h,x1),(x1-T_,x1-h))}[s]
@@ -115,5 +115,6 @@ SP.radar((x0+x1)/2,(y0+y1)/2,9.9,WHT)
 # ---------- 山、雪、岩 ----------
 ground(H); mountain(H); rocks(); cliffs(H); backfill(); hill(); cave(H)
 SP.setup(globals()); SP.dress()
+import snow_more; snow_more.rooms(globals())
 flush()
 import snow_fin; snow_fin.finish(globals(),H)

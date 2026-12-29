@@ -32,7 +32,7 @@ def grid(z,ok,cell,x0=0,y0=0):
 # ---------- 雪地 ----------
 def ground(H):
     cx,cy=np.meshgrid((np.arange(P.NX-1)+.5)*P.CELL,(np.arange(P.NY-1)+.5)*P.CELL); near=HOLE.buffer(1.7); inn=contains_xy(P.FP.buffer(-.55),cx,cy); cave=contains_xy(P.CAVE.difference(P.NAT.buffer(.01)).buffer(.9),cx,cy)&~contains_xy(P.NAT.buffer(-.1),cx,cy)&~inn
-    ok=contains_xy(near,cx,cy)&~inn&~cave; G=H.copy(); G+=0
+    ok=contains_xy(near,cx,cy)&~inn&~cave; G=H.copy(); gx,gy=np.meshgrid(np.arange(P.NX)*P.CELL,np.arange(P.NY)*P.CELL); core=contains_xy(P.CUT.buffer(-.35),gx,gy); rim=contains_xy(RECT(91.35,56.6,101.25,66.8),gx,gy)&~core; _,(iy,ix)=distance_transform_edt(~core,return_indices=True); G[rim]=G[iy,ix][rim]      # 坡道两侧的雪面在挡墙底下收住，不顺着墙爬上来
     V,F_=grid(G,ok,P.CELL); a=reduce(obj('terrain',V,F_,SNOW),.34); V,F_=grid(G,cave,P.CELL); b=reduce(obj('terrain_ice',V,F_,ICEF),.4); print('ground',len(a.data.polygons),len(b.data.polygons)); return a,b
 
 def boxed(o,sc):
@@ -40,6 +40,7 @@ def boxed(o,sc):
     if n is None: return
     li=np.empty(len(me.loops),np.int32); me.loops.foreach_get('vertex_index',li); v=np.empty(len(me.vertices)*3,np.float32); me.vertices.foreach_get('co',v); v=v.reshape(-1,3)[li]; a=np.abs(n)*[1,1,.8]; k=a.argmax(1); u=np.where((k==0)[:,None],v[:,[1,2]],np.where((k==1)[:,None],v[:,[0,2]],v[:,[0,1]])); me.uv_layers[0].data.foreach_set('uv',(u/sc).astype(np.float32).ravel())
 # ---------- 山体 ----------
+IC=[]
 MC=.5; MX0,MY0,MX1,MY1=-44,-34,172,150
 def mountain(H):
     x=np.arange(MX0,MX1+.01,MC); y=np.arange(MY0,MY1+.01,MC); X,Y=np.meshgrid(x,y); hole=contains_xy(HOLE,X,Y); fp=contains_xy(P.FP,X,Y); hole|=~fp&contains_xy(HOLE.buffer(1.05).intersection(P.FP.buffer(1.05)),X,Y)&(contains_xy(HOLE.buffer(.8),X,Y)|contains_xy(HOLE.buffer(1.05),X,Y)&contains_xy(P.FP.buffer(.55),X,Y)); src=hole|fp
@@ -59,7 +60,7 @@ def mountain(H):
     t_=np.clip((d-np.where(isroof,0,1.7+.9*P.fbm(X*.3,Y*.3,6)))/1.5,0,1); t_=t_*t_*(3-2*t_); z=np.where(src,base,np.where((Y<5.6)&(side==0),z,base+(z-base)*t_))
     z=np.where(cv,np.maximum(z,map_coordinates(H,[np.clip(Y/P.CELL,0,P.NY-1),np.clip(X/P.CELL,0,P.NX-1)],order=1)+4.9+1.2*np.exp(-((X-26.5)**2+(Y-80.4)**2)/60)+.8*P.fbm(X*.3,Y*.3,4)),z)      # 冰洞上面要盖得住
     z=np.where((X>35.4)&(X<52.6)&(Y<4.4)&~src,np.minimum(z,.4-np.clip(4.4-Y,0,99)*2.4*(1+.5*P.fbm(X*.2,Y*.12,8))),z)      # 缆车站朝南的大门外面是悬空的
-    z=np.where(hole&~isroof,h0-.12,z); z=np.where(fp,np.where(roof>0,roof-.6,z),z); P.MZ=(x,y,z); P.MK=(hole,fp,cv); return z
+    z=np.where(hole&~isroof,h0-.35,z); z=np.where(fp,np.where(roof>0,roof-.6,z),z); P.MZ=(x,y,z); P.MK=(hole,fp,cv); return z
 def hill():
     x,y,z=P.MZ; hole,fp,cv=P.MK; q=lambda f,m: f(f(m[:-1,:-1],m[1:,1:]),f(m[:-1,1:],m[1:,:-1])); A,O=np.logical_and,np.logical_or
     ok=~q(A,hole)&~q(A,fp)&~(q(O,hole)&(q(O,fp)|q(O,cv)))
@@ -75,7 +76,7 @@ def backfill():
         if -8<x[i]<134 and -4<y[j]<104:
             r=t.ray_cast(Vector((x[i],y[j],60)),d)
             if r[0] is not None: top[j,i]=r[0].z
-    raw=top.copy(); top=minimum_filter(np.where(hole|fp,99,top),3); top=np.where((top>90)|(raw<-50),-99,top); z=np.where(~hole&~fp,np.maximum(z,np.minimum(top,raw)-.45),z); P.MZ=(x,y,z)
+    raw=top.copy(); near=distance_transform_edt(~(hole|fp))*MC<2.6; T_=np.where(hole|fp,99,top); top=np.where(near,minimum_filter(T_,5),minimum_filter(T_,3)); top=np.where((top>90)|(raw<-50),-99,top); z=np.where(~hole&~fp,np.maximum(z,np.minimum(top,raw)-.45),z); P.MZ=(x,y,z)
 def mz(px,py):
     x,y,z=P.MZ; return map_coordinates(z,[(np.asarray(py)-MY0)/MC,(np.asarray(px)-MX0)/MC],order=1)
 
@@ -143,13 +144,39 @@ def cave(H):
     F_=F_[~bad]; u=np.unique(F_); re=np.full(len(V),-1); re[u]=np.arange(len(u)); o=obj('cave',V[u],re[F_],ICE,dens=.6); nrm=np.empty(len(o.data.polygons)*3,np.float32); o.data.polygons.foreach_get('normal',nrm); ce=np.empty_like(nrm); o.data.polygons.foreach_get('center',ce); nrm=nrm.reshape(-1,3); ce=ce.reshape(-1,3)
     up=nrm[ce[:,2]>4.0][:,2].mean()
     if up>0: o.data.flip_normals()
-    reduce(o,.30); print('cave',len(o.data.polygons),'ceil nz',up)
+    reduce(o,.30); print('cave',len(o.data.polygons),'ceil nz',up); brow(o,H)
     # 洞顶垂下来的冰锥、洞底的冰笋
     return o
+def brow(o,H):
+    """冰洞口和天窗的边沿：压一圈积雪的檐，把冰和山坡相交的碎边盖住"""
+    from skimage.measure import marching_cubes
+    bm=bmesh.new(); bm.from_mesh(o.data); bmesh.ops.remove_doubles(bm,verts=bm.verts,dist=1e-3); E=[]
+    for e in bm.edges:
+        if len(e.link_faces)!=1: continue
+        a,b=e.verts[0].co,e.verts[1].co; n=max(1,int((b-a).length/.12)); E+=[tuple(a.lerp(b,i/n)) for i in range(n)]
+    bm.free(); E=np.array(E); at=lambda q: map_coordinates(H,[np.clip(q[:,1]/P.CELL,0,P.NY-1),np.clip(q[:,0]/P.CELL,0,P.NX-1)],order=1); r=E[:,2]-at(E); g=mz(E[:,0],E[:,1])-E[:,2]; ok=(r>.55)&(g<1.3)&~contains_xy(P.FP.buffer(.4),E[:,0],E[:,1]); E=E[ok]; r=r[ok]
+    low=E[(r<1.9)&(contains_xy(P.NAT.buffer(1.2),E[:,0],E[:,1]))]; solid=unary_union([P.WALK,P.CAVE]).buffer(-.15); pick=[]      # 洞口两侧靠大石头挡住接缝
+    for q in low[RS.permutation(len(low))]:
+        if all(np.hypot(*(q[:2]-w[:2]))>1.7 for w in pick): pick.append(q)
+    for q in pick:
+        kk='namaqualand_boulder_03' if RS.rand()<.5 else 'boulder_01'; me,V0,dim=MOD[kk]; h_=RS.uniform(2.0,2.9); sc=h_/dim[2]; yaw=RS.uniform(0,6.28); c,s_=math.cos(yaw),math.sin(yaw); W=V0*sc; W=W[(W[:,2]>.4)&(W[:,2]<2.2)]; W=np.c_[W[:,0]*c-W[:,1]*s_,W[:,0]*s_+W[:,1]*c]; best=None
+        for a in np.arange(0,6.28,.39):
+            for ph in np.arange(0,2.4,.2):
+                e=W+q[:2]+[ph*math.cos(a),ph*math.sin(a)]; bad=contains_xy(solid,e[:,0],e[:,1]).mean()
+                if bad<.01 and (best is None or ph<best[0]): best=(ph,a); break
+        if best: x_,y_=q[:2]+best[0]*np.array([math.cos(best[1]),math.sin(best[1])]); putrock(kk,x_,y_,float(at(np.array([[x_,y_,0.]]))[0])-.35,yaw,(sc,sc,sc),name='rock')
+    print('mouth rocks',len(pick)); E=E[r>1.3]; r=r[r>1.3]; t=cKDTree(E); E=np.array([E[i].mean(0) for i in t.query_ball_point(E,.75)]); r=E[:,2]-at(E)
+    R=.27+.13*P.fbm(E[:,0]*.45+E[:,2]*.3,E[:,1]*.45,3)*2; R=np.clip(R,.12,.42); E=E+[0,0,.06]; t=cKDTree(E); c=.1; lo,hi=E.min(0)-1.3,E.max(0)+1.6; ax=[np.arange(lo[i],hi[i],c) for i in range(3)]; sh=tuple(map(len,ax)); f=np.full(sh,1.,np.float32); st=E[::3]
+    idx=np.unique(np.concatenate([np.clip(((st-lo)/c).astype(int)+np.array(d),0,np.array(sh)-1) for d in [(i-7,j-7,k-6) for i in range(15) for j in range(15) for k in range(18)] if d[0]**2+d[1]**2+(d[2]*(.55 if d[2]>0 else 1.3))**2<=52]),axis=0); q=lo+idx*c; _,j=t.query(q,k=10); dv=q[:,None]-E[j]; dv[...,2]*=np.where(dv[...,2]>0,.50,1.5); d=np.sqrt((dv**2).sum(2)); k=7.; w=-np.log(np.exp(-k*(d-R[j])).sum(1)/4.)/k
+    w+=.16*noise3(q[:,0]*1.1,q[:,1]*1.1,q[:,2]*1.1,5)+.09*noise3(q[:,0]*3.1,q[:,1]*3.1,q[:,2]*3.1,2)+.04*noise3(q[:,0]*8,q[:,1]*8,q[:,2]*8,7); f[idx[:,0],idx[:,1],idx[:,2]]=w
+    V,F_,_,_=marching_cubes(f,0.); V=V*c+lo; m=obj('cap_brow',V,F_[:,::-1],CAP,dens=.35); nz=np.empty(len(m.data.polygons)*3,np.float32); m.data.polygons.foreach_get('normal',nz); ce=np.empty_like(nz); m.data.polygons.foreach_get('center',ce); nz=nz.reshape(-1,3); ce=ce.reshape(-1,3); _,j=t.query(ce); 
+    if ((ce-E[j])*nz).sum(1).mean()<0: m.data.flip_normals()
+    reduce(m,.34); print('brow',len(E),len(m.data.polygons))
+    for p,rr,h in zip(E,R,r):
+        if h>2.0 and RS.rand()<.16: icicle(p[0]+RS.uniform(-.12,.12),p[1]+RS.uniform(-.12,.12),p[2]-rr*.75,RS.gamma(2.4,.16),RS.uniform(.02,.05))
 def icicle(x,y,z,L,r,up=False,mat=None):
     seg=6; pr=[(r,0),(r*.72,L*.22),(r*.42,L*.55),(r*.18,L*.85),(0.002,L)]; s=1 if up else -1; ax,ay=RS.uniform(-.03,.03,2)*L; V=[(x+rr*math.cos(i*2*math.pi/seg)*(1+.2*math.sin(i*2.4+L*9))+ax*h/L,y+rr*math.sin(i*2*math.pi/seg)+ay*h/L,z+s*h) for rr,h in pr for i in range(seg)]
     F_=[(j*seg+i,j*seg+(i+1)%seg,(j+1)*seg+(i+1)%seg,(j+1)*seg+i) for j in range(len(pr)-1) for i in range(seg)]; F_=[f[::-1] for f in F_] if not up else F_; IC.append((V,F_))
-IC=[]
 def flush():
     if not IC: return
     V=[];F_=[]

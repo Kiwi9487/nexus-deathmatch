@@ -266,7 +266,7 @@ def cover(H):
     P.place(H); COL.extend(P.COL); P.COL.clear(); MOD,putrock=G['MOD'],G['putrock']; Fz={}
     for (k,x,y,r,l,w,h,m,z) in P.COVER:
         g=z is None; z=at(x,y)-.05 if g else z
-        if k in ('crateL','crate'): out=g; bigcrate(x,y,z,r,l,w,h+(.05 if g else 0),'ex' if l>1.6 else 'cargo' if RS.rand()<.0 else 'ex',snow=out)
+        if k in ('crateL','crate'): out=g and not (57<x<74 and 71<y<83); bigcrate(x,y,z,r,l,w,h+(.05 if g else 0),'ex' if l>1.6 else 'cargo' if RS.rand()<.0 else 'ex',snow=out)
         elif k=='barrier': prop('concrete_road_barrier_02' if RS.rand()<.5 else 'concrete_road_barrier',x,y,z,r,col=False,s=1.0) if False else barrier(x,y,z,r,l,w,h+.05)
         elif k=='tank': tank(x,y,z,r,l,w,h)
         elif k=='container':
@@ -331,10 +331,10 @@ def dress():
     for y in (36.2,41.0): tube(88.35,y,6.5,90,1.2,70)
     tube(83,42.1,10.05,0,1.2,50)
     for x,y in ((62.6,61.6),(71.0,61.6),(62.6,68),(71.0,68)): high(x,y,7.0,170)
-    for x in (60,65,70): tube(x,73.6,4.0,0,1.4,70); tube(x+1.6,80.6,4.0,0,1.4,70)
+    for x in (60,65,70): tube(x+1.2,73.1,4.0,0,1.4,110); tube(x+1.2,80.6,4.0,0,1.4,110)
     for x in (79.5,88.2,96.9):
         for y in (71.8,78.6,85.4): high(x,y,7.3,330,(1,.86,.66))
-    for y in (60,67,74,80): tube(110.9,y,6.75 if y<70 else 6.6,0,1.5,80)
+    for y in (61.3,67.1,72.9,78.7): [tube(x,y,6.72,90,1.5,150) for x in (109.2,112.6)]
     tube(105,78.7,3.75,0,1.2,80)
     for a in ((36.96,12.2,4.7,'W'),(51.04,4.7,4.9,'E'),(42.2,17.04,5.4,'N'),(58.2,40.04,6.6,'N'),(62.75,57.96,6.5,'S'),(88.35,43.64,6.6,'N'),(88.35,33.96,7.0,'S'),(110.9,55.96,6.8,'S'),(78.04,20.8,8.9,'E'),(83.76,47.6,7.4,'W'),(84.84,47.6,7.4,'E'),(91.0,65.96,4.6,'S'),(101.6,65.96,4.6,'S'),(62.9,46.96,5.2,'S'),(62.9,54.44,5.2,'N')): bulk(*a)
     # 冰洞里的工作灯：一路挂过去
@@ -346,7 +346,9 @@ def dress():
     for y in (69,74,79,84,89):
         cube('beam',88.2,y,8.42,13.9,.10,.09,STEEL,.35); cube('beam',88.2,y,7.62,13.9,.10,.07,STEEL,.35)
         for i in range(14): x=75.2+i*2; a=Vector((x,y,7.66)); b=Vector((x+1,y,8.36)); c=Vector((x+2,y,7.66)); pipe5(a,b,.035,STEEL); pipe5(b,c,.035,STEEL)
-        for x in (74.55,101.85): cube('beam',x,y,3.75,.13,.17,3.75,STEEL,.5)
+        for x in (74.55,101.85):
+            if (x<80 and y in (69,74)) or (x>80 and y==79): cube('beam',x,y,7.3,.13,.17,.45,STEEL,.5); continue      # 门洞前不立柱子
+            cube('beam',x,y,3.75,.13,.17,3.75,STEEL,.5)
     for y in (71,86): cube('beam',88.2,y,7.38,13.6,.12,.16,G['ORG'],.5)
     k=K(82.6,78.5,7.35); k.b(0,0,.22,.28,7.7,.20,G['ORG'],.02); k.b(0,1.8,.44,.5,.45,.14,G['ORG'],.03); k.p([(0,1.8,.3),(0,1.8,-1.5)],.015,G['IRN'],6); k.b(0,1.8,-1.62,.10,.07,.14,G['ORG'],.02); k.p([(0,1.8,-1.76),(.08,1.8,-1.9),(0,1.8,-2.02),(-.09,1.8,-1.92)],.025,G['CHR'],8)
     fl=lambda n,x,y,w,h,r=0: decal('decal',dec(n),Matrix.Translation((x,y,.006))@Matrix.Rotation(math.radians(r),4,'Z')@Matrix.Rotation(-math.pi/2,4,'X'),w,h)

@@ -45,9 +45,10 @@ if (nsK > 0.02) {
 const cover = (lo, hi, big, all) => `
 {
   vec3 g = inverseTransformDirection(nonPerturbedNormal, viewMatrix), wn = inverseTransformDirection(normal, viewMatrix); float dv = distance(nxP, cameraPosition); if (dot(g, cameraPosition - nxP) < 0.0) { g = -g; wn = -wn; }
-  vec3 a = nsGrain(nxP.xz, dv); float br = texture2D(nsSnow, nxP.xz * 0.09 + nxP.y * 0.05).z - 0.5${big ? ' + (texture2D(nsSnow, nxP.xz * 0.023).z - 0.5) * 1.2' : ''};
-  float up = mix(wn.y, g.y, ${big ? '0.55' : '0.45'}) + br * ${big ? '0.34' : '0.28'} + (a.z - 0.5) * 0.24, k = smoothstep(${lo.toFixed(2)}, ${hi.toFixed(2)}, up);
-  ${all ? 'k = 1.0;' : `if (k > 0.004) k *= nsOpen(nxP, ${big ? '0.5' : '0.11'});`}
+  vec2 cw = abs(g.y) > 0.5 ? nxP.xz : (abs(g.x) > abs(g.z) ? nxP.zy : nxP.xy);      // 陡面按侧面取样，否则雪的纹理会竖着拉长
+  vec3 a = nsGrain(cw, dv); float br = texture2D(nsSnow, cw * 0.09 + 0.05).z - 0.5${big ? ' + (texture2D(nsSnow, cw * 0.023).z - 0.5) * 1.2' : ''};
+  float up = mix(wn.y, g.y, ${big ? '0.55' : '0.45'}) + br * ${big ? '0.34' : '0.28'} + (a.z - 0.5) * 0.24, k = smoothstep(${lo.toFixed(2)}, ${hi.toFixed(2)}, up) * smoothstep(0.02, 0.22, g.y);
+  ${all ? 'k = 1.0;' : `if (k > 0.004) k *= nsOpen(nxP + vec3(g.x, 0.0, g.z) * ${big ? '0.5' : '0.22'} + vec3(0.0, 0.10, 0.0), ${big ? '0.5' : '0.11'});`}
   diffuseColor.rgb *= 1.0 - 0.45 * k * (1.0 - k) * 2.0;      // 雪的边沿压着一道浅影，看着有厚度
   k = smoothstep(0.32, 0.62, k); nsK = k;
   ${big ? 'vec3 lg = texture2D(nsSnow, nxP.xz * 0.045 + 0.2).xyz; a.xy += (lg.xy - 0.5) * 0.8;' : ''}

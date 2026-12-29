@@ -17,7 +17,8 @@ def fill(a,n=12):
     return a
 def light():
     import pyoidn
-    for k,name in (('lm','lm'),('gr','gr')):
+    for k in ('lm','gr'):
+        if not os.path.exists(f'{OUT}/snow_{k}_b_sky.npy'): print('没有',k); continue
         a=fill(sum(np.load(f'{OUT}/snow_{k}_{c}.npy').astype(np.float32) for c in ('b_ind','b_sky')),12 if k=='lm' else 40); print(k,a.shape,np.percentile(a,[5,50,90,99,99.9]),a.max())
         a=np.asarray(pyoidn.denoise(np.ascontiguousarray(np.clip(a,0,8)),hdr=True,filter_type='RTLightmap'),np.float32); im=Image.fromarray((np.sqrt(np.clip(a/SC,0,1))*255+.5).astype('uint8')[::-1])
         hi,lo=(PUB+'/lm.webp',PUB+'/lm.lo.webp') if k=='lm' else (PUB+'/gr.hi.webp',PUB+'/gr.lo.webp'); im.save(hi,quality=88,method=6); im.resize((im.size[0]//2,im.size[1]//2),Image.BOX).save(lo,quality=86,method=6); print(os.path.getsize(hi)//1024,'KB')
