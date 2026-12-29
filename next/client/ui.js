@@ -77,15 +77,15 @@ export class UI {
     const E = this.el.menu, fresh = E.hidden, was = E.contains(document.activeElement) && document.activeElement.dataset.do
     this.view = show ? 'menu' : null; E.hidden = !show; if (!show) return
     document.documentElement.lang = settings.lang
-    const m = layoutOf(place()), five = prefs.mode === 'bomb', [name, about] = s('maps')[place()], cap = (k) => k[0].toUpperCase() + k.slice(1)
+    const m = layoutOf(place()), five = prefs.mode === 'bomb', [name, about] = s('maps')[place()]
     E.innerHTML = `
       <header><h1>NEXUS</h1><div class="mode" role="group">${(ONLY ? [ONLY] : ['dm', 'bomb']).map((k) => `<button data-do="mode:${k}" class="${k === prefs.mode ? 'on' : ''}" aria-pressed="${k === prefs.mode}">${t5(k)}</button>`).join('')}</div>
         <nav>${globalThis.__nxFiles ? '' : `<a class="minor" href="./classic/">${s('classic')}</a>`}<button class="minor" data-do="credits">${s('credits')}</button><button data-do="settings:menu">${s('settings')}</button>${this._full()}<div class="langs">${LANGUAGES.map((l) => `<button data-do="lang:${l.code}" class="${l.code === settings.lang ? 'on' : ''}" aria-pressed="${l.code === settings.lang}" aria-label="${l.label}" lang="${l.code}">${l.code === 'zh' ? '中文' : l.code.toUpperCase()}</button>`).join('')}</div></nav></header>
       <main><h2>${name}</h2><p class="sub">${about}</p>
         ${five ? '' : `<div class="maps" role="group" aria-label="${s('map')}">${Object.keys(MAPS).map((k) => `<button data-do="map:${k}" class="${k === prefs.map ? 'on' : ''}" aria-pressed="${k === prefs.map}"><img src="${imageUrl(`map/${k}/thumb.webp`)}" alt="" draggable="false"><b>${s('maps')[k][0]}</b></button>`).join('')}</div>`}</main>
       <div class="deck"><p class="rotate">${s('rotateHint')}</p>
-        <div class="cell"><p>${five ? t5('skill') : s('diff')}</p>${this._seg('level', LV.map((k, i) => [k, five ? t5('skills')[i] : s(k)]), prefs.level)}<small>${five ? t5('skillH')[LV.indexOf(prefs.level)] : s('d' + cap(prefs.level))}</small></div>
-        ${five ? `<div class="cell"><p>${t5('len')}</p>${this._seg('long', [[0, t5('short')], [1, t5('long')]], +prefs.long)}<small>${t5(prefs.long ? 'longH' : 'shortH')}</small></div><p class="cell tip">${t5('sub')}</p>` : `<div class="cell"><p>${s('enemies')}</p>${this._seg('count', m.enemies.map((k) => [k, k]), enemies())}<small>${s('goal', { n: MATCH.firstTo })}</small></div>
+        ${five ? `<div class="cell"><p>${t5('skill')}</p>${this._seg('level', LV.map((k, i) => [k, t5('skills')[i]]), prefs.level)}<small>${t5('skillH')[LV.indexOf(prefs.level)]}</small></div>` : `<div class="cell rule"><p>${s('rule')}</p><b>${s('rules', { n: MATCH.firstTo, m: MATCH.timeSec / 60 })}</b><small>${s('goal')}</small></div>`}
+        ${five ? `<div class="cell"><p>${t5('len')}</p>${this._seg('long', [[0, t5('short')], [1, t5('long')]], +prefs.long)}<small>${t5(prefs.long ? 'longH' : 'shortH')}</small></div><p class="cell tip">${t5('sub')}</p>` : `<div class="cell"><p>${s('enemies')}</p>${this._seg('count', m.enemies.map((k) => [k, k]), enemies())}<small>${s('mixed')}</small></div>
         <button class="cell arms" data-do="arsenal:menu" aria-label="${s('arms')}: ${prefs.loadout.map((g) => WEAPONS[g].name).join(', ')}. ${s('change')}">${prefs.loadout.map((g) => `<i><span>${s(WEAPONS[g].cls)}</span>${icon(g)}<b>${WEAPONS[g].name}</b></i>`).join('')}<em>${s('change')}</em></button>`}
         <button class="go" data-do="play"><span>${s('play')}</span></button></div>`
     E.classList.toggle('in', fresh); if (was) $(`[data-do="${was}"]`, E)?.focus({ preventScroll: true })      // 改选项时整页重排，不重播进场动画，键盘焦点留在原处
@@ -131,7 +131,7 @@ export class UI {
   result(me, state, five) {
     this.view = 'end'; this.el.panel.hidden = false; const bomb = state.mode === 'bomb', win = state.winner === me.team
     const list = ranked(state), place = state.winner === me.id ? 1 : Math.max(2, list.indexOf(me) + 1)
-    this.el.panel.innerHTML = `<div id="end"><header><h2 class="${bomb ? (win ? 'us' : 'them') : place === 1 ? 'win' : ''}">${bomb ? t5(win ? 'victory' : 'defeat') : place === 1 ? s('win') : s('place', { n: place })}</h2><p>${bomb ? `${state.rd.score[me.team]} : ${state.rd.score[1 - me.team]} · ${s('maps').snow[0]}` : s('maps')[prefs.map][0]} · ${s(prefs.level)}</p></header>
+    this.el.panel.innerHTML = `<div id="end"><header><h2 class="${bomb ? (win ? 'us' : 'them') : place === 1 ? 'win' : ''}">${bomb ? t5(win ? 'victory' : 'defeat') : place === 1 ? s('win') : s('place', { n: place })}</h2><p>${bomb ? `${state.rd.score[me.team]} : ${state.rd.score[1 - me.team]} · ${s('maps').snow[0]}` : s('maps')[prefs.map][0]}${bomb ? ` · ${t5('skills')[LV.indexOf(prefs.level)]}` : ''}</p></header>
       <div class="stats">${[[me.kills, s('k')], [me.deaths, s('d')], [pct(me.heads, me.hits), s('hs')], [pct(me.hits, me.shots), s('acc')], [me.best, s('best')]].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join('')}</div>
       <div class="tab">${bomb ? five.ui.table(state, me) : this._table(state, me)}</div>
       <div class="btns"><button class="go" data-do="play">${s('rematch')}</button>${bomb ? '' : `<button class="alt" data-do="arsenal:end">${s('arms')}</button>`}<button class="alt" data-do="quit">${s('toMenu')}</button></div></div>`

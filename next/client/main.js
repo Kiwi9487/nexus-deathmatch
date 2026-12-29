@@ -159,7 +159,7 @@ function toMenu() {
 function start(back) {
   slot = -1; picking = rise = false; const bomb = prefs.mode === 'bomb'
   if (bomb) ses.startRounds({ name: s('you'), mates: NAMES.slice(0, 4), enemies: NAMES.slice(4, 9), level: prefs.level, first: prefs.long ? 13 : 7, atk: Math.random() < 0.5 ? 0 : 1 }, back)
-  else ses.start({ name: s('you'), enemies: back ? back.players.slice(1).map((p) => p.name) : NAMES.slice(0, enemies()), level: prefs.level, load: prefs.loadout }, back); body.revive(); body.ghost(false); slot = -1; low = 0
+  else ses.start({ name: s('you'), enemies: back ? back.players.slice(1).map((p) => p.name) : NAMES.slice(0, enemies()), load: prefs.loadout }, back); body.revive(); body.ghost(false); slot = -1; low = 0
   chars.forEach((c, i) => { c.revive(); c.root.visible = i < ses.state.players.length - 1 })
   look.yaw = ses.me.yaw; look.pitch = back ? ses.me.pitch : 0; latch = 0; camS = { step: 0, dead: 0, fov: 70 }; count = 0; fx.clear(); blood.clear(); hurt.wipe(true)
   tally = {}; ui.menu(false); ui.el.panel.hidden = true; ui.battle(true); if (bomb) five.start(ses, layoutOf(mapId)); else five.stop(); dress(); audio.fresh(); audio.clear()
@@ -464,5 +464,5 @@ function step(dt, ms = 16) {
   if (ms < 250) stage.adapt(ms)
 }
 // 自动测试用的把手：冻结循环后可逐帧推进
-window.__nx = { frozen: false, step, game, look, input, rayPlayer, get ses() { return ses }, get stage() { return stage }, get vm() { return vm }, get chars() { return chars }, get body() { return body }, get blood() { return blood }, get hurt() { return hurt }, get lobby() { return lobby }, IDLE, prefs, ui, start, audio }
+window.__nx = { frozen: false, step, game, look, input, rayPlayer, get ses() { return ses }, get five() { return five }, get stage() { return stage }, get vm() { return vm }, get chars() { return chars }, get body() { return body }, get blood() { return blood }, get hurt() { return hurt }, get lobby() { return lobby }, IDLE, prefs, ui, start, audio }
 boot()

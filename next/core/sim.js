@@ -68,7 +68,7 @@ export function createSim(world, state) {
   function spawn(p) {
     let best = null, score = -Infinity
     for (const s of world.spawns) {
-      let near = 40
+      let near = 26                                         // 离最近的人这么远就够了，不用躲到地图另一头，重生后很快又能打起来
       for (const q of state.players) {
         if (q === p || !q.alive) continue
         const dx = q.pos[0] - s.x, dz = q.pos[2] - s.z, d = Math.hypot(dx, dz) || 1

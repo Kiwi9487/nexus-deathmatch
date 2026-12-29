@@ -3,7 +3,7 @@
 import { DT, MATCH } from '../core/constants.js'
 import { createWorld } from '../core/world.js'
 import { createNav } from '../core/nav.js'
-import { createBot } from '../core/bot.js'
+import { createBot, crowdOf } from '../core/bot.js'
 import { addPlayer, createSim, createState } from '../core/sim.js'
 import { WEAPONS, withKnife } from '../core/weapons.js'
 import { NAKED, RULES, setupRounds } from '../core/rounds.js'
@@ -29,11 +29,12 @@ export class LocalSession {
     this.events = []; this.acc = 0
   }
   /* back：接着打的旧状态；电脑对手的想法不保存，从当前位置重新判断 */
-  start({ name, enemies, level, load }, back = null) {
+  start({ name, enemies, load, levels }, back = null) {
     const seed = (Math.random() * 2 ** 31) | 0
     this.teams = null; this.state = createState(seed); this.sim = createSim(this.world, this.state)
     this.me = addPlayer(this.state, 1, name, false, load)
-    this.bots = enemies.map((n, i) => { addPlayer(this.state, i + 2, n, true); return createBot(this.sim, this.nav, i + 2, level, seed + i * 77) })
+    const mix = back?.players.slice(1).map((p) => p.skill || 'normal') || levels || crowdOf(enemies.length, { seed })      // 各种水平的人随机混在一起，接回旧局时保持原来那批人
+    this.bots = enemies.map((n, i) => { addPlayer(this.state, i + 2, n, true).skill = mix[i]; return createBot(this.sim, this.nav, i + 2, mix[i], seed + i * 77) })
     if (back) {
       Object.assign(this.state, back); this.me = this.state.players[0]; this.state.players.forEach(renew)
       for (const p of this.state.players) if (p.alive) p.invuln = Math.max(p.invuln, MATCH.invuln); else p.respawnT = Math.min(p.respawnT, 0.05)      // 镜头接不回阵亡画面，直接重生
