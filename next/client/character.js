@@ -2,7 +2,9 @@
 import * as THREE from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { LOOK } from './arsenal.js'
-import { POSES, Rig, basisQuat, mixPose, supportPose } from './rig.js'
+import { POSES, Rig, arcPose, basisQuat, mixPose, supportPose } from './rig.js'
+import { boltPose } from './bolt.js'
+import { Rotor, glowOf, hotBarrel } from './mg.js'
 import { FP, mix, onBody, strike } from './blade.js'
 import { Legs, SIDES, footTable } from './legs.js'
 import { refine } from './skin.js'
@@ -36,7 +38,7 @@ export class Character {
     this.root = new THREE.Group()
     this.probe = probeUniform(); this.wounds = woundUniform(); this.hurts = []
     this.rimU = { value: new THREE.Vector4(1, 0.10, 0.06, 0.4) }
-    this.gun = new THREE.Group()
+    this.gun = new THREE.Group(); this.glow = { value: 0 }; this.rotor = new Rotor()
     this.guns = {}; this.hold('nx4')
     this.root.add(this.gun); this._dress(assets.enemy)
     if (self) this._legsOnly()
@@ -77,7 +79,9 @@ export class Character {
     if (this.gunId === id) return
     if (!this.guns[id]) {
       const g = this.guns[id] = new THREE.Group()
-      for (const o of this.arsenal.get(id, 'tp').children) { if (o.name === 'rifle_glass') continue; const c = o.clone(); c.material = rifleMaterial(o.material, this.q, this.probe); if (!this.self) claim(c.material); c.frustumCulled = false; if (this.self) { c.visible = false; c.userData.shadowOnly = true } g.add(c) }
+      for (const o of this.arsenal.get(id, 'tp').children) { if (o.name === 'rifle_glass') continue; const c = o.clone(); c.material = rifleMaterial(o.material, this.q, this.probe); if (!this.self) claim(c.material); c.frustumCulled = false; if (this.self) { c.visible = false; c.userData.shadowOnly = true }
+        const L = LOOK[id]; if (L.hot) { o.updateMatrix(); hotBarrel(c.material, o, L.hot, this.glow) }
+        if (L.whirl && o.name === 'rifle_' + L.whirl.part) { const p = g.userData.whirl = new THREE.Group(); p.add(c); g.add(p) } else g.add(c) }
       this.gun.add(g)
     }
     if (this.gunId) this.guns[this.gunId].visible = false
@@ -138,6 +142,7 @@ export class Character {
     const w = this.w
     this.probes.sample(s.pos[0], s.pos[2], this.probe.value, s.pos[1])
     this.root.position.set(...s.pos); this._bleed(dt, s.hp >= BODY.hp && s.armor >= BODY.armor)
+    if (this.L.hot) { const on = !this.dead && s.gun === this.gunId; this.glow.value = damp(this.glow.value, on ? glowOf(s) : 0, on && s.over ? 9 : 3, dt); this.rotor.step(dt, on ? s.spin : 0, s.rev); this.rotor.turn(this.guns[this.gunId].userData.whirl, this.L.whirl, dt) } else this.glow.value = this.rotor.v = 0
     if (this.dead) return this._ragdoll(dt)
     this.root.rotation.set(0, s.yaw + Math.PI, 0)
     const fwd = -Math.sin(s.yaw) * s.vel[0] - Math.cos(s.yaw) * s.vel[2], right = Math.cos(s.yaw) * s.vel[0] - Math.sin(s.yaw) * s.vel[2]
@@ -264,9 +269,11 @@ export class Character {
       blend(M, to, Math.max(low1, dash, cl))
     }
     this.gun.matrixAutoUpdate = false; this.gun.matrix.copy(M); this.gun.matrixWorldNeedsUpdate = true
-    R.hand('R', this.grip, M, V(-0.75, -0.75, -0.1))
+    // 打完一发手动上膛：栓动枪右手去拉栓，泵动枪左手前后拉护木
+    const cy = this.L.cycle, cu = cy && w.work && s.mag > 0 && !(s.reloadT > 0) && !(s.equipT > 0) ? (s.sinceShot - w.work[0]) / (w.work[1] - w.work[0]) : -9, near = clamp(1 + Math.min(cu, 0) * 5, 0, 1) * clamp(1 - Math.max(cu - 1, 0) * 5, 0, 1) * (cu > -9 ? 1 : 0), pull = cy ? Math.sin(clamp(cu, 0, 1) * Math.PI) : 0
+    R.hand('R', cy?.kind === 'bolt' && near > 0 ? arcPose(this.grip, boltPose(this.gunId, this.L, clamp(cu, 0, 1)).hand, near, [0.05, 0.02, 0.02]) : this.grip, M, V(-0.75, -0.75, -0.1))
     const q = s.reloadT > 0 ? Math.sin(clamp(w.shell ? 1 - s.reloadT / w.shell.each : (w.reload - s.reloadT) / w.reloadCommit, 0, 1) * Math.PI) : 0
-    const hold = q > 0 ? mixPose(this.support, this.magHand, Math.min(1, q * 1.6)) : this.support, pole = V(0.55, -0.85, 0.1)
+    const hold = q > 0 ? mixPose(this.support, this.magHand, Math.min(1, q * 1.6)) : cy?.kind === 'pump' && pull > 0 ? { ...this.support, p: [this.support.p[0], this.support.p[1], this.support.p[2] + pull * cy.travel] } : this.support, pole = V(0.55, -0.85, 0.1)
     if ((dash > 0.02 && s.reloadT <= 0) || (cl > 0.02 && s.climb)) this._free(s, R, M, dash, cl, ck, beat, hold, pole); else R.hand('L', hold, M, pole)
     R.write()
   }

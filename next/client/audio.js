@@ -146,6 +146,34 @@ export class Audio {
     const d = this.at ? Math.hypot(o.pos[0] - this.at[0], o.pos[2] - this.at[2]) : 0, f = Math.min(1, Math.max(0, (d - 6) / 26)), lag = Math.min(0.12, d / 343), q = (sup ? 0.55 : 1) * vol; o = { ...o, rate }
     if (f < 1) this.play('tail_' + id, { ...o, gain: (1 - f) * open, delay: lag }); if (f < 1) this.play('shot_' + id, { ...o, gain: 1.5 * q * (1 - f), wet: 0.3, delay: lag }); if (f > 0) this.play('far_' + id, { ...o, gain: 1.5 * q * f, wet: 0.3, delay: lag })
   }
+  /* 机枪开转的声音：把真枪击锤的轻响一颗颗排密，转得越快越密、越尖。k 是转速 0 到 1；pos 省略是自己 */
+  motor(id, k, pos = null, big = true) {
+    const M = this.motors ||= new Map(); let m = M.get(id); if (!this.ok || this.ctx.state !== 'running') return
+    if (m && m.c !== this.ctx) { M.delete(id); m = null }
+    if (k < 0.02) { if (m) { M.delete(id); m.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05); m.s.stop(this.ctx.currentTime + 0.3) } return }
+    const c = this.ctx, t = c.currentTime
+    if (!m) {
+      if (M.size > 3) return
+      const s = c.createBufferSource(), g = c.createGain(); s.buffer = this._whir(); s.loop = true; g.gain.value = 0; s.connect(g); let p = null
+      if (pos) { p = c.createPanner(); p.panningModel = opt.hrtf ? 'HRTF' : 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 2.2; p.rolloffFactor = 1.1; g.connect(p).connect(this.sfx) } else g.connect(this.sfx)
+      s.start(); M.set(id, m = { c, s, g, p })
+    }
+    m.s.playbackRate.setTargetAtTime((big ? 0.32 : 0.45) + (big ? 0.72 : 0.62) * k, t, 0.03); m.g.gain.setTargetAtTime((big ? 0.55 : 0.3) * Math.min(1, k * 1.6) * (pos ? 1.8 : 1), t, 0.03)
+    if (pos) { if (m.p.positionX) { m.p.positionX.value = pos[0]; m.p.positionY.value = pos[1]; m.p.positionZ.value = pos[2] } else m.p.setPosition(...pos) }
+  }
+  _whir() {
+    if (this.whir) return this.whir
+    const R = this.ctx.sampleRate, N = 24, step = Math.round(R / 34), b = this.ctx.createBuffer(1, step * N, R), out = b.getChannelData(0), put = (src, at, g, len, rate) => { const d = src.getChannelData(0), k = src.sampleRate / R * rate; let o = 0, pk = 0; for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > pk) { pk = Math.abs(d[i]) } while (o < d.length && Math.abs(d[o]) < pk * 0.2) o++; for (let i = 0; i < len; i++) { const x = o + i * k | 0; if (x >= d.length) break; out[(at + i) % out.length] += d[x] / pk * g * Math.exp(-i / len * 3.5) } }
+    for (let i = 0; i < N; i++) { put(this.buf.dry[i % this.buf.dry.length], i * step, i % 6 ? 0.42 : 0.6, step * 1.6 | 0, 1.25); put(this.buf.gear[i % this.buf.gear.length], i * step + (step >> 1), 0.2, step * 2, 0.7) }
+    return (this.whir = b)
+  }
+  /* 枪管过热：一阵蒸汽声，取海浪录音里的高频 */
+  hiss(pos = null) {
+    const l = this.buf.bed_surf || this.buf.bed_fountain; if (!this.ok || !l || this.ctx.state !== 'running') return
+    const c = this.ctx, t = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = l[0]; s.playbackRate.value = 1.6; f.type = 'highpass'; f.frequency.setValueAtTime(3200, t); f.frequency.linearRampToValueAtTime(6200, t + 1.7); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(pos ? 2.6 : 1.5, t + 0.05); g.gain.setTargetAtTime(0, t + 0.12, 0.5)
+    s.connect(f).connect(g); if (pos) { const p = c.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = 2.2; p.rolloffFactor = 1.4; if (p.positionX) { p.positionX.value = pos[0]; p.positionY.value = pos[1]; p.positionZ.value = pos[2] } else p.setPosition(...pos); g.connect(p).connect(this.sfx) } else g.connect(this.sfx)
+    s.start(t, Math.random() * Math.max(0, l[0].duration - 4)); s.stop(t + 2.2)
+  }
   /* 机械声：同一个动作，不同的枪用各自的录音 */
   part(kind, id, o) { const k = kind + '_' + KIT[id]; this.play(this.buf[k] ? k : kind, o) }
   /* 自己被击倒：耳朵一闷，外面的声音退到很远，再慢慢回来 */
