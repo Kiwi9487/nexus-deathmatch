@@ -7,6 +7,7 @@ import { Arsenal, LOOK } from './arsenal.js'
 import { hasPlants, plants } from './plants.js'
 import { litter } from './litter.js'
 import { loadGrey } from './greybox.js'
+import { W, snowKind } from './snow.js'
 
 // 资源目录相对页面的位置，写在 <html data-base> 上（public/next/ → …/next/）
 let base = document.documentElement.dataset.base || ''
@@ -69,22 +70,25 @@ export async function loadMap(id, layout, q, probes, onProgress) {
   for (const n in TWEAK) if (defs[n]) Object.assign(defs[n], TWEAK[n])
   if (id === 'yard') for (const n in YARD) Object.assign(defs[n], YARD[n])
   for (const n in defs) if (GLASS.test(n)) { delete defs[n].diff; delete defs[n].nor; delete defs[n].arm }
-  const names = new Map()
+  const names = new Map(), snowy = layout.snowy ? {} : null
   for (const d of Object.values(defs)) { if (d.diff) names.set(d.diff, true); if (d.nor) names.set(d.nor, false); if (d.arm) names.set(d.arm, false) }
   const tex = {}
   const [map, lm, bytes, sky, env, open] = await Promise.all([
     track(glb(dir + (hi ? 'map.glb' : 'map.lo.glb'))), track(texture(dir + (hi ? 'lm.webp' : 'lm.lo.webp'), { repeat: false, mip: false })), track(get(dir + 'probes.bin', 'arrayBuffer')),
     track(texture(`${dir}sky.${q.tex}.webp`, { mip: false })), track(get(dir + 'env.webp', 'blob').then(envTexture)), q.post && view.wet ? track(get(dir + 'open.bin', 'arrayBuffer')) : null,      // 低画质不画水洼，也就没有水花
     ...[...names].map(([n, srgb]) => track(texture(`map/${q.tex}/${n}.webp`, { srgb, aniso: q.aniso }).then((t) => { tex[n] = t }))),
+    ...(snowy ? [['nsTrail', `${dir}trail.${q.tex}.webp`, { repeat: false }], ['nsPad', `${dir}pad.${q.tex}.webp`, { repeat: false }], ['nsGrav', `map/${q.tex}/tex_gravel.webp`, {}], ['nsSnow', `map/${q.tex}/ns_snow.webp`, {}], ['nsIceN', `map/${q.tex}/ns_ice.webp`, {}], ['nsIceI', `map/${q.tex}/ns_icein.webp`, {}], ['lm', `${dir}gr.${q.tex}.webp`, { repeat: false, mip: false }]].map(([k, p, o]) => track(texture(p, { aniso: q.aniso, ...o }).then((t) => { snowy[k] = t }))) : []),
+    ...(snowy ? ['cave', 'hall'].map((k) => track(get(`${dir}env.${k}.webp`, 'blob').then(envTexture).then((t) => { (snowy.envs ||= {})[k] = t }))) : []),
   ])
   sky.wrapT = THREE.ClampToEdgeWrapping
-  const dome = buildSky(sky, view, q.post), group = buildMap(map.scene, defs, tex, lm, q, size, dome.material.uniforms)
+  const dome = buildSky(sky, view, q.post), group = buildMap(map.scene, defs, tex, lm, q, size, dome.material.uniforms, snowy)
+  if (snowy) { for (const k in snowy) if (W[k]) W[k].value = snowy[k]; W.nsBox.value.set(1 / size[0], 1 / size[1]); W.nsPadC.value.set(...layout.snowy.pad); W.nsDoor.value.forEach((v, i) => v.set(...(layout.snowy.doors[i] || [0, 0, 0, 0]))); group.userData.snow = { envs: snowy.envs, ...layout.snowy } }
   if (id === 'yard') { const u = new THREE.Mesh(new THREE.PlaneGeometry(size[0], size[1]).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0b0a09 })); u.position.y = -0.03; u.userData.noCast = true; group.add(u) }      // 垫住地砖之间的细缝
-  probes.set(new Uint8Array(bytes), size, spawnY); setOpen(open, size)
+  probes.set(new Uint8Array(bytes), size, snowy ? Array.from({ length: size[0] * size[1] }, (_, i) => { const y = layout.floorAt(i % size[0] + 0.5, Math.floor(i / size[0]) + 0.5); return Number.isFinite(y) ? y + 1.9 : 1e9 }) : spawnY); setOpen(open, size)
   if (hasPlants(id)) { const f = plants(id, await (bush ||= glb('bush.glb')), q, probes); f.position.copy(group.position).negate(); group.add(f) }
-  { const f = litter(id, layout, q, probes); f.position.copy(group.position).negate(); group.add(f); group.updateMatrixWorld(true) }
-  const free = () => { group.traverse((o) => { if (o.isMesh) { if (o.name === 'litter') o.material.map?.dispose(); o.geometry.dispose(); o.material.dispose() } }); dome.geometry.dispose(); dome.material.dispose(); for (const t of [...Object.values(tex), lm, sky]) { t.dispose(); t.image.close?.() } }
-  const used = texturesOf(group); used.add(lm).add(sky); for (const t of Object.values(tex)) if (!used.has(t)) release(t)
+  if (!snowy) { const f = litter(id, layout, q, probes); f.position.copy(group.position).negate(); group.add(f); group.updateMatrixWorld(true) }
+  const free = () => { group.traverse((o) => { if (o.isMesh) { if (o.name === 'litter') o.material.map?.dispose(); o.geometry.dispose(); o.material.dispose() } }); dome.geometry.dispose(); dome.material.dispose(); for (const t of [...Object.values(tex), lm, sky, ...Object.values(snowy || {}).filter((t) => t.isTexture)]) { t.dispose(); t.image.close?.() } }
+  const used = texturesOf(group); used.add(lm).add(sky); for (const t of Object.values(snowy || {})) if (t.isTexture) used.add(t); for (const t of Object.values(tex)) if (!used.has(t)) release(t)
   return { map: group, sky: dome, env, view, size, free, textures: [...used].filter((t) => t.onUpdate === release) }
 }
 
@@ -102,8 +106,10 @@ const YARD = {
   plaster_teal: { c: [0.72, 0.92, 0.9] },
   Barrel_01: { c: [0.80, 0.86, 0.95] }, barrel_03: { c: [0.82, 0.88, 0.92] },
 }
-const GLASS = /windows_glass|facade_glass|camera_01_glass/
-function buildMap(root, defs, tex, lm, q, [sx, sz], skyU) {
+const GLASS = /windows_glass|facade_glass|camera_01_glass|^(station|veh)_glass/
+/* 雪山每种材质用哪一种着色，见 snow.js */
+const kindOf = (n) => n === 'snow_ground' ? 'ground' : n === 'snowcap' ? 'cap' : n === 'ice_floor' ? 'icefloor' : /^ice_/.test(n) ? 'ice' : n === 'rock_hill' ? 'hill' : n.startsWith('rk_') ? 'rock' : n === 'floor_conc' ? 'floor' : /^(decal|lamp|fabric)|_glass$/.test(n) ? '' : 'cover'
+function buildMap(root, defs, tex, lm, q, [sx, sz], skyU, snowy) {
   const cache = {}
   const group = new THREE.Group()
   const harbor = !!defs.ground_quay, oldtown = !!defs.fountain_water
@@ -131,9 +137,12 @@ function buildMap(root, defs, tex, lm, q, [sx, sz], skyU) {
       if (name.startsWith('decal')) { m.transparent = true; m.depthWrite = false; m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = name === 'decal_ship' ? -900 : -4 }
       if (GLASS.test(name)) { m.color.set(0x0d1214); m.metalness = 0; m.roughness = 0.07; m.envMapIntensity = 1.6 }
       else if (/_glass$/.test(name)) { m.transparent = true; m.opacity = 0.35; m.roughness = 0.15 }
+      const kind = snowy ? kindOf(name) : '', own = kind === 'ground' || kind === 'icefloor' || kind === 'cap'
+      if (snowy && name.startsWith('lamp_') && d.e) { m.emissive.setRGB(...d.e); m.color.setRGB(0.1, 0.1, 0.1) }
+      if (kind === 'hill' || kind === 'ground') m.side = THREE.FrontSide
       if (name === 'bulb') { m.emissive.setRGB(1, 0.62, 0.28); m.emissiveIntensity = 7 }
       if (/lamp_02_bulb/.test(name)) { m.emissive.setRGB(1, 0.75, 0.45); m.emissiveIntensity = 2 }
-      patch(m, isLm ? 'lightmap' : 'vertex', { taps: q.taps, lm: isLm ? lm : null, surface: q.post && isLm && !m.transparent && !GLASS.test(name), glass: q.post && /facade.*glass|windows_glass/.test(name), wet: q.post && isLm && /^(ground|floor|street|cobble|pave|sidewalk)/.test(name) && !/lamp/.test(name), slab: q.post && isLm && /^(ground_(asphalt|quay)|floor_hangar)$/.test(name) ? (name === 'ground_quay' ? 5 : name === 'floor_hangar' ? 4 : 0) : -1, bay: harbor && name === 'ground_asphalt', ssr: q.ssr })
+      patch(m, isLm ? 'lightmap' : 'vertex', { taps: q.taps, lm: isLm ? (own ? snowy.lm : lm) : null, extra: kind ? snowKind(kind, q) : null, surface: q.post && isLm && !own && !m.transparent && !GLASS.test(name), glass: q.post && /facade.*glass|windows_glass/.test(name), wet: q.post && isLm && !kind && /^(ground|floor|street|cobble|pave|sidewalk)/.test(name) && !/lamp/.test(name), slab: q.post && isLm && /^(ground_(asphalt|quay)|floor_hangar)$/.test(name) ? (name === 'ground_quay' ? 5 : name === 'floor_hangar' ? 4 : 0) : -1, bay: harbor && name === 'ground_asphalt', ssr: q.ssr })
     }
     o.material = cache[key]
     for (const part of tiles(g, o.matrixWorld)) {

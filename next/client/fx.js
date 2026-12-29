@@ -9,13 +9,13 @@ const MAX = 260, HOLES = 160, TRACERS = 48
 
 const DUST = {
   stone: { c: [0.62, 0.56, 0.48], n: 9, sparks: 3 }, brick: { c: [0.58, 0.44, 0.34], n: 9, sparks: 2 }, plaster: { c: [0.78, 0.72, 0.62], n: 11, sparks: 1 },
-  concrete: { c: [0.56, 0.54, 0.50], n: 9, sparks: 3 }, metal: { c: [0.35, 0.33, 0.31], n: 3, sparks: 14 }, wood: { c: [0.42, 0.28, 0.17], n: 8, sparks: 0 }, cloth: { c: [0.35, 0.34, 0.32], n: 7, sparks: 0 }, awning: { c: [0.5, 0.45, 0.38], n: 5, sparks: 0 },
+  concrete: { c: [0.56, 0.54, 0.50], n: 9, sparks: 3 }, metal: { c: [0.35, 0.33, 0.31], n: 3, sparks: 14 }, wood: { c: [0.42, 0.28, 0.17], n: 8, sparks: 0 }, cloth: { c: [0.35, 0.34, 0.32], n: 7, sparks: 0 }, snow: { c: [0.62, 0.66, 0.72], n: 13, sparks: 0 }, ice: { c: [0.55, 0.68, 0.76], n: 6, sparks: 0 }, rock: { c: [0.44, 0.44, 0.45], n: 9, sparks: 3 }, awning: { c: [0.5, 0.45, 0.38], n: 5, sparks: 0 },
 }
 
 /* 弹孔图集，四格：砖石崩开浅色的茬口，金属翻出一圈亮边，木头顺着纹理劈裂，布料只有一个小洞 */
-const CELL = { metal: 1, wood: 2, cloth: 3, awning: 3 }, CHIP = { brick: [0.98, 0.80, 0.66], plaster: [1.05, 1, 0.92], concrete: [0.92, 0.91, 0.88], wood: [1.5, 1.4, 1.25] }
+const CELL = { metal: 1, wood: 2, cloth: 3, awning: 3, snow: 4, ice: 5 }, CHIP = { brick: [0.98, 0.80, 0.66], plaster: [1.05, 1, 0.92], concrete: [0.92, 0.91, 0.88], wood: [1.5, 1.4, 1.25] }
 function holeTexture() {
-  const c = document.createElement('canvas'); c.width = 512; c.height = 128
+  const c = document.createElement('canvas'); c.width = 768; c.height = 128
   const g = c.getContext('2d')
   const blob = (n, r0, r1, sx = 1, sy = 1) => { g.beginPath(); for (let i = 0; i < n; i++) { const a = i / n * 6.283, q = rnd(r0, r1); g.lineTo(Math.cos(a) * q * sx, Math.sin(a) * q * sy) } g.closePath() }
   const glow = (r, stops) => { const f = g.createRadialGradient(0, 0, 0, 0, 0, r); for (const [k, v] of stops) f.addColorStop(k, v); g.fillStyle = f; g.fillRect(-64, -64, 128, 128) }
@@ -42,6 +42,15 @@ function holeTexture() {
     glow(24, [[0, 'rgba(24,22,20,.6)'], [1, 'rgba(30,28,26,0)']])
     g.strokeStyle = 'rgba(150,144,134,.6)'; g.lineWidth = 1; for (let i = 0; i < 16; i++) { const a = rnd(0, 6.28); g.beginPath(); g.moveTo(Math.cos(a) * 6, Math.sin(a) * 6); g.lineTo(Math.cos(a + 0.2) * rnd(9, 14), Math.sin(a + 0.2) * rnd(9, 14)); g.stroke() }
     g.fillStyle = '#0d0c0b'; blob(10, 5, 8); g.fill()
+  })
+  cell(4, () => {      // 雪：一个往里塌的小坑，坑里发蓝，边上翻起一圈浮雪
+    glow(52, [[0, 'rgba(120,146,176,.85)'], [0.42, 'rgba(150,172,198,.6)'], [0.62, 'rgba(236,242,250,.5)'], [1, 'rgba(240,246,252,0)']])
+    g.fillStyle = 'rgba(92,118,150,.9)'; blob(13, 10, 15); g.fill(); g.fillStyle = 'rgba(54,74,102,.95)'; blob(11, 5, 8); g.fill(); for (let i = 0; i < 22; i++) { const a = rnd(0, 6.28), r = rnd(20, 48); g.fillStyle = i % 2 ? 'rgba(250,252,255,.8)' : 'rgba(130,154,184,.5)'; g.beginPath(); g.arc(Math.cos(a) * r, Math.sin(a) * r, rnd(1, 3.2), 0, 7); g.fill() }
+  })
+  cell(5, () => {      // 冰：发白的崩口，向外炸开的裂纹
+    glow(58, [[0, 'rgba(236,246,252,.85)'], [0.35, 'rgba(214,234,246,.5)'], [1, 'rgba(210,232,246,0)']]); g.strokeStyle = 'rgba(244,250,255,.85)'
+    for (let i = 0; i < 11; i++) { let a = rnd(0, 6.28), x = 0, y = 0; g.lineWidth = rnd(0.7, 2); g.beginPath(); g.moveTo(0, 0); for (let k = 0; k < 4; k++) { a += rnd(-0.35, 0.35); x += Math.cos(a) * rnd(8, 15); y += Math.sin(a) * rnd(8, 15); g.lineTo(x, y) } g.stroke() }
+    g.fillStyle = 'rgba(248,252,255,.95)'; blob(15, 9, 15); g.fill(); g.fillStyle = 'rgba(70,112,140,.95)'; blob(11, 4, 7); g.fill()
   })
   const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace
   return t
@@ -90,7 +99,7 @@ export class Effects {
     const hg = new THREE.PlaneGeometry(1, 1); this.aH = new THREE.InstancedBufferAttribute(new Float32Array(HOLES * 4), 4); hg.setAttribute('hc', this.aH)
     const hm = new THREE.ShaderMaterial({
       uniforms: { map: { value: holeTexture() } }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-      vertexShader: 'attribute vec4 hc; varying vec2 u; varying vec3 c; void main(){ u = vec2((uv.x + hc.w) * 0.25, uv.y); c = hc.rgb; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
+      vertexShader: 'attribute vec4 hc; varying vec2 u; varying vec3 c; void main(){ u = vec2((uv.x + hc.w) / 6.0, uv.y); c = hc.rgb; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
       fragmentShader: `uniform sampler2D map; varying vec2 u; varying vec3 c; void main(){ vec4 t = texture2D(map, u); if (t.a < 0.01) discard; gl_FragColor = vec4(t.rgb * c, t.a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

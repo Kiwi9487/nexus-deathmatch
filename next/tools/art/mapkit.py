@@ -137,7 +137,8 @@ COB=pbr('ground_cobble','cobblestone_floor_08',(.92,.86,.78)); ASP=pbr('ground_a
 TEAL=pbr('plaster_teal','blue_plaster_weathered',(.62,.95,.95)); PLW=pbr('plaster_worn','worn_plaster_wall',(1.25,1.2,1.1)); HAN=pbr('floor_hangar','hangar_concrete_floor',(3.2,3.0,2.8))
 IRON=pbr('container_paint','worn_corrugated_iron',(1.35,.62,.16)); DARK=flat('dark_void',(.012,.013,.015),.9); STEEL=flat('steel_painted',(.09,.12,.125),.5,.0); YEL=flat('safety_yellow',(.75,.46,.04),.6)
 WOODM=None
-load(F); load(A)
+KITS=os.environ.get('NX_KITS')!='0'                    # 雪山用不到这两套楼房
+if KITS: load(F); load(A)
 # 灰泥楼换色：克隆材质并乘色
 MATMAP={}
 def tintmat(src,name,c,sat=None):
@@ -153,13 +154,13 @@ def desat(im,name,c,sat):
     p=bpy.path.abspath(im.filepath); a=np.asarray(Image.open(p).convert('RGB')).astype(np.float32)/255
     g=a.mean(2,keepdims=True); g=g/g.mean(); d=a/a.mean((0,1)); out=np.clip((g*(1-sat)+d*sat)*np.array(c,np.float32),0,1)
     q=f'{OUT}/tex_{name}.jpg'; Image.fromarray((out*255).astype('uint8')).save(q,quality=93); return tex(q)
-MATMAP['cream']={A+'_plaster':tintmat(A+'_plaster','plaster_cream',(.80,.70,.54),.35),A+'_trim_01':tintmat(A+'_trim_01','trim_cream',(.66,.60,.50),.3)}
+if KITS: MATMAP['cream']={A+'_plaster':tintmat(A+'_plaster','plaster_cream',(.80,.70,.54),.35),A+'_trim_01':tintmat(A+'_trim_01','trim_cream',(.66,.60,.50),.3)}
 MATMAP['terra']={}
-MATMAP['white']={A+'_plaster':tintmat(A+'_plaster','plaster_white',(.80,.77,.71),.25),A+'_trim_01':tintmat(A+'_trim_01','trim_white',(.70,.67,.62),.2)}
-MATMAP['teal']={A+'_objects':tintmat(A+'_objects','objects_teal',(.55,1.5,1.45))}
+if KITS: MATMAP['white']={A+'_plaster':tintmat(A+'_plaster','plaster_white',(.80,.77,.71),.25),A+'_trim_01':tintmat(A+'_trim_01','trim_white',(.70,.67,.62),.2)}
+if KITS: MATMAP['teal']={A+'_objects':tintmat(A+'_objects','objects_teal',(.55,1.5,1.45))}
 def merged(a,b): MATMAP[a+'+'+b]={**MATMAP[a],**MATMAP[b]}
-MATMAP['wash']={F+'_brick':tintmat(F+'_brick','brick_whitewash',(.80,.77,.72),.12)}
-merged('white','teal'); merged('cream','teal')
+if KITS: MATMAP['wash']={F+'_brick':tintmat(F+'_brick','brick_whitewash',(.80,.77,.72),.12)}
+if KITS: merged('white','teal'); merged('cream','teal')
 
 # ---------- 立面 ----------
 def bay(kit,side,line,pos,z,wall,extra=(),dado=None,mat=None,dens=1.0,w=3):

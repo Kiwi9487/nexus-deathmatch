@@ -11,7 +11,7 @@ const PHONE = globalThis.matchMedia?.('(pointer: coarse)').matches
 export const MARKS = PHONE ? 56 : 140, DROPS = PHONE ? 70 : 180
 const STAY = PHONE ? 14 : 24, G = 9.8
 /* 不同材质上的样子：wet 反光，run 会不会往下流，soak 渗进去多少（边缘更散、颜色更闷） */
-const SKIN = { metal: [1, 1, 0], wood: [0.35, 0.35, 0.6], cloth: [0.1, 0.1, 1], plaster: [0.45, 0.8, 0.35], stone: [0.55, 0.6, 0.3], brick: [0.35, 0.5, 0.5], concrete: [0.5, 0.6, 0.4] }
+const SKIN = { snow: [0.25, 0.15, 0.95], ice: [0.9, 0.9, 0.05], rock: [0.5, 0.55, 0.35], metal: [1, 1, 0], wood: [0.35, 0.35, 0.6], cloth: [0.1, 0.1, 1], plaster: [0.45, 0.8, 0.35], stone: [0.55, 0.6, 0.3], brick: [0.35, 0.5, 0.5], concrete: [0.5, 0.6, 0.4] }
 
 /* 图集，每格一种形状，存的是“厚度”：许多柔边圆点叠加后在着色器里取阈值，相邻的点自然连成一片，像真的液体。
  * 0、1 顺着弹道喷开的一片；2、3 单独的血滴；4 血泊；5 往下流的几道；6、7 血雾 */
