@@ -15,7 +15,7 @@ lines = json.load(open('script.json'))
 path = lambda l, w, k: f"out/{l}/{w}/{k.replace('/', '_').replace('*', '+')}.wav"
 def todo(l, w): return lines[l]['own' if w == 0 else 'mate']
 
-def gen(langs, size=12):
+def gen(langs, size=int(os.environ.get("SIZE", 32))):
     from qwen_tts import Qwen3TTSModel
     m = Qwen3TTSModel.from_pretrained('m/Base', device_map='cpu', dtype=torch.bfloat16, attn_implementation='sdpa')
     bad = {tuple(x) for x in json.load(open('bad.json'))} if os.path.exists('bad.json') else set(); seed = int(os.environ.get('SEED', 1))
