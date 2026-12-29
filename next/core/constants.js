@@ -10,10 +10,10 @@ export const BTN = {
 }
 
 export const MATCH = {
-  firstTo: CFG.match.firstTo,
-  timeSec: CFG.match.timeMinutes * 60,
-  respawn: 2.8,                           // 看完倒地和击杀者的镜头
-  skip: 1.2,                              // 过了这么久，重新按开火或跳跃就立刻重生
+  firstTo: 30,                            // 死斗：先拿到这么多击杀的人赢；时间到了就是击杀最多的人
+  timeSec: 300,
+  respawn: 1.9,                           // 看完倒地和击杀者的镜头
+  skip: 0.8,                              // 过了这么久，重新按开火或跳跃就立刻重生
   pick: 12,                               // 阵亡后挑枪最多多等这么久
   invuln: 1.0,
   countdown: CFG.match.countdown,

@@ -24,15 +24,15 @@ export const LEVEL = {
   normal: { react: [0.36, 0.62], view: 0.95, comp: 0.5, head: 0.14, burst: [4, 11], rest: [0.2, 0.5], strafe: 0.5, stop: 0.6, push: 0.18, cover: 0.32, hold: 0.12, hear: 0.7, chase: 5, walk: 0.12, crouch: 0.26, lead: 0.4, run: 0.8, slide: 0.15, tol: 0.8,
     corner: 0.45, sense: 0.5, gap: [0.55, 1.5], idle: 0.07, glance: [0.4, 1.1], listen: 0.4, doubt: 0.3, fidget: 0.65, hop: 0.35, panic: 0.26, lapse: 0.1, wait: 0.5, greedy: 0.72, pick: 0.8,
     guns: ['nx4', 'nx4', 'nx4', 'kv7', 'kv7', 'kv7', 'f7', 'g5', 's9', 'u45', 'p90', 'm11', 'b5', 'd8', 'g12', 'l7', 'm91', 'h6', 'h2'] },
-  hard: { react: [0.27, 0.43], view: 1.15, comp: 0.8, head: 0.3, burst: [3, 9], rest: [0.12, 0.32], strafe: 0.82, stop: 0.93, push: 0.06, cover: 0.65, hold: 0.24, hear: 0.95, chase: 8, walk: 0.1, crouch: 0.3, lead: 0.8, run: 0.95, slide: 0.35, tol: 0.62,
+  hard: { react: [0.3, 0.48], view: 1.15, comp: 0.8, head: 0.3, burst: [3, 9], rest: [0.12, 0.32], strafe: 0.82, stop: 0.93, push: 0.06, cover: 0.65, hold: 0.24, hear: 0.95, chase: 8, walk: 0.1, crouch: 0.3, lead: 0.8, run: 0.95, slide: 0.35, tol: 0.72,
     corner: 0.78, sense: 0.82, gap: [0.35, 0.95], idle: 0.025, glance: [0.3, 0.75], listen: 0.55, doubt: 0.4, fidget: 0.55, hop: 0.25, panic: 0.08, lapse: 0.04, wait: 0.65, greedy: 0.52, pick: 0.92,
     guns: ['kv7', 'kv7', 'kv7', 'nx4', 'nx4', 'nx4', 'g5', 'f7', 'd8', 'x50', 'l7', 'm91', 's20', 's9', 'u45', 'p90'] },
-  elite: { react: [0.19, 0.3], view: 1.35, comp: 0.96, head: 0.55, burst: [2, 6], rest: [0.08, 0.2], strafe: 0.95, stop: 1, push: 0.02, cover: 0.9, hold: 0.3, hear: 1.2, chase: 10, walk: 0.12, crouch: 0.18, lead: 1, run: 1, slide: 0.5, tol: 0.55,
+  elite: { react: [0.22, 0.36], view: 1.35, comp: 0.96, head: 0.45, burst: [3, 8], rest: [0.08, 0.2], strafe: 0.95, stop: 1, push: 0.02, cover: 0.9, hold: 0.3, hear: 1.2, chase: 10, walk: 0.12, crouch: 0.18, lead: 1, run: 1, slide: 0.5, tol: 0.62,
     corner: 0.93, sense: 0.96, gap: [0.25, 0.7], idle: 0.01, glance: [0.25, 0.55], listen: 0.6, doubt: 0.45, fidget: 0.5, hop: 0.2, panic: 0.02, lapse: 0.012, wait: 0.7, greedy: 0.4, pick: 0.97,
     guns: ['kv7', 'kv7', 'kv7', 'kv7', 'nx4', 'nx4', 'g5', 'x50', 's20', 'd8'] },
 }
 /* 死斗里混着各种水平的人：高手少，普通人多 */
-export const crowdOf = (n, r) => { const base = ['normal', 'hard', 'easy', 'normal', 'elite', 'hard', 'normal', 'easy', 'hard'], l = Array.from({ length: n }, (_, i) => base[i % base.length]); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rand(r) * (i + 1)); [l[i], l[j]] = [l[j], l[i]] } return l }
+export const crowdOf = (n, r) => { const base = ['normal', 'hard', 'easy', 'normal', 'elite', 'normal', 'hard', 'easy', 'hard'], l = Array.from({ length: n }, (_, i) => base[i % base.length]); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rand(r) * (i + 1)); [l[i], l[j]] = [l[j], l[i]] } return l }
 /* 每类枪的舒适距离：远了就靠近，近了就拉开 */
 const SIDE = ['p9', 'p9', 'p9', 'r44', 'r44', 'm8', 'e50']
 const REACH = { shotgun: [0, 6], smg: [2, 14], rifle: [4, 40], heavy: [5, 32], sniper: [10, 90], sidearm: [2, 16], melee: [0, 1.5], item: [0, 99] }
@@ -53,12 +53,12 @@ function survey(W, nav) {
 /* brain：5v5 里由全队共用的脑子（tactics.js）决定去哪；没有就是死斗，自己找地方打 */
 export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = null) {
   const r = { seed }, R = (a, b) => a + rand(r) * (b - a), W = sim.world, G = (v, s = 0.15) => v * R(1 - s, 1 + s)
-  const L = { ...LEVEL[level], react: LEVEL[level].react.map((v) => v * 1), tol: G(LEVEL[level].tol) }; { const q = R(0.88, 1.16); L.react = L.react.map((v) => v * q) }
+  const L = { ...LEVEL[level], react: LEVEL[level].react.map((v) => v * 1), tol: G(LEVEL[level].tol) }; { const q = R(0.88, 1.16) * (brain ? 1 : lerp(1.3, 2.1, L.comp)); L.react = L.react.map((v) => v * q) }      // 死斗里人多手杂，没有队友报点，反应都慢一点
   const spots = nav.spots ||= survey(sim.world, nav), crowd = {}             // crowd：绕人、让路时记住的东西
   /* 每个人自己的习惯，一整局不变。high 准星平时偏高偏低（米）；stray 看得有多偏；wide 离墙角留多宽 */
   const self = { fidget: R(0.4, 1.6), hop: rand(r) < 0.45 ? 0 : R(0, 2), corner: R(0.8, 1.15), greedy: R(0.8, 1.15), knife: rand(r) < 0.4 + L.comp * 0.5, ads: rand(r), a: R(0, 99), b: R(0, 99),
     high: lerp(R(-0.95, -0.1), R(-0.1, 0.06), Math.sqrt(L.comp)), stray: lerp(0.14, 0.008, Math.sqrt(L.comp)), wide: lerp(R(-0.3, 0.9), R(0.05, 0.3), L.comp) }
-  const hand = createHand(r, level), gaze = createGaze(W, nav, r, L, self)
+  const hand = createHand(r, level, brain ? 1 : lerp(1.4, 2.8, L.comp)), gaze = createGaze(W, nav, r, L, self)
   let seq = 0, path = [], goal = null, repath = 0, seenT = 0, lostT = 9, last = null, foe = null, aimHead = false, need = 0.4, load = null, on = false, engaged = 0
   let burst = 0, pause = 0, side = 1, sideT = 0, yaw = 0, pitch = 0, wasAlive = false, stuck = 0, jump = 0, held = 0, hide = null, hideT = 0, camp = 0, stopping = true, duck = false, slowT = 0, tap = 0, hp = 100, slip = 0, quick = false, task = 0, shopT = 0, still = 0
   let act = 0, actT = 3, panic = false, hold = 0, hopT = 4, eyesT = 0, toy = 0, toyT = 0, shopped = false, again = 0, lean = 0, turnT = 0
