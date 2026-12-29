@@ -60,6 +60,7 @@ export class LocalSession {
       this.teams?.forEach((t) => { for (const q of t.talk.splice(0)) ev.push({ t: 'reply', id: q.id, k: q.k, at: q.at, n: typeof q.n === 'number' ? q.n : undefined, item: typeof q.n === 'string' ? q.n : undefined }) })      // 队友说的话，两队都有，画面那边按队伍过滤
       // 动静传到每个电脑对手耳朵里：能不能听到、隔不隔墙，都按 noise.js 的规则，和玩家听到的一样
       tell(ev, this.state, this.world, this.bots)
+      for (const e of ev) if (e.t === 'hit' && e.by && e.id > 1 && !e.kill) this.bots[e.id - 2].struck(this.state.players[e.by - 1])
       this.events.push(...ev)
     }
     return this.acc / DT

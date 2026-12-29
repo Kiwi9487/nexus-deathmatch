@@ -5,6 +5,7 @@ import { opt } from './options.js'
 import { lineScale } from './outline.js'
 import { SUN_DIR, Shadows, U } from './shading.js'
 import { Ocean, canOcean } from './water.js'
+import { lookDown } from './snow.js'
 
 const LINES = { thin: 1.3, normal: 2, thick: 3 }        // 描边在 1080p 下的像素粗细
 
@@ -38,9 +39,11 @@ export class Stage {
     for (const l of this.suns) { l.color.setRGB(...sun.slice(1)); l.intensity = sun[0]; l.position.copy(SUN_DIR) }
     // 反射环境：离线在地图中央拍好的全景（重拍方法见 next/tools/README.md），这里只做预滤波
     const pm = new THREE.PMREMGenerator(this.r), old = this.env
-    this.env = pm.fromEquirectangular(m.env); pm.dispose(); m.env.dispose(); old?.dispose()
+    this.env = pm.fromEquirectangular(m.env); this.rooms?.forEach((t) => t.dispose()); this.rooms = []
+    const envs = m.map.userData.snow?.envs; if (envs) for (const k in envs) { const t = pm.fromEquirectangular(envs[k]); envs[k].dispose(); this.rooms.push(t); m.map.traverse((o) => { if (o.isMesh && (k === 'cave' ? /^ice_(wall|floor)/ : /^floor_/).test(o.material.name)) o.material.envMap = t.texture }) }
+    pm.dispose(); m.env.dispose(); old?.dispose()
     this.scene.environment = this.view.environment = this.env.texture
-    this.shadows.fit(m.size)
+    this.shadows.fit(m.size, m.view.tall); this.top?.dispose(); this.top = m.map.userData.snow ? lookDown(this.r, m.map, m.size) : null; this.mirror = wet > 0 || !!m.map.userData.snow
     this.shadows.renderDynamic([new THREE.Group()], SUN_DIR, SUN_DIR); U.nxDynOn.value = 0
     this.shadows.renderStatic(m.map)
   }
@@ -74,7 +77,7 @@ export class Stage {
     r.setRenderTarget(this.post ? this.post.main : null)
     r.clear()
     if (focus) focus(); else r.render(this.scene, this.camera)
-    if (this.q.ssr && U.nxWet.value > 0) { this.post.keep(this.camera); r.setRenderTarget(this.post.main) }
+    if (this.q.ssr && this.mirror) { this.post.keep(this.camera); r.setRenderTarget(this.post.main) }
     if (veil > 0.01) this._veil(veil, spot)
     if (show) {                                       // 选枪展示：独立机位，放在屋顶上方，保证有阳光
       if (!this.post) { show(this.vcam); this.vcam.updateMatrixWorld() } r.clearDepth(); r.render(this.view, this.vcam)

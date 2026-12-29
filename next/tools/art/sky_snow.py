@@ -2,7 +2,7 @@
 # 用法：python3 sky_snow.py sky.hdr 输出目录 → sky.hi.webp、sky.lo.webp（画面用）和 sky.f32（greybox.mjs 烘光照用，512×256，三通道线性）
 import sys, numpy as np
 from PIL import Image
-SUN = np.array([-0.52, 0.52, 0.68]); SUN /= np.linalg.norm(SUN); GAIN = 1.25      # 和 snow.js 的 view 一致
+SUN = np.array([-0.32, 0.42, 0.85]); SUN /= np.linalg.norm(SUN); GAIN = 1.25      # 和 snow.js 的 view 一致
 src, out = sys.argv[1], sys.argv[2]
 
 def read_hdr(p):
@@ -41,18 +41,32 @@ def height(x, z):
         n = 1 - np.abs(noise(x * f + o * 17.3, z * f + o * 9.1, o) * 2 - 1); n = n * n * k; s = s + n * a; k = np.clip(n * 1.7, 0, 1); a *= .47; f *= 2.07
     th = np.arctan2(-z, x); lift = .62 + .38 * np.sin(th * 2 + 1.1) * np.sin(th * 3 - .4)                    # 有的方向高有的方向低，西南边放低让太阳露出来
     low = np.exp(-((np.angle(np.exp(1j * (th - az)))) / .55) ** 2)
-    return s * 1250 * lift * (1 - .45 * low) * np.clip((d - 900) / 3600, 0, 1) ** 1.25 - 160
+    return s * 1350 * lift * (1 - .45 * low) * np.clip((d - 900) / 3600, 0, 1) ** 1.25 - 330
+SEA = -190                                                                                                    # 云海的高度：山谷全被云填满，只露出山头
+def cloud(x, z):
+    s = 0
+    for o in range(6): s = s + (1 - np.abs(noise(x / 900 * 2.1 ** o + 5.7 * o, z / 900 * 2.1 ** o, o + 1) * 2 - 1)) * .5 ** o
+    return SEA + (s - 1.1) * 75
 D = np.geomspace(900, 16000, 900); band = E < 26; Eb = np.tan(np.radians(E[band])); hit = np.full((band.sum(), W), -1, int)
-X, Z = np.cos(A)[None] * D[:, None], -np.sin(A)[None] * D[:, None]; Y = height(X, Z); tan = Y / D[:, None]; top = np.maximum.accumulate(tan, 0)
+X, Z = np.cos(A)[None] * D[:, None], -np.sin(A)[None] * D[:, None]; Yh, Yc = height(X, Z), cloud(X, Z); Y = np.maximum(Yh, Yc); tan = Y / D[:, None]; top = np.maximum.accumulate(tan, 0)
 for c in range(W): i = np.searchsorted(top[:, c], Eb); hit[:, c] = np.where(i < len(D), i, -1)
 ok = hit >= 0; ri, ci = np.nonzero(ok); i = hit[ok]; prev = np.maximum(i - 1, 0); t0, t1 = top[prev, ci], tan[i, ci]; fr = np.clip((Eb[ri] - t0) / np.maximum(t1 - t0, 1e-6), 0, 1); d = D[prev] + (D[i] - D[prev]) * fr; x, z = np.cos(A[ci]) * d, -np.sin(A[ci]) * d
-e = np.maximum(6, d * .0016); y0 = height(x, z); n = np.stack([y0 - height(x + e, z), e, y0 - height(x, z + e)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True)
+e = np.maximum(6, d * .0016); y0 = height(x, z); yc = cloud(x, z); wet = np.clip((yc - y0) / 25 + .5, 0, 1)[:, None]; n = np.stack([y0 - height(x + e, z), e, y0 - height(x, z + e)], -1); n /= np.linalg.norm(n, axis=-1, keepdims=True)
 ns = np.stack([height(x - e * 5, z) - height(x + e * 5, z), e * 10, height(x, z - e * 5) - height(x, z + e * 5)], -1); ns /= np.linalg.norm(ns, axis=-1, keepdims=True)
-lit = np.clip(n @ SUN, 0, 1) * np.clip((ns @ SUN) * 5 + .4, 0, 1); snow = np.clip((n[:, 1] - .50 + (noise(x / 60, z / 60, 3) - .5) * .35) * 7, 0, 1)[:, None]
-alb = snow * np.array([.86, .89, .94]) + (1 - snow) * np.array([.17, .165, .17]); amb = np.median(S[(E > 15) & (E < 70)].reshape(-1, 3), 0) * 1.0
-c = alb * (lit[:, None] * np.array([1, .9, .78]) * 6.4 / np.pi / GAIN * .95 + amb * (.55 + .45 * n[:, 1:2])); hz = S[np.searchsorted(-E, -2.5)][ci]; fog = (1 - np.exp(-d / 13000))[:, None] * .85; c = c * (1 - fog) + hz * fog
-b0 = np.nonzero(band)[0]; S[b0[ri], ci] = c
+lit = np.clip(n @ SUN, 0, 1) * np.clip((ns @ SUN) * 5 + .4, 0, 1); mot = noise(x / 70, z / 70, 3) * .4 + noise(x / 23, z / 23, 4) * .35 + noise(x / 8, z / 8, 5) * .25 - .5; snow = np.clip((n[:, 1] * .55 + ns[:, 1] * .45 - .66 + mot * .5) * 9, 0, 1)[:, None]
+alb = snow * np.array([.86, .89, .94]) + (1 - snow) * np.array([.105, .10, .10]) * (.7 + .9 * noise(x / 40 + 3, y0 / 9, 6) * noise(x / 14, z / 14 + y0 / 5, 7) * 1.6)[:, None]; amb = np.median(S[(E > 15) & (E < 70)].reshape(-1, 3), 0) * 1.0
+c = alb * (lit[:, None] * np.array([1, .9, .78]) * 6.4 / np.pi / GAIN * .95 + amb * (.55 + .45 * n[:, 1:2])); 
+ec = 40; cn = np.stack([yc - cloud(x + ec, z), np.full_like(x, ec * .8), yc - cloud(x, z + ec)], -1); cn /= np.linalg.norm(cn, axis=-1, keepdims=True); cl = np.clip((cn @ SUN) * .75 + .32, 0, 1)[:, None]      # 云海：光能钻进去，明暗都软
+c = c * (1 - wet) + wet * .95 * (cl * np.array([1, .9, .79]) * 6.4 / np.pi / GAIN * .72 + amb * 1.1)
+hz = S[np.searchsorted(-E, -2.5)][ci]; fog = (1 - np.exp(-d / 11000))[:, None] * .82; c = c * (1 - fog) + hz * fog
+b0 = np.nonzero(band)[0]
+# 高空几缕卷云，顺风拉长，靠近太阳更亮
+def flow(u, v, k): return sum(noise(u * 2 ** o, v * 2 ** o, k + o) * .55 ** o for o in range(6)) / 2.1
+eg = np.radians(np.maximum(E, .6))[:, None]; px, pz = np.cos(A)[None] / np.tan(eg), -np.sin(A)[None] / np.tan(eg); wx = flow(px * .5 + 9, pz * .5, 2) * 1.6; ci_ = np.clip((flow(px * .55 + wx + 31, pz * 1.9 + wx * .6 + 12, 0) - .50) * 3.4, 0, 1) ** 1.4 * np.clip((E[:, None] - 5) / 14, 0, 1) * np.clip(flow(px * .22, pz * .22 + 5, 5) * 3.2 - 1.2, 0, 1)
+sd = np.clip(np.cos(np.radians(E))[:, None] * np.cos(A - az)[None] * np.cos(np.radians(el)) + np.sin(np.radians(E))[:, None] * np.sin(np.radians(el)), 0, 1); S = S + (ci_ * .62)[..., None] * (np.array([.52, .57, .66]) * (1 + 1.1 * sd[..., None] ** 6) - S * .8)
+S[b0[ri], ci] = c
 S = np.clip(S, 0, 2); img = Image.fromarray((np.sqrt(S / 2) * 255 + .5).astype(np.uint8)); img.save(f'{out}/sky.hi.webp', quality=93, method=6); img.resize((2048, R // 2), Image.LANCZOS).save(f'{out}/sky.lo.webp', quality=92, method=6)
+np.save(f'{out}/sky_full.npy', (S * GAIN).astype(np.float32)[::4, ::4])      # map_snow.py 烘光照用：仰角 90 到 -10.7 度，方位角从右往左
 f = np.zeros((256, 512, 3), np.float32); r2 = (0.5 - (np.arange(256) + .5) / 256) * 180
 for k in range(256): s = np.abs(E - r2[k]) < .36; f[k] = (S[s].mean(0).reshape(512, 8, 3).mean(1) if s.any() else S[-1].reshape(512, 8, 3).mean(1)) * GAIN
 f.astype(np.float32).tofile(f'{out}/sky.f32')

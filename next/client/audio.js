@@ -12,7 +12,7 @@ const SUP = { s9: 1, p9: 1, m11: 1 }                                    // 带�
 const AKIN = { m8: ['r44', 1.24, 0.72], e50: ['r44', 0.86, 1.08], f18: ['b5', 1.34, 0.7], s2: ['g12', 0.9, 1.05], m11: ['s9', 1.14, 1.15], u45: ['d8', 1.26, 0.72], p90: ['nx4', 1.24, 0.78], g5: ['b5', 0.92, 1], f7: ['kv7', 1.1, 0.92], m91: ['l7', 0.84, 1.1], s20: ['d8', 0.84, 1.05], h2: ['h6', 1.1, 0.95] }
 /* 机械声按供弹方式分：没写的用通用的一套 */
 const KIT = { kv7: 'ak', f7: 'ak', h6: 'big', x50: 'big', h2: 'big', s20: 'big', p9: 'pistol', r44: 'pistol', m8: 'pistol', e50: 'pistol', f18: 'pistol', m11: 'pistol', a12: 'auto' }
-const BEDS = { wind: 0.9, birds: 0.8, sea: 1.3, surf: 0.8, fountain: 1.1, city: 0.8 }, REF = { sea: 9, fountain: 2.4 }
+const BEDS = { alpine: 1, cave: 1.5, hum: 1.1, wind: 0.9, birds: 0.8, sea: 1.3, surf: 0.8, fountain: 1.1, city: 0.8 }, REF = { sea: 9, fountain: 2.4, cave: 7, hum: 3 }
 const STREAK = 6
 /* 同时发声的上限：交火最密时每秒有上百个声音，手机的音频线程算不过来就会断断续续 */
 const PHONE = globalThis.matchMedia?.('(pointer: coarse)').matches, VOICES = PHONE ? 32 : 80, FAINT = 0.012
@@ -51,7 +51,7 @@ export class Audio {
     if (!AC) return false
     if (old) { old.onstatechange = old.onerror = null; old.close().catch(() => {}); if (navigator.audioSession) navigator.audioSession.type = 'auto'; this.wait = Math.min(6e4, this.wait * 2) } else setInterval(() => this._watch(), BEAT)
     if (navigator.audioSession) navigator.audioSession.type = 'playback' // iPhone 拨到静音时网页音效默认也被静音；重建时先还原再设，系统才会重新启用声音
-    this.builtAt = performance.now(); this.dead = false; this.stuck = 0; this.seen = -1; this.live.clear(); this.beds = this.echo = null
+    this.builtAt = performance.now(); this.dead = false; this.stuck = 0; this.seen = -1; this.live.clear(); this.beds = this.echo = this.den = this.denG = null
     const c = this.ctx = new AC({ latencyHint: 'interactive' }); let cut = false
     c.onstatechange = () => { if (c.state === 'interrupted') cut = true; else if (c.state === 'running' && cut) { cut = false; this._kick() } }
     c.onerror = () => { this.dead = true }                               // 声卡出错（新版 Chrome 会通知）
@@ -83,7 +83,7 @@ export class Audio {
     const b = this.irs[id] = this.ctx.createBuffer(2, n, R)
     for (let ch = 0; ch < 2; ch++) {
       const d = b.getChannelData(ch); let lp = 0
-      for (let i = 0; i < n; i++) { const t = i / R; lp += ((Math.random() * 2 - 1) - lp) * Math.max(0.05, (walls === 2 ? 0.7 : walls ? 0.55 : 0.8) - t * (walls ? 0.6 : 0.35)); d[i] = lp * Math.exp(-t * decay) * Math.min(1, t * (walls === 2 ? 160 : 40)) * 0.5 }
+      for (let i = 0; i < n; i++) { const t = i / R; lp += ((Math.random() * 2 - 1) - lp) * Math.max(0.05, (walls === 2 ? 0.7 : walls === 3 ? 0.42 : walls ? 0.55 : 0.8) - t * (walls ? 0.6 : 0.35)); d[i] = lp * Math.exp(-t * decay) * Math.min(1, t * (walls === 2 ? 160 : 40)) * 0.5 }
       if (walls === 2) for (let k = 0; k < 14; k++) { const t = 0.004 + k * 0.0048 * rnd(0.8, 1.2), s = t * R | 0; for (let i = 0; i < 40; i++) d[s + i] += (Math.random() * 2 - 1) * 0.75 * Math.exp(-i / 12) * (1 - k / 16) }
       else if (walls) for (const [t, g] of [[0.031, 0.8], [0.052, 0.55], [0.078, 0.5], [0.113, 0.32], [0.17, 0.2], [0.26, 0.12]]) { const s = (t * (ch ? 1.06 : 1)) * R | 0; for (let i = 0; i < 90; i++) d[s + i] += (Math.random() * 2 - 1) * g * Math.exp(-i / 22) }
     }
@@ -93,17 +93,17 @@ export class Audio {
   async _bank() {
     if (this.ok || this.busy) return
     this.busy = true
-    try { await Promise.all([this._load('core'), this._load('wide'), this._load('knife')]); this.ok = true } catch (e) { console.warn('音效载入失败', e); this.files = null }
+    try { await Promise.all([this._load('core'), this._load('wide'), this._load('knife')]); this.ok = true; this._track() } catch (e) { console.warn('音效载入失败', e); this.files = null }
     if (!this.ok) this.busy = false; else Promise.all([this._load('amb'), this._load('far')]).then(() => { this.bedsOk = true; this._ambience() }).catch((e) => console.warn('环境声载入失败', e)).finally(() => { this.busy = false })
   }
   /* 提前把文件取回来，点开始时只剩解码 */
   prefetch() { this.files ||= { index: fetchAsset('snd/index.json', 'json') }; for (const k of ['core', 'wide', 'knife', 'amb', 'far']) (this.files[k] ||= fetchAsset('snd/' + k + '.mp3')).catch(() => {}); this.files.index.catch(() => {}); return this.files }
   /* 解码一条音轨并按索引切开。各浏览器解 mp3 时开头补的空白不一样长，用音轨开头的定位脉冲对齐 */
-  async _load(name) {
-    const F = this.prefetch(), [idx, bytes] = await Promise.all([F.index, F[name]]), c = this.ctx, all = await new Promise((ok, no) => { const p = c.decodeAudioData(bytes.slice(0), ok, no); p?.catch?.(no) })
+  async _load(name, own = null) {
+    const F = this.prefetch(), [idx, bytes] = await Promise.all([own ? { [name]: own } : F.index, F[name]]), c = this.ctx, all = await new Promise((ok, no) => { const p = c.decodeAudioData(bytes.slice(0), ok, no); p?.catch?.(no) })
     const R = all.sampleRate, ch = Array.from({ length: all.numberOfChannels }, (_, i) => all.getChannelData(i)); let o = 0; while (o < R && Math.abs(ch[0][o]) < 0.4) o++
     if (o >= R) throw new Error('音轨缺少定位脉冲: ' + name)
-    for (const k in idx[name]) this.buf[k] = idx[name][k].map(([t, d]) => { const n = Math.round(d * R), a = o + Math.round(t * R), b = c.createBuffer(ch.length, n, R); ch.forEach((x, i) => b.copyToChannel(x.subarray(a, a + n), i)); return b })
+    for (const k in idx[name]) this.buf[k] = idx[name][k].map(([t, d, mono]) => { const n = Math.round(d * R), a = o + Math.round(t * R), l = mono ? ch.slice(0, 1) : ch, b = c.createBuffer(l.length, n, R); l.forEach((x, i) => b.copyToChannel(x.subarray(a, a + n), i)); return b })
   }
   _loop(buf, gain, pos, ref = 3) {
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = buf; s.loop = true; g.gain.value = 0; g.gain.setTargetAtTime(gain, c.currentTime, 0.8); s.connect(g); let out = g, pan = null
@@ -111,24 +111,31 @@ export class Audio {
     out.connect(this.amb); s.start(0, Math.random() * buf.duration); return { s, g, pan, pos }
   }
   /* 换地图时换环境声：place = { beds: [[种类, 位置|null]], calls: [[叫声, 最短间隔, 最长间隔]] } */
-  scene(place) { this.place = place; this._ambience() }
+  scene(place) { this.place = place; this.cave = 0; if (this.ok) this._track(); this._ambience() }
+  /* 有的地图另带一条音轨（雪山的踩雪、滴水、风声），进这张图才下载 */
+  async _track() {
+    const k = this.place?.track; if (!k || this.buf['bed_' + this.place.beds[0][0]] || this.adding) return; this.adding = true
+    try { this.files[k + '_i'] ||= fetchAsset(`snd/${k}.json`, 'json'); this.files[k] ||= fetchAsset(`snd/${k}.mp3`); await this._load(k, await this.files[k + '_i']); this._ambience() } catch (e) { console.warn('地图音轨载入失败', e); this.files[k] = this.files[k + '_i'] = null } finally { this.adding = false }
+  }
   _ambience() {
     if (!this.bedsOk) return
     for (const l of this.beds || []) { l.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25); l.s.stop(this.ctx.currentTime + 1.5) }
-    this.beds = (this.place?.beds || [['wind']]).map(([k, pos, g = 1]) => this._loop(this.buf['bed_' + k][0], BEDS[k] * g, pos, REF[k]))
-    this.calls = (this.place?.calls || [['bird', 25, 70, 0.6]]).map(([n, a, b, g = 1]) => ({ n, a, b, g, t: rnd(a * 0.5, b) }))
+    this.beds = (this.place?.beds || [['wind']]).filter(([k]) => this.buf['bed_' + k]).map(([k, pos, g = 1]) => this._loop(this.buf['bed_' + k][0], BEDS[k] * g, pos, REF[k]))
+    this.calls = (this.place?.calls || [['bird', 25, 70, 0.6]]).map(([n, a, b, g = 1, spots]) => ({ n, a, b, g, spots, t: rnd(a * 0.5, b) }))
   }
   /* 偶尔的鸟叫、汽笛、钟声，让环境不是一条直线；岸线上的浪声跟着人平移 */
   life(dt, pos) {
     if (!this.beds) return
     for (const l of this.beds) if (l.pan) { const x = l.pos[0] ?? pos.x, z = l.pos[2] ?? pos.z; if (l.pan.positionX) { l.pan.positionX.value = x; l.pan.positionY.value = l.pos[1]; l.pan.positionZ.value = z } else l.pan.setPosition(x, l.pos[1], z) }
-    for (const c of this.calls) if ((c.t -= dt) < 0) { c.t = rnd(c.a, c.b); const a = rnd(0, 6.28), far = c.n === 'horn' || c.n === 'bell' ? 40 : 18; this.play(c.n, { pos: [pos.x + Math.cos(a) * far, 10, pos.z + Math.sin(a) * far], gain: rnd(1.8, 3) * c.g * (c.n === 'horn' ? 0.7 : c.n === 'bell' ? 1.2 : 1), bus: 'amb', wet: 0.4 }) }
+    for (const c of this.calls) if ((c.t -= dt) < 0) { c.t = rnd(c.a, c.b); if (c.spots) { const s = c.spots[Math.random() * c.spots.length | 0]; if (Math.hypot(s[0] - pos.x, s[2] - pos.z) < 34) this.play(c.n, { pos: [s[0] + rnd(-2, 2), s[1], s[2] + rnd(-2, 2)], gain: rnd(0.6, 1.2) * c.g, bus: 'amb', wet: 0.6 }); continue } const a = rnd(0, 6.28), far = c.n === 'horn' || c.n === 'bell' ? 40 : 18; this.play(c.n, { pos: [pos.x + Math.cos(a) * far, 10, pos.z + Math.sin(a) * far], gain: rnd(1.8, 3) * c.g * (c.n === 'horn' ? 0.7 : c.n === 'bell' ? 1.2 : 1), bus: 'amb', wet: 0.4 }) }
   }
   /* open：0 是封闭的屋里，1 是开阔的户外；屋里环境声变闷变轻，回声变密 */
-  space(open, dt) {
+  space(open, dt, at = null) {
     if (!this.ok) return
+    // 冰洞里换一套又长又冷的回声：按离洞中心的远近过渡
+    const Z = this.place?.cave; if (Z || this.cave) { const v = Z && at ? Math.max(...Z.map(([x, z, r]) => 1 - Math.max(0, Math.hypot(at.x - x, at.z - z) - r) / 4)) : 0; this.cave = Math.max(0, Math.min(1, v)); if (this.cave && !this.den) { try { this.den = this.ctx.createConvolver(); this.den.buffer = this._ir(2.6, 2.1, 3); this.denG = this.ctx.createGain(); this.denG.gain.value = 0; this.send.connect(this.den); this.den.connect(this.denG).connect(this.sfx) } catch { this.den = null } } this.denG?.gain.setTargetAtTime(1.5 * this.cave, this.ctx.currentTime, 0.1); open = Math.max(open, this.cave * 0.55) }
     this.open = (this.open ?? open) + (open - (this.open ?? open)) * (1 - Math.exp(-dt * 5)); const t = this.ctx.currentTime, k = 1 - this.open
-    this.wet.gain.setTargetAtTime(0.55 * (1 - k * 0.8), t, 0.05); this.roomG.gain.setTargetAtTime(0.75 * k, t, 0.05); this.air.frequency.setTargetAtTime(900 + 17000 * this.open ** 2, t, 0.1)
+    this.wet.gain.setTargetAtTime(0.55 * (1 - k * 0.8), t, 0.05); this.roomG.gain.setTargetAtTime(0.75 * k * (1 - (this.cave || 0) * 0.7), t, 0.05); this.air.frequency.setTargetAtTime(900 + 17000 * this.open ** 2, t, 0.1)
   }
   listener(cam) {
     if (!this.ok) return

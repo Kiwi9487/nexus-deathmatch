@@ -45,7 +45,7 @@ export function tell(events, state, world, bots) {
     const n = noiseOf(e, state, world); if (!n) continue
     for (const b of bots) {
       const p = state.players[b.id - 1]; if (e.id === b.id || !p.alive || (p.team !== undefined && p.team === state.players[e.id - 1].team)) continue
-      const h = heard(n, [p.pos[0], p.pos[1] + eyeHeight(p), p.pos[2]], world); if (h.k > 0) b.hear(n.pos, h.far, n.kind, h)
+      const h = heard(n, [p.pos[0], p.pos[1] + eyeHeight(p), p.pos[2]], world); if (h.k > 0) b.hear(n.pos, h.far, n.kind, { ...h, id: e.id })
     }
   }
 }
