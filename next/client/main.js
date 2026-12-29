@@ -44,7 +44,7 @@ let five, lobby, stage, vm, fx, blood, hurt, alive, ses, kit, mapId, chars = [],
 
 const ui = new UI(document.getElementById('ui'), {
   click: () => { audio.start(); audio.play('click', { bus: 'ui', gain: 0.6 }) },
-  play: () => start(), map: (id) => switchMap(id), mode: () => switchMap(place()), shop: (id) => five.shop(id), order: (i) => five.order(i), resume: () => resume(), swap: () => pause('arsenal'), quit: () => toMenu(), full: () => { opt.full = !document.fullscreenElement; savePrefs(); fullscreen(opt.full) }, setting: (k) => apply(k), again: () => { ui.result(ses.me, ses.state, five) },
+  play: () => start(), map: (id) => switchMap(id), mode: () => switchMap(place()), shop: (id) => five.shop(id), resume: () => resume(), swap: () => pause('arsenal'), quit: () => toMenu(), full: () => { opt.full = !document.fullscreenElement; savePrefs(); fullscreen(opt.full) }, setting: (k) => apply(k), again: () => { ui.result(ses.me, ses.state, five) },
   loadout: (g) => { arsenal?.load(g, 'fp').then(() => vm.trim(prefs.loadout)).catch(() => {}); audio.play('draw', { bus: 'ui', gain: 0.6 }); if (game.state === 'pause') slot = -1 },
 })
 
@@ -205,7 +205,6 @@ const isArms = (c) => c && binds.arms.includes(c)
 let warned = 0
 addEventListener('keydown', (e) => { if (!e.repeat && /^Control/.test(e.code) && !keys.safe && !touch.enabled && game.state === 'play' && warned++ < 3) ui.toast(s('ctrl', { k: binds.crouch.filter((c) => c && !/^Control/.test(c)).map((c) => keyName(c, settings.lang))[0] || 'C' })) })
 addEventListener('keydown', (e) => { if (e.repeat) return
-  if (game.state === 'play' && five.digit(e.code)) { e.preventDefault(); return }
   if (game.state === 'play' && five.on && isArms(e.code)) return five.toggleShop()
   if (game.state === 'play' && five.ui.shopOn && e.code === 'Escape') return five.toggleShop()
   if (game.state === 'pause' && performance.now() - paused > 250 && !ui.want && (e.code === 'Escape' || (isArms(e.code) && ui.view === 'arsenal'))) resume()
@@ -262,7 +261,9 @@ function aim() {
   if (picking) return choose()
   if (five.on && five.sense(input)) return { dx: 0, dy: 0 }
   sense(); if (keys.hit('fire')) latch |= BTN.FIRE
-  const cur = ses.me.cur; if (!five.busy) { if (keys.hit('slot1')) slot = 0; if (keys.hit('slot2')) slot = 1 } if (keys.hit('swap')) slot = 1 - cur
+  const own = [0, 1, 2, 3].filter((i) => (i === 3 ? five.on && five.carrying : ses.me.load[i])), cur = own.indexOf(ses.me.cur)
+  for (const i of own) if (keys.hit('slot' + (i + 1))) slot = i
+  if (keys.hit('swap')) { const d = keys.wheel() || (touch.enabled ? 1 : 0); slot = d ? own[(cur + d + own.length) % own.length] : own.includes(ses.me.last) && ses.me.last !== ses.me.cur ? ses.me.last : own[(cur + 1) % own.length] }      // 滚轮挨个换，Q 回到上一把
   const { dx, dy } = input.consumeLook(), me = ses.me
   let k = (touch.enabled ? settings.touchSens * TOUCH_TURN : settings.sens * 0.0022) * Math.tan(camS.fov * RAD / 2) / Math.tan(baseFov() * RAD / 2) * lerp(1, gunOf(me).scope ? opt.sensScope : opt.sensAds, me.ads)
   // 触屏：准星扫过敌人时放慢，补偿手指精度（只改灵敏度，不会自动瞄准）
@@ -396,7 +397,7 @@ function battle(dt, over) {
   // 敌人
   ses.state.players.forEach((p, i) => {
     if (!i) return
-    const c = chars[i - 1]; if (five.on) { const h = p === me && p.alive; if (!c.dead || h) c.root.visible = !h } c.rimU.value.set(...(five.on && five.rim(p) || RIM[opt.rim]), c.rimU.value.w); c.update(p.use ? { ...mid(p, p.prev ? t : 1), low: 1 } : mid(p, t), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); c.detail(c.root.position.distanceTo(cam.position) * cam.fov / baseFov()); if (c.root.visible) casters.push(c.root)
+    const c = chars[i - 1]; if (five.on) { const h = p === me && p.alive; if (!c.dead || h) c.root.visible = !h } c.rimU.value.set(...(five.on && five.rim(p) || RIM[opt.rim]), c.rimU.value.w); c.update(p.use?.k === 'defuse' ? { ...mid(p, p.prev ? t : 1), low: 1 } : mid(p, t), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); c.detail(c.root.position.distanceTo(cam.position) * cam.fov / baseFov()); if (c.root.visible) casters.push(c.root)
   })
   contacts(casters.map((r) => (r === body.root ? body : chars.find((c) => c.root === r))), cam.position); if (five.on) casters.push(...five.shadows())
   fx.update(dt, me.alive ? vm.muzzle(cam, stage.vcam, MUZZLE) : null); audio.listener(cam); audio.space(openness(cam.position), dt); if (dt) audio.life(dt, cam.position)

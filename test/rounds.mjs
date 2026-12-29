@@ -22,15 +22,23 @@ function fresh({ first = 7, atk = 0 } = {}) {
   return { state, sim, P, run, live, put, kill, rd: state.rd }
 }
 const has = (ev, t) => ev.some((e) => e.t === t)
-const use = (id) => ({ [id]: { buttons: BTN.USE } })
+const use = (id) => ({ [id]: { buttons: BTN.USE } }), key = (id) => ({ [id]: { buttons: BTN.PLANT, slot: 3 } })
+/* 让某人直接带上炸弹 */
+const carry = (g, id = 1) => { Object.assign(g.rd.bomb, { st: 'held', id, fresh: false }); return id }
 
-test('开局：双方在自己的出生区，手枪和 800 块，进攻方有一个人带包', () => {
+test('开局：双方在自己的出生区，手枪和 800 块，炸弹在进攻方脚边的地上', () => {
   const g = fresh(); assert.equal(g.state.phase, 'buy'); assert.equal(g.rd.n, 1)
-  for (const p of g.state.players) { assert.equal(p.money, 800); assert.deepEqual([...p.load], [null, 'p9']); assert.ok(p.team === 0 ? p.pos[0] < -45 : p.pos[0] > 45) }
-  assert.equal(g.P(g.rd.bomb.id).team, 0)
+  for (const p of g.state.players) { assert.equal(p.money, 800); assert.deepEqual([...p.load], [null, 'p9', 'knife']); assert.ok(p.team === 0 ? p.pos[0] < -45 : p.pos[0] > 45) }
+  assert.equal(g.rd.bomb.st, 'loose'); assert.ok(Math.hypot(g.rd.bomb.pos[0] - g.P(1).pos[0], g.rd.bomb.pos[2] - g.P(1).pos[2]) < 8)
 })
-test('买枪阶段不能走动，时间到了才放行', () => {
-  const g = fresh(), all = Object.fromEntries(g.state.players.map((p) => [p.id, { buttons: BTN.FWD }])), x = g.P(1).pos[2]; g.run(1, all); assert.ok(Math.abs(g.P(1).pos[2] - x) < 0.01); g.live(); assert.equal(g.state.phase, 'live'); g.run(1, all); assert.ok(x - g.P(1).pos[2] > 2)
+test('开局的炸弹：走上去就拿起，对手和没得到安排的 AI 拿不了；丢下以后要先走开才会再捡', () => {
+  const g = fresh(), B = g.rd.bomb, at = [...B.pos], step = (id, dx) => { g.P(id).pos = [at[0] + dx, at[1], at[2]]; g.run(0.05) }
+  g.P(2).isBot = true; step(2, 4); step(2, 0.3); assert.equal(B.st, 'loose'); g.run(0.05, { 2: { bag: true } }); assert.equal(B.id, 2); assert.ok(g.rd.bomb.st === 'held')
+  const h = fresh(), C = h.rd.bomb; h.P(1).pos = [C.pos[0] + 4, C.pos[1], C.pos[2]]; h.run(0.05); h.P(1).pos = [...C.pos]; h.run(0.05); assert.equal(C.id, 1)
+  h.run(0.7, { 1: { slot: 3 } }); assert.equal(h.P(1).gun, 'c4'); h.run(0.05, { 1: { buttons: BTN.DROP } }); assert.equal(C.st, 'loose'); assert.notEqual(h.P(1).cur, 3); h.P(1).pos = [...C.pos]; h.P(1).clear = false; h.run(1); assert.equal(C.st, 'loose'); h.run(0.1, use(1)); assert.equal(C.id, 1)
+})
+test('买枪阶段可以在自己区域里跑动，出不去；时间到了才放行', () => {
+  const g = fresh(), all = Object.fromEntries(g.state.players.map((p) => [p.id, { buttons: BTN.FWD }])), x = g.P(1).pos[0], east = { 1: { buttons: BTN.FWD | BTN.SPRINT | BTN.JUMP, yaw: -Math.PI / 2 } }; void all; g.run(1, east); assert.ok(g.P(1).pos[0] > x + 2); g.run(4, (i) => ({ 1: { ...east[1], buttons: BTN.FWD | BTN.SPRINT | (i % 40 < 4 ? BTN.JUMP : 0) } })); assert.ok(g.sim.rules.inside(0, g.P(1).pos[0], g.P(1).pos[2])); const edge = g.P(1).pos[0]; g.live(); assert.equal(g.state.phase, 'live'); g.run(1, east); assert.ok(g.P(1).pos[0] > edge + 2)
 })
 test('买枪：扣钱、换枪退旧枪的钱、右键退货、钱不够买不了', () => {
   const g = fresh(), p = g.P(1); p.money = 4000
@@ -42,13 +50,13 @@ test('买枪：扣钱、换枪退旧枪的钱、右键退货、钱不够买不�
   g.live(); g.run(0.02, (i) => (i ? {} : { 1: { buy: 'nx4' } })); assert.equal(p.load[0], null, '开打以后不能买')
 })
 test('丢枪给队友：身边没有主武器的队友直接拿到', () => {
-  const g = fresh(), p = g.P(1); p.money = 9000; g.run(0.02, (i) => (i ? {} : { 1: { buy: 'kv7' } })); const a = g.P(2); a.pos = [p.pos[0] + 1.6, p.pos[1], p.pos[2]]
+  const g = fresh(), p = g.P(1); p.money = 9000; g.run(0.02, (i) => (i ? {} : { 1: { buy: 'kv7' } })); const a = g.P(2); a.isBot = true; a.pos = [p.pos[0] + 1.6, p.pos[1], p.pos[2]]
   g.run(0.05, { 1: { buttons: BTN.DROP } }); assert.equal(p.load[0], null); assert.equal(g.state.players.filter((q) => q.load[0] === 'kv7').length, 1)
 })
-const planted = (g, site = 'A') => { g.live(); const id = g.rd.bomb.id, [x, y] = layout.tac.plant[site][0]; g.put(id, x, y); g.run(0.05); const ev = g.run(RULES.plant + 0.1, use(id)); assert.ok(has(ev, 'planted'), site + ' 点装不上'); g.run(0.1); return id }
+const planted = (g, site = 'A') => { g.live(); const id = carry(g), [x, y] = layout.tac.plant[site][0]; g.put(id, x, y); g.run(0.05); const ev = g.run(RULES.plant + 0.6, key(id)); assert.ok(has(ev, 'planted'), site + ' 点装不上'); g.run(0.1); return id }
 test('装弹：只能在包点里，松手就中断，装好后开始倒计时并给进攻方加钱', () => {
-  const g = fresh(); g.live(); const id = g.rd.bomb.id; g.run(1, use(id)); assert.equal(g.P(id).use, null)
-  const h = fresh(), k = h.rd.bomb.id; h.live(); h.put(k, ...layout.tac.plant.B[0]); h.run(0.05); h.run(2, use(k)); assert.equal(h.P(k).use.k, 'plant'); assert.ok(has(h.run(0.1), 'stop')); assert.equal(h.rd.bomb.st, 'held')
+  const g = fresh(); g.live(); const id = carry(g); g.run(1, key(id)); assert.equal(g.P(id).use, null); assert.equal(g.P(id).cur, 3)
+  const h = fresh(), k = 1; h.live(); carry(h); h.put(k, ...layout.tac.plant.B[0]); h.run(0.05); h.run(1, use(k)); assert.equal(h.P(k).use, null, 'F 不装弹'); h.run(2, key(k)); assert.equal(h.P(k).use.k, 'plant'); assert.ok(has(h.run(0.1), 'stop')); assert.equal(h.rd.bomb.st, 'held'); h.run(1, { [k]: { buttons: BTN.FIRE } }); assert.equal(h.P(k).use.k, 'plant', '拿着包按开火也能装')
   for (const s of ['A', 'B']) { const q = fresh(); planted(q, s); assert.equal(q.rd.bomb.site, s); assert.ok(q.rd.bomb.t > 39); assert.equal(q.P(1).money, 800 + RULES.planted) }
 })
 test('拆弹：7 秒，拆过一半再来只要一半；拆完防守方赢', () => {
@@ -66,7 +74,7 @@ test('胜负：全灭、时间到；装好包以后进攻方全灭不算输', ()
   const q = fresh(); planted(q); for (let i = 1; i <= 5; i++) q.kill(i); q.run(0.2); assert.equal(q.state.phase, 'live')
 })
 test('带包的人倒下，包掉在原地，队友走过去就捡起来，对手捡不了', () => {
-  const g = fresh(); g.live(); const id = g.rd.bomb.id, o = id === 1 ? 2 : 1; g.put(id, 47, 48.5); g.run(0.05); const at = [...g.P(id).pos]; g.kill(id); g.run(0.05); assert.equal(g.rd.bomb.st, 'loose')
+  const g = fresh(); g.live(); const id = carry(g), o = 2; g.put(id, 47, 48.5); g.run(0.05); const at = [...g.P(id).pos]; g.kill(id); g.run(0.05); assert.equal(g.rd.bomb.st, 'loose')
   g.P(6).pos = [...at]; g.run(0.1); assert.equal(g.rd.bomb.st, 'loose'); g.P(6).pos[0] += 8; g.P(o).pos = [...at]; g.run(0.1); assert.equal(g.rd.bomb.id, o)
 })
 /* 让 team 赢下这一回合，并走到下一回合开头 */
@@ -77,7 +85,7 @@ test('活下来的人保留枪，倒下的人重新买；连输补助一档比�
 })
 test('打完一半换边：攻守互换，钱和枪都重置', () => {
   const g = fresh(), half = total(7) / 2; for (let i = 0; i < half; i++) win(g, i % 2); assert.equal(g.rd.n, half + 1); assert.equal(g.rd.atk, 1)
-  for (const p of g.state.players) { assert.equal(p.money, RULES.start); assert.equal(p.load[0], null); assert.ok(p.team === 1 ? p.pos[0] < -45 : p.pos[0] > 45) } assert.equal(g.P(g.rd.bomb.id).team, 1)
+  for (const p of g.state.players) { assert.equal(p.money, RULES.start); assert.equal(p.load[0], null); assert.ok(p.team === 1 ? p.pos[0] < -45 : p.pos[0] > 45) }
 })
 test('先到 7 分获胜；6:6 进加时，领先两分才算赢', () => {
   const g = fresh(); for (let i = 0; i < 7; i++) win(g, 0); assert.equal(g.state.phase, 'end'); assert.equal(g.state.winner, 0); assert.deepEqual(g.rd.score, [7, 0])
@@ -88,10 +96,10 @@ test('捡枪：脚边的、两米多以内看着的都能捡，买枪阶段和�
   const tap = (g, yaw = 0, pitch = 0) => { g.run(0.05, { 1: { buttons: BTN.USE, yaw, pitch } }); g.run(0.05, { 1: { yaw, pitch } }) }, east = -Math.PI / 2
   const g = fresh(); g.live(); g.P(1).load[0] = 'nx4'; g.put(1, 20, 48); lay(g, 21.4, 48); g.run(0.05); assert.equal(g.P(1).load[0], 'nx4'); assert.ok(g.P(1).near); tap(g); assert.equal(g.P(1).load[0], 'kv7'); assert.equal(g.rd.drops[0].gun, 'nx4')
   const f = fresh(); f.live(); f.P(1).load[0] = 'nx4'; f.put(1, 20, 48); lay(f, 22.4, 48); tap(f, -east, -0.6); assert.equal(f.P(1).load[0], 'nx4'); tap(f, east, -0.62); assert.equal(f.P(1).load[0], 'kv7')
-  const b = fresh(), at = b.P(1).pos; b.P(1).money = 9000; b.run(0.02, { 1: { buy: 'nx4' } }); lay(b, at[0] + 63.8, 48.5 - at[2]); tap(b); assert.equal(b.P(1).load[0], 'kv7'); assert.ok(!b.P(1).ready); assert.ok(!b.P(1).bag.some((x) => x.slot === 0))
+  const b = fresh(), at = b.P(1).pos; b.P(1).money = 9000; b.run(0.02, { 1: { buy: 'nx4' } }); lay(b, at[0] + 63.8, 48.5 - at[2]); b.rd.bomb.pos = [0, -9, 0]; tap(b); assert.equal(b.P(1).load[0], 'kv7'); assert.ok(!b.P(1).bag.some((x) => x.slot === 0))
   const e = fresh(); e.live(); for (let i = 6; i <= 10; i++) e.kill(i); e.run(0.05); assert.equal(e.state.phase, 'after'); e.P(1).load[0] = 'nx4'; e.put(1, 20, 48); lay(e, 21, 48); tap(e); assert.equal(e.P(1).load[0], 'kv7')
   const w = fresh(); w.live(); w.P(1).load[0] = 'nx4'; w.put(1, 23.4, 47); lay(w, 26.35, 47); tap(w, east, -0.5); assert.equal(w.P(1).load[0], 'nx4')
-  const s = fresh(); s.live(); const id = s.rd.bomb.id; s.P(id).load[0] = 'nx4'; s.put(id, 82, 76); lay(s, 82.8, 76); s.run(0.05, use(id)); assert.equal(s.P(id).use?.k, 'plant'); s.run(0.05); assert.equal(s.P(id).load[0], 'kv7')      // 在包点里轻点是捡枪，按住是装弹
+  const s = fresh(); s.live(); s.P(1).money = 0; const t = s.P(1), dropAll = () => s.run(0.05, { 1: { buttons: BTN.DROP } }); t.load[0] = 'nx4'; t.cur = 0; t.gun = 'nx4'; for (const w of [1, 2, 2]) { dropAll(); s.run(0.05); assert.equal(t.cur, w) } assert.deepEqual([...t.load], [null, null, 'knife'])      // G 依次丢主武器、手枪，刀丢不掉
 })
 test('六条进攻路线都走得通，不用绕远', () => {
   const s = new LocalSession(); s.setMap(layout); const at = (q) => [q[0] - 63, layout.floorAt(q[0], q[1]), 48.5 - q[1]]
