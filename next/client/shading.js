@@ -17,6 +17,7 @@ export const U = {
   nxBlk: { value: null }, nxNoise: { value: null }, nxWet: { value: 0 }, nxLit: { value: 0 },
   nxPrev: { value: null }, nxPrevVP: { value: new THREE.Matrix4() }, nxPrevOn: { value: 0 },
   nxStage: { value: [0, 1, 2].map(() => new THREE.Vector4()) }, nxStageC: { value: [0, 1, 2].map(() => new THREE.Color()) },      // 主菜单给人物单独打的三盏灯，w 为 0 时关着
+  nxGore: { value: null }, nxGoreD: { value: null }, nxGoreT: { value: 0 },      // 血迹：形状图集、查找表、当前时刻（见 blood.js）
   nxAmb: { value: 1 }, nxFog: { value: new THREE.Vector4(0.6, 0.7, 0.8, 0) },
 }
 
@@ -316,6 +317,9 @@ const MAPS = `
 #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
   float nxOcc = clamp(dot(nxE, vec3(0.3, 0.5, 0.2)) * NX_SPEC, 0.02, 1.0);
   vec3 nxR = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );
+  #ifdef NX_GORE
+  nxR = mix(nxR, vec3(dot(nxR, vec3(0.3, 0.55, 0.15))) * vec3(1.0, 0.93, 0.92), nxGoreK * 0.85);      // 血面上映出的天光不带蓝，否则整滩发紫
+  #endif
   #ifdef NX_WET
   nxR = mix(nxR, vec3(dot(nxR, vec3(0.3, 0.55, 0.15))) * vec3(0.92, 0.98, 1.06), nxPool * 0.75);      // 全景只在一处拍，水洼里别映出不在场的颜色
   #ifdef NX_SSR
@@ -382,16 +386,61 @@ const BODY_END = `
   #endif
 }`
 
-/* 衣服上的血迹：子弹在绑定姿势里穿过身体的那条线，线附近的布料被浸湿，前后各留一处；血往下洇，所以下方拉长 */
-export const WOUNDS = 5
-const STAIN = `
-{ float s = 0.0;
-  for (int i = 0; i < ${WOUNDS}; i++) { vec4 w = nxWoundA[i]; if (w.w <= 0.0) continue; vec3 d = nxRest - w.xyz; float l = dot(d, nxWoundB[i].xyz); d -= l * nxWoundB[i].xyz; if (d.y < 0.0) d.y *= 0.55;
-    float n = texture2D(nxNoise, (nxRest.xy + nxRest.zz * 0.7) * 1.9 + w.xy).g - 0.5, m = texture2D(nxNoise, (nxRest.xy - nxRest.zz * 0.6) * 7.0).r - 0.5; s = max(s, (1.0 - smoothstep(0.45, 1.0, length(d) / w.w + n * 0.85 + m * 0.3)) * smoothstep(0.36, 0.28, abs(l)) * nxWoundB[i].w); }
-  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.24, 0.018, 0.015) + vec3(0.046, 0.0013, 0.0010), s * 0.94); roughnessFactor = mix(roughnessFactor, 0.42, s * 0.8); }
+/* 墙和地面上的血。按位置查出这里有哪几块血迹，把厚度叠起来，再当成一层液体改掉材质：
+ * 薄的地方透出底下的颜色（红光透得过，蓝绿光被吸掉），厚的地方近黑；湿的光滑反光并填平细小的凹凸，干了变哑发褐 */
+const GORE_PARS = `
+#define NX_GORE
+uniform sampler2D nxGore; uniform highp sampler2D nxGoreD; uniform float nxGoreT; float nxGoreK = 0.0;
+vec4 nxGoreAt(int i){ return texelFetch(nxGoreD, ivec2(i & 127, i >> 7), 0); }
+float nxGoreH(vec2 u, vec2 cell, vec2 gx, vec2 gy, float front, float pool){
+  vec2 t = textureGrad(nxGore, (cell + clamp(u, 0.004, 0.996)) * 0.25, gx, gy).rg; float e = front - t.g;
+  return t.r * mix(smoothstep(0.0, 0.04, e), smoothstep(0.0, 0.03, e) * (0.42 + 0.58 * smoothstep(0.0, 0.30, e)), pool);
+}`
+const GORE = `
+{ vec3 gX = dFdx(nxP), gY = dFdy(nxP); ivec3 c = ivec3(floor(nxP)); int b = ((c.x & 31) + (c.z & 31) * 32 + (c.y & 3) * 1024) * 2; vec4 i0 = nxGoreAt(b);
+  if (i0.x > 0.5) {
+    vec4 i1 = i0.w > 0.5 ? nxGoreAt(b + 1) : vec4(0.0); vec3 gn = inverseTransformDirection(nonPerturbedNormal, viewMatrix), S = vec3(0.0); float H = 0.0, old = 0.0, gap = 0.0;
+    #ifdef USE_ROUGHNESSMAP
+    gap = clamp((0.86 - texelRoughness.r) * 2.2, 0.0, 1.0);      // 砖缝、石缝
+    #endif
+    for (int i = 0; i < 8; i++) {
+      float id = i < 4 ? i0[i] : i1[i - 4]; if (id < 0.5) break;
+      int k = ${32 * 32 * 4 * 2} + (int(id + 0.5) - 1) * 4; vec4 P = nxGoreAt(k), X = nxGoreAt(k + 1), Y = nxGoreAt(k + 2), M = nxGoreAt(k + 3); float age = nxGoreT - P.w; if (age < 0.0 || age > X.w) continue;
+      vec3 d = nxP - P.xyz, x = normalize(X.xyz), y = normalize(Y.xyz), n = cross(x, y); vec2 q = vec2(dot(d, X.xyz), dot(d, Y.xyz)); n *= sign(dot(n, gn)); if (max(abs(q.x), abs(q.y)) > 0.5 || abs(dot(d, n)) > 0.13) continue;
+      vec2 u = vec2(q.x + 0.5, 0.5 - q.y), cell = vec2(mod(M.x + 0.5, 4.0) - 0.5, floor((M.x + 0.5) * 0.25)), gx = vec2(dot(gX, X.xyz), -dot(gX, Y.xyz)) * 0.25, gy = vec2(dot(gY, X.xyz), -dot(gY, Y.xyz)) * 0.25;
+      float pool = step(11.5, M.x), front = M.y > 0.0 ? min((1.0 - exp(-age / M.y)) * 1.08, M.w) + pool * (gap * 0.16 - 0.05) : 1.0, a = Y.w * smoothstep(0.35, 0.65, dot(gn, n)) * (1.0 - smoothstep(X.w * 0.8, X.w, age)) * min(1.0, age * 24.0 + 0.2); cell = floor(cell + 0.5);
+      float h = nxGoreH(u, cell, gx, gy, front, pool); if (h * a < 0.002) continue;
+      vec2 e = vec2(0.0035, 0.0); S += (x * (nxGoreH(u + e.xy, cell, gx, gy, front, pool) - h) + y * (nxGoreH(u - e.yx, cell, gx, gy, front, pool) - h)) * a; H += h * a; old += h * a * (age * (1.0 + 1.6 * M.z) + 5.0 * M.z);
+    }
+    if (H > 0.002) {
+      old /= H;
+      H *= 1.0 + 0.7 * gap;                            // 缝里积得更厚
+      float full = smoothstep(0.30, 0.75, H), dry = smoothstep(3.0, 26.0, old) * (1.0 - 0.7 * full), cov = 1.0 - exp(-H * 9.0);
+      diffuseColor.rgb = diffuseColor.rgb * exp(-H * mix(vec3(2.4, 17.0, 19.0), vec3(4.5, 14.0, 16.0), dry)) + mix(vec3(0.068, 0.0012, 0.0010), vec3(0.046, 0.0050, 0.0032), dry) * cov * (1.0 - 0.74 * full);
+      roughnessFactor = mix(roughnessFactor, mix(mix(0.26, 0.15, full), 0.62, dry), cov); metalnessFactor *= 1.0 - cov;
+      nxGoreK = cov; normal = normalize(mix(normal, nonPerturbedNormal, full * mix(0.60, 0.25, gap) * (1.0 - 0.5 * dry)) - (viewMatrix * vec4(S, 0.0)).xyz * 2.6 * (1.0 - 0.65 * dry));
+    }
+  } }
 #include <lights_physical_fragment>`
-/* 一个角色身上的伤：a = [点, 半径]，b = [子弹方向, 浓淡]，都在绑定姿势里 */
-export const woundUniform = () => ({ a: { value: Array.from({ length: WOUNDS }, () => new THREE.Vector4()) }, b: { value: Array.from({ length: WOUNDS }, () => new THREE.Vector4()) } })
+
+/* 衣服上的血：子弹在绑定姿势里穿过身体的那条线，前后各留一处。先是布料被浸湿变深，再叠上溅开的血点和往下淌的几道 */
+export const WOUNDS = 5
+const STAIN_PARS = `
+uniform vec4 nxWoundA[${WOUNDS}]; uniform vec4 nxWoundB[${WOUNDS}]; uniform vec2 nxWoundC[${WOUNDS}]; uniform sampler2D nxGore; varying vec3 nxRest;`
+const STAIN = `
+{ float s = 0.0, H = 0.0, hole = 0.0; vec3 gX = dFdx(nxRest), gY = dFdy(nxRest);
+  for (int i = 0; i < ${WOUNDS}; i++) {
+    vec4 w = nxWoundA[i]; if (w.w <= 0.0) continue; vec3 d = nxRest - w.xyz, D = nxWoundB[i].xyz; float l = dot(d, D), at = smoothstep(0.38, 0.28, abs(l)) * nxWoundB[i].w; d -= l * D; if (at <= 0.0 || length(d) > w.w * 6.0) continue;
+    vec3 x = normalize(cross(vec3(0.0, 1.0, 0.001), D)), y = cross(D, x); vec2 q = vec2(dot(d, x), dot(d, y)); float r = length(vec2(q.x, q.y < 0.0 ? q.y * 0.6 : q.y));
+    float n = texture2D(nxNoise, (nxRest.xy + nxRest.zz * 0.7) * 1.9 + w.xy).g - 0.5, m = texture2D(nxNoise, (nxRest.xy - nxRest.zz * 0.6) * 7.0).r - 0.5; s = max(s, (1.0 - smoothstep(0.25, 0.95, r / w.w + n * 0.75 + m * 0.35)) * at);
+    float z = w.w * (l > 0.0 ? 6.4 : 5.0); vec2 u = vec2(q.x, -q.y) / z + vec2(0.5, 0.36); if (max(abs(u.x - 0.5), abs(u.y - 0.5)) < 0.495) { vec2 k = vec2(nxWoundC[i].x, 0.0); vec3 a = x / z * 0.25, b = -y / z * 0.25; vec2 t = textureGrad(nxGore, (k + u) * 0.25, vec2(dot(gX, a), dot(gX, b)), vec2(dot(gY, a), dot(gY, b))).rg; H += t.r * smoothstep(0.0, 0.05, nxWoundC[i].y - t.g) * at; }
+    hole = max(hole, smoothstep(0.011, 0.006, length(d) + n * 0.004) * step(0.06, w.w) * at);
+  }
+  float cov = 1.0 - exp(-H * 8.0); diffuseColor.rgb *= mix(vec3(1.0), vec3(0.40, 0.075, 0.065), s * 0.88); diffuseColor.rgb = diffuseColor.rgb * exp(-H * vec3(2.6, 15.0, 17.0)) + vec3(0.070, 0.0018, 0.0015) * cov + vec3(0.012, 0.0004, 0.0003) * s; diffuseColor.rgb *= 1.0 - 0.9 * hole;
+  roughnessFactor = mix(mix(roughnessFactor, 0.45, s * 0.8), 0.20, cov * 0.9); metalnessFactor *= 1.0 - cov; }
+#include <lights_physical_fragment>`
+/* 一个角色身上的伤：a = [点, 半径]，b = [子弹方向, 浓淡]，c = [图案, 往下淌到哪了]，都在绑定姿势里 */
+export const woundUniform = () => { const v = (T) => ({ value: Array.from({ length: WOUNDS }, () => new T()) }); return { a: v(THREE.Vector4), b: v(THREE.Vector4), c: v(THREE.Vector2) } }
 
 const END = `
 #include <lights_fragment_end>
@@ -421,7 +470,7 @@ export const HAZE = `
 `
 
 /* 给标准材质装上样板的光照。mode: 'lightmap' | 'vertex' | 'probe' */
-export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, rimK = 1, spec = 2.4, solo = false, surface = false, wet = false, glass = false, sway = false, ssr = 0, ao = 0, body = '', slab = -1, bay = false, wound = null } = {}) {
+export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, rimK = 1, spec = 2.4, solo = false, surface = false, wet = false, glass = false, sway = false, ssr = 0, ao = 0, body = '', slab = -1, bay = false, wound = null, gore = false } = {}) {
   mat.defines = { ...mat.defines, NX_TAPS: taps, NX_SPEC: spec.toFixed(2), [{ lightmap: 'NX_LIGHTMAP', vertex: 'NX_VERTEX_IRR', probe: 'NX_PROBE' }[mode]]: '' }
   if (rim) mat.defines.NX_RIM = ''
   if (wet) mat.defines.NX_WET = ''
@@ -453,15 +502,19 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
       .replace('#include <lights_fragment_end>', END + (rim ? `
         { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * ${rimK.toFixed(2)} * f * clamp(dot(nxE, vec3(0.3, 0.5, 0.2)) * 2.2, 0.5, 1.0); }` : ''))      // 背光处描边跟着变弱，不然整个人泛红光
   }
+  if (gore) {
+    const f = mat.onBeforeCompile
+    mat.onBeforeCompile = (s) => { f(s); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + GORE_PARS).replace('#include <lights_physical_fragment>', GORE) }
+  }
   if (wound) {
     const f = mat.onBeforeCompile
     mat.onBeforeCompile = (s) => {
-      f(s); Object.assign(s.uniforms, { nxWoundA: wound.a, nxWoundB: wound.b, nxRestM: wound.rest })
+      f(s); Object.assign(s.uniforms, { nxWoundA: wound.a, nxWoundB: wound.b, nxWoundC: wound.c, nxRestM: wound.rest })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 nxRestM; varying vec3 nxRest;').replace('#include <project_vertex>', '#include <project_vertex>\nnxRest = (nxRestM * vec4(position, 1.0)).xyz;')
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec4 nxWoundA[${WOUNDS}]; uniform vec4 nxWoundB[${WOUNDS}]; varying vec3 nxRest;${body ? '' : ' uniform sampler2D nxNoise;'}`).replace('#include <lights_physical_fragment>', STAIN)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + STAIN_PARS + (body ? '' : ' uniform sampler2D nxNoise;')).replace('#include <lights_physical_fragment>', STAIN)
     }
   }
-  mat.customProgramCacheKey = () => (wound ? 'x' : '') + mode + taps + spec + (rim ? 'r' + rimK : '') + (solo ? 's' + solo : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '') + (ao ? 'o' : '') + body + 'b' + slab + bay
+  mat.customProgramCacheKey = () => (wound ? 'x' : '') + (gore ? 'k' : '') + mode + taps + spec + (rim ? 'r' + rimK : '') + (solo ? 's' + solo : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '') + (ao ? 'o' : '') + body + 'b' + slab + bay
   return mat
 }
 
