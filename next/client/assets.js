@@ -49,11 +49,11 @@ export async function loadAssets(q, onProgress, from = base, guns = ['nx4', 'p9'
   base = from
   if (globalThis.__nxFiles) q.tex = 'hi'
   const track = progress(onProgress), arsenal = new Arsenal(glb, q)
-  const [enemy, arms, clips] = await Promise.all([
-    track(glb(`enemy.${q.tex}.glb`)), track(glb(`arms.${q.tex}.glb`)), track(get('clips.json', 'json')),
+  const [enemy, arms, clips, spatter, spray] = await Promise.all([
+    track(glb(`enemy.${q.tex}.glb`)), track(glb(`arms.${q.tex}.glb`)), track(get('clips.json', 'json')), ...['spatter', 'spray'].map((n) => track(texture(`blood/${n}.${q.tex}.webp`, { repeat: false, aniso: n === 'spatter' ? q.aniso : 1 }).then((t) => { t.format = THREE.RGFormat; t.onUpdate = release; return t }))),
     ...guns.map((g) => track(arsenal.load(g, 'fp'))), ...Object.keys(LOOK).map((g) => track(arsenal.load(g, 'tp'))),
   ])
-  return { enemy, arms, arsenal, clips }
+  return { enemy, arms, arsenal, clips, blood: { spatter, spray } }
 }
 
 /* 其他敌人外形：进菜单后在后台下载，到一个用一个 */
@@ -142,7 +142,7 @@ function buildMap(root, defs, tex, lm, q, [sx, sz], skyU, snowy) {
       if (kind === 'hill' || kind === 'ground') m.side = THREE.FrontSide
       if (name === 'bulb') { m.emissive.setRGB(1, 0.62, 0.28); m.emissiveIntensity = 7 }
       if (/lamp_02_bulb/.test(name)) { m.emissive.setRGB(1, 0.75, 0.45); m.emissiveIntensity = 2 }
-      patch(m, isLm ? 'lightmap' : 'vertex', { taps: q.taps, lm: isLm ? (own ? snowy.lm : lm) : null, extra: kind ? snowKind(kind, q) : null, surface: q.post && isLm && !own && !m.transparent && !GLASS.test(name), glass: q.post && /facade.*glass|windows_glass/.test(name), wet: q.post && isLm && !kind && /^(ground|floor|street|cobble|pave|sidewalk)/.test(name) && !/lamp/.test(name), slab: q.post && isLm && /^(ground_(asphalt|quay)|floor_hangar)$/.test(name) ? (name === 'ground_quay' ? 5 : name === 'floor_hangar' ? 4 : 0) : -1, bay: harbor && name === 'ground_asphalt', ssr: q.ssr })
+      patch(m, isLm ? 'lightmap' : 'vertex', { taps: q.taps, lm: isLm ? (own ? snowy.lm : lm) : null, gore: !/_glass$/.test(name) && !GLASS.test(name), extra: kind ? snowKind(kind, q) : null, surface: q.post && isLm && !own && !m.transparent && !GLASS.test(name), glass: q.post && /facade.*glass|windows_glass/.test(name), wet: q.post && isLm && !kind && /^(ground|floor|street|cobble|pave|sidewalk)/.test(name) && !/lamp/.test(name), slab: q.post && isLm && /^(ground_(asphalt|quay)|floor_hangar)$/.test(name) ? (name === 'ground_quay' ? 5 : name === 'floor_hangar' ? 4 : 0) : -1, bay: harbor && name === 'ground_asphalt', ssr: q.ssr })
     }
     o.material = cache[key]
     for (const part of tiles(g, o.matrixWorld)) {

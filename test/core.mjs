@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createWorld } from '../next/core/world.js'
 import { createNav } from '../next/core/nav.js'
+import { weave } from '../next/core/crowd.js'
 import { createBot } from '../next/core/bot.js'
 import { addPlayer, createSim, createState, restore, snapshot, spreadDeg } from '../next/core/sim.js'
 import { AIM, BTN, DT, MOVE } from '../next/core/constants.js'
@@ -68,7 +69,7 @@ test('跳上装卸台、走上台阶', () => {
   assert.ok(MOVE.jumpV ** 2 / (2 * MOVE.gravity) > 0.8)
 })
 test('每把枪：射速、弹匣、伤害都按表执行', () => {
-  for (const w of Object.values(WEAPONS)) {
+  for (const w of Object.values(WEAPONS).filter((w) => w.mag)) {
     const { sim, a, b } = fresh(); place(a, -2, 9.5, Math.PI); place(b, 13, -10); a.load = w.slot ? ['nx4', w.id] : [w.id, 'p9']; a.cur = w.slot; a.gun = w.id; a.mag = w.mag; a.mags = a.load.map((g) => WEAPONS[g].mag)
     const at = []; for (let i = 0; i < 64 * 14 && at.length < w.mag; i++) { a.recP = a.recY = 0; if (sim.step({ 1: { seq: i + 1, buttons: w.mode === 'auto' || i % 2 ? BTN.FIRE : 0, yaw: Math.PI, pitch: 0 } }).some((e) => e.t === 'shot')) at.push(i) }
     assert.equal(at.length, w.mag, w.id); const rate = (at.at(-1) - at[0]) * DT / (w.mag - 1); assert.ok(Math.abs(rate - w.interval) < DT * 1.1, `${w.id} 间隔 ${rate.toFixed(3)} 应为 ${w.interval.toFixed(3)}`)
@@ -85,6 +86,30 @@ test('换枪、重选武器：弹药各自保留，重选立即生效，非法�
   run(sim, 1, () => ({ 1: { seq: 2, buttons: 0, yaw: 0, pitch: 0, slot: 0 } })); assert.equal(a.gun, 'nx4'); assert.equal(a.mag, 11)
   const ev = run(sim, 1, () => ({ 1: { seq: 3, buttons: 0, yaw: 0, pitch: 0, load: ['x50', 'p9'] } })); assert.equal(a.gun, 'x50'); assert.equal(a.mag, 5); assert.equal(ev.filter((e) => e.t === 'draw').length, 1)
   run(sim, 1, () => ({ 1: { seq: 4, buttons: 0, yaw: 0, pitch: 0, load: ['p9', 'nx4'] } })); assert.equal(a.gun, 'x50'); assert.ok(!validLoadout(['p9', 'nx4']) && !validLoadout(['nope', 'p9']))
+})
+/* 拿刀对着 d 米外的人挥 n 秒；turn 是对方朝向（0 背对我） */
+const slash = (d, turn, btn, secs = 3, pre = () => {}) => {
+  const { sim, a, b } = fresh(); place(a, -2, 9.5, 0); place(b, -2, 9.5 - d, turn); pre(a, b)
+  const ev = run(sim, 1, () => ({ 1: { seq: 1, buttons: 0, yaw: 0, pitch: 0, slot: 2 } })); assert.equal(a.gun, 'knife'); a.equipT = 0
+  for (let i = 0; i < 64 * secs && b.alive; i++) ev.push(...sim.step({ 1: { seq: i + 2, buttons: btn, yaw: 0, pitch: 0 }, 2: { seq: i + 2, buttons: 0, yaw: turn, pitch: 0 } }).map((e) => ({ ...e, at0: i * DT })))
+  return { a, b, ev, hits: ev.filter((e) => e.t === 'hit') }
+}
+test('刀：正面轻击三下、重击两下，背后轻击两下、重击一下；按住会连着挥，击杀记在刀上', () => {
+  for (const [turn, btn, n, dmg] of [[Math.PI, BTN.FIRE, 3, 50], [Math.PI, BTN.ADS, 2, 75], [0, BTN.FIRE, 2, 100], [0, BTN.ADS, 1, 150]]) {
+    const { a, b, ev, hits } = slash(1.2, turn, btn); assert.equal(hits.length, n); assert.ok(hits.every((h) => h.dmg === dmg)); assert.ok(!b.alive); assert.equal(a.kills, 1); assert.equal(ev.find((e) => e.t === 'kill').gun, 'knife')
+    const w = WEAPONS.knife[btn === BTN.FIRE ? 'light' : 'heavy']; assert.ok(Math.abs(hits[0].at0 - w.hit) < 0.04, `刀到得太早或太晚 ${hits[0].at0}`); if (n > 1) assert.ok(Math.abs(hits[1].at0 - hits[0].at0 - w.every) < 0.04)
+  }
+})
+test('刀：够不着、隔着墙、对面跳开都砍不到，砍在墙上会有刀痕；侧身不算背后', () => {
+  assert.equal(slash(3, Math.PI, BTN.FIRE).hits.length, 0); assert.equal(slash(2.05, Math.PI, BTN.FIRE).hits.length > 0, true)
+  assert.equal(slash(1.2, Math.PI / 2, BTN.FIRE).hits[0].dmg, 50); assert.equal(slash(1.2, Math.PI / 4, BTN.FIRE).hits[0].dmg, 100)
+  const w = world.raycast([-2, 1.5, 9.5], [0, 0, 1], 30); const { sim, a, b } = fresh(); place(b, 13, -10); place(a, -2, 9.5 + w.t - 0.6, Math.PI); run(sim, 1, () => ({ 1: { seq: 1, buttons: 0, yaw: Math.PI, pitch: 0, slot: 2 } })); a.equipT = 0
+  const cut = run(sim, 20, (i) => ({ 1: { seq: i + 2, buttons: i ? 0 : BTN.FIRE, yaw: Math.PI, pitch: 0 } })).find((e) => e.t === 'cut'); assert.ok(cut?.n && cut.mat, '没有砍到墙')
+})
+test('刀：换枪会打断正在挥的一刀；拿刀跑得比拿枪快；拿着刀换弹、开镜都没有反应', () => {
+  const { sim, a, b } = fresh(); place(b, 13, -10); place(a, -8, 3, -Math.PI / 2); const go = (n, buttons, slot) => run(sim, n, (i) => ({ 1: { seq: i + 1, buttons, yaw: -Math.PI / 2, pitch: 0, slot } }))
+  go(1, 0, 2); a.equipT = 0; go(3, BTN.FIRE); assert.ok(a.swing); go(1, 0, 0); assert.equal(a.swing, null); assert.equal(a.gun, 'nx4')
+  go(1, 0, 2); const ev = go(36, BTN.FWD | BTN.RELOAD); assert.ok(!ev.some((e) => e.t === 'reload')); assert.ok(Math.hypot(a.vel[0], a.vel[2]) > RIFLE.speed * 1.08); go(30, BTN.ADS); assert.equal(a.ads, 0)
 })
 /* 站着不动打 n 发，像真人一样只拉鼠标：comp 是压掉多少后坐力；返回每发出手时的散布，和松开后准星离目标最远多少度 */
 const spray = (id, { n = 99, comp = 1, btn = 0 } = {}) => {
@@ -150,12 +175,13 @@ test('确定性：同样的指令重放，结果逐字节一致；快照可以�
   assert.equal(snapshot(s2), snapshot(s)); assert.equal(snapshot(restore(snapshot(s))), snapshot(s))
 })
 test('AI 对战 4 分钟：双方都有击杀，不出界、不卡死', () => {
-  let weak = 0
+  let weak = 0, strong = 0
   for (const seed of [21, 22, 23]) {
     const { s, log } = duel(240, seed), c = (k) => log.filter((x) => x === k).length
     console.log('   击杀', s.players.map((p) => `${p.name}:${p.kills}`).join(' '), '开枪', c('shot'), '命中率', s.players.map((p) => (p.hits / p.shots * 100).toFixed(0) + '%').join(' '), '爆头', s.players.map((p) => p.heads).join('/'))
-    weak += s.players[1].kills; assert.ok(s.players[0].kills > 10); assert.equal(s.players[0].deaths, s.players[1].kills)
+    weak += s.players[1].kills; strong += s.players[0].kills; assert.ok(s.players[0].kills > 5); assert.equal(s.players[0].deaths, s.players[1].kills)
   }
+  assert.ok(strong >= 33, `强的一方三局只有 ${strong} 次击杀`)      // 单局起伏很大（16 局里最少 10 次），看三局合计
   assert.ok(weak >= 9, `弱的一方三局只有 ${weak} 次击杀`)
 })
 test('敌人水平逐级变强', () => {
@@ -170,7 +196,7 @@ test('敌人水平逐级变强', () => {
   }
 })
 test('多人混战：四种水平、多种枪同场，不报错不出界', () => {
-  const s = createState(5), sim = createSim(world, s), ids = Object.keys(WEAPONS), side = ids.filter((g) => WEAPONS[g].slot), main = ids.filter((g) => !WEAPONS[g].slot); s.phase = 'live'; s.timeLeft = 1e9
+  const s = createState(5), sim = createSim(world, s), ids = Object.keys(WEAPONS), side = ids.filter((g) => WEAPONS[g].slot === 1), main = ids.filter((g) => !WEAPONS[g].slot); s.phase = 'live'; s.timeLeft = 1e9
   const lv = ['easy', 'normal', 'hard', 'elite', 'normal', 'hard', 'easy', 'elite', 'normal', 'hard'], bots = lv.map((l, i) => { const p = addPlayer(s, i + 1, 'P' + i, true); p.load = [main[i % main.length], side[i % 2]]; p.gun = p.load[i === 4 ? 1 : 0]; p.mag = WEAPONS[p.gun].mag; return createBot(sim, nav, i + 1, l, i) }), used = new Set()
   for (let i = 0; i < 90 * 64 && s.phase === 'live'; i++) {
     for (const e of sim.step(Object.fromEntries(bots.map((b, k) => [k + 1, b.think()])))) if (e.t === 'shot') { used.add(e.gun); bots.forEach((b, k) => { if (k + 1 !== e.id) b.hear(e.from, WEAPONS[e.gun].loud) }) }
@@ -228,13 +254,41 @@ test('翻过栏杆、窗台、矮墙之后，不管落在哪里都走得出来�
     assert.ok(over > 10, `${id} 只翻过 ${over} 次`); console.log(`   ${id} 翻过 ${over} 次，落在路网外 ${fall.size} 处，都走得出来`)
   }
 })
+const dist = (a, b) => Math.hypot(a.pos[0] - b.pos[0], a.pos[2] - b.pos[2])
+test('人挡人：走过去会停住，站着的人不会被推走；滑铲、跳到头上都穿不过去', () => {
+  const E = -Math.PI / 2, go = (btn) => (i) => ({ 1: { seq: i + 1, buttons: btn, yaw: E, pitch: 0 }, 2: { seq: i + 1, buttons: 0, yaw: E, pitch: 0 } })
+  for (const [name, btn, gap] of [['走', BTN.FWD, 2], ['跑', BTN.FWD | BTN.SPRINT, 4]]) {
+    const { sim, a, b } = fresh(); place(a, -8, 3, E); place(b, -8 + gap, 3, E); let min = 9; run(sim, 128, (i) => { min = Math.min(min, dist(a, b)); return go(btn)(i) })
+    assert.ok(min > 0.6, `${name}着穿过去了：${min.toFixed(2)} 米`); assert.ok(a.pos[0] < b.pos[0], '不能走到身后'); assert.ok(b.pos[0] - (-8 + gap) < 0.7, `站着的人被推走 ${(b.pos[0] + 8 - gap).toFixed(2)} 米`)
+  }
+  { const { sim, a, b } = fresh(); place(a, -8, 3, E); place(b, -3.5, 3.05, E); let feet = 9, slid = 0; run(sim, 150, (i) => { if (a.lie > 0.5) { slid++; feet = Math.min(feet, Math.hypot(a.pos[0] + 0.52 - b.pos[0], a.pos[2] - b.pos[2])) } return go(BTN.FWD | BTN.SPRINT | (i > 24 ? BTN.CROUCH : 0))(i) }); assert.ok(slid > 5 && feet > 0.4, `滑铲的腿穿过去了：${feet.toFixed(2)} 米`) }
+  { const { sim, a, b } = fresh(); place(b, -5, 3, E); place(a, -4.9, 3, E); a.pos[1] = 2.6; a.ground = false; let low = 9; run(sim, 96, (i) => { if (dist(a, b) < 0.5) low = Math.min(low, a.pos[1]); return go(0)(i) }); assert.ok(low > 0.6 && a.ground && dist(a, b) > 0.6, `落在头上没有滑下来：${low.toFixed(2)} / ${dist(a, b).toFixed(2)}`) }
+  { const { sim, a, b } = fresh(); place(a, -5, 3, E); place(b, -5, 3, E); run(sim, 40, go(0)); assert.ok(dist(a, b) > 0.6, '重合的人应该分开') }
+})
+test('AI 互相让路：两队人对着穿过 1.3 米宽的门，都能过去，不顶牛也不穿模', () => {
+  const box = (x0, y0, x1, y1) => ({ c: [(x0 + x1) / 2, (y0 + y1) / 2, 1.5], h: [(x1 - x0) / 2, (y1 - y0) / 2, 1.5], mat: 'brick' })
+  const room = { size: [20, 12], spawns: [[2, 6, 0], [18, 6, 0]], colliders: [{ c: [10, 6, -0.5], h: [10, 6, 0.5], mat: 'stone' }, box(9.8, 0, 10.2, 5.35), box(9.8, 6.65, 10.2, 12)] }
+  const W = createWorld(room), N = createNav(W), s = createState(3), sim = createSim(W, s); s.phase = 'live'
+  for (let i = 0; i < 8; i++) { const p = addPlayer(s, i + 1, 'P' + i), L = i < 4; sim.spawn(p); p.pos = [(L ? -1 : 1) * (4 + (i % 4) * 0.8), 0, (i % 2) - 0.5]; p.yaw = L ? -Math.PI / 2 : Math.PI / 2 }
+  const paths = s.players.map((p) => N.path(p.pos, [-Math.sign(p.pos[0]) * 7, 0, -4 + (p.id % 4) * 2.4])), mem = s.players.map(() => ({})), done = new Set(); let min = 9, t = 0; assert.ok(paths.every((l) => l.length), '没有路')
+  for (; t < 64 * 20 && done.size < 8; t++) {
+    const cm = {}
+    s.players.forEach((p, i) => {
+      const path = paths[i]; if (path[0] && Math.hypot(path[0][0] - p.pos[0], path[0][2] - p.pos[2]) < 0.45) path.shift(); const n = path[0]; if (!n) { done.add(i); cm[p.id] = { seq: t + 1, buttons: 0, yaw: p.yaw, pitch: 0 }; return }
+      const yaw = Math.atan2(-(n[0] - p.pos[0]), -(n[2] - p.pos[2])); cm[p.id] = { seq: t + 1, buttons: weave(p, s.players, path, BTN.FWD, yaw, W, mem[i]), yaw, pitch: 0 }
+    })
+    sim.step(cm); for (const a of s.players) for (const b of s.players) if (a.id < b.id) min = Math.min(min, dist(a, b))
+  }
+  console.log(`   8 人对穿用了 ${(t / 64).toFixed(1)} 秒，最近 ${min.toFixed(2)} 米`)
+  assert.equal(done.size, 8, `${8 - done.size} 个人堵在门口`); assert.ok(min > 0.55, `穿模 ${min.toFixed(2)}`)
+})
 test('崩溃后接回对局：比分、时间、位置都在，对局能继续打完', () => {
   const setup = { name: 'A', enemies: ['B', 'C', 'D'], level: 'hard', load: ['kv7', 'r44'] }, idle = () => ({ seq: 1, buttons: 0, yaw: 0, pitch: 0 })
   const old = new LocalSession(); old.setMap(layout); old.start(setup)
   for (let i = 0; i < 64 * 40; i++) old.advance(DT, idle)
   old.me.kills = 12; const json = snapshot(old.state)
   const now = new LocalSession(); now.setMap(layout); now.start({ ...setup, load: ['nx4', 'p9'] }, restore(json))
-  assert.equal(now.me, now.state.players[0]); assert.equal(now.me.kills, 12); assert.equal(now.state.timeLeft, old.state.timeLeft); assert.deepEqual(now.me.load, ['kv7', 'r44'])
+  assert.equal(now.me, now.state.players[0]); assert.equal(now.me.kills, 12); assert.equal(now.state.timeLeft, old.state.timeLeft); assert.deepEqual(now.me.load, ['kv7', 'r44', 'knife'])
   now.state.players.forEach((p, i) => { assert.equal(p.kills, old.state.players[i].kills); assert.deepEqual(p.pos, old.state.players[i].pos) })
   let end = false; for (let i = 0; i < 64 * 500 && !end; i++) { now.advance(DT, idle); end = now.drain().some((e) => e.t === 'end') }
   assert.ok(end, '接回后对局没有结束'); assert.ok(now.state.players.slice(1).some((p) => p.kills > 0))

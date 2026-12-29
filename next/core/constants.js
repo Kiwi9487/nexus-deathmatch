@@ -6,14 +6,14 @@ export const DT = 1 / TICK_RATE
 export const HISTORY_TICKS = 32          // 命中回溯窗口（0.5 秒），联机时用于延迟补偿
 
 export const BTN = {
-  FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, JUMP: 16, CROUCH: 32, WALK: 64, FIRE: 128, ADS: 256, RELOAD: 512, INSPECT: 1024, SPRINT: 2048, DASH: 4096, RISE: 8192, USE: 16384, DROP: 32768,      // USE：装弹、拆弹、捡枪；DROP：丢枪、丢包（只在 5v5 里有用）
+  FWD: 1, BACK: 2, LEFT: 4, RIGHT: 8, JUMP: 16, CROUCH: 32, WALK: 64, FIRE: 128, ADS: 256, RELOAD: 512, INSPECT: 1024, SPRINT: 2048, DASH: 4096, RISE: 8192, USE: 16384, DROP: 32768, PLANT: 65536,      // USE：装弹、拆弹、捡枪；DROP：丢枪、丢包（只在 5v5 里有用）
 }
 
 export const MATCH = {
-  firstTo: CFG.match.firstTo,
-  timeSec: CFG.match.timeMinutes * 60,
-  respawn: 2.8,                           // 看完倒地和击杀者的镜头
-  skip: 1.2,                              // 过了这么久，重新按开火或跳跃就立刻重生
+  firstTo: 30,                            // 死斗：先拿到这么多击杀的人赢；时间到了就是击杀最多的人
+  timeSec: 300,
+  respawn: 1.9,                           // 看完倒地和击杀者的镜头
+  skip: 0.8,                              // 过了这么久，重新按开火或跳跃就立刻重生
   pick: 12,                               // 阵亡后挑枪最多多等这么久
   invuln: 1.0,
   countdown: CFG.match.countdown,
@@ -50,7 +50,7 @@ export const MOVE = {
 export const RUN = {
   sprint: 1.2, dash: 1.36, dashT: 2.4, dashBack: 0.5,      // 速度倍率；冲刺能维持的秒数，松开后每秒恢复的比例
   accel: 34,
-  raise: { sidearm: 0.13, smg: 0.12, shotgun: 0.2, rifle: 0.22, sniper: 0.27, heavy: 0.32 }, raiseDash: 0.09,      // 从奔跑到能开火
+  raise: { sidearm: 0.13, smg: 0.12, shotgun: 0.2, rifle: 0.22, sniper: 0.27, heavy: 0.32, melee: 0.1 }, raiseDash: 0.09,      // 从奔跑到能开火
   again: 0.22,                                            // 开火后隔这么久才能重新跑起来
   land: 0.8,
 }

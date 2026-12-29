@@ -57,7 +57,7 @@ export async function loadGrey(id, layout, q, probes, onProgress, { get, texture
     for (let i = 0; i < n * 3; i += 3) { P[i] = g.p[i]; P[i + 1] = g.p[i + 2]; P[i + 2] = -g.p[i + 1]; N[i] = g.n[i]; N[i + 1] = g.n[i + 2]; N[i + 2] = -g.n[i + 1] }
     const U = g.uv.map((v) => v / M); geo.setAttribute('position', new THREE.BufferAttribute(P, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(N, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(U, 2)); geo.setAttribute('irr', new THREE.BufferAttribute(E.slice(at * 3, (at + n) * 3), 3, true)); geo.setIndex(new THREE.BufferAttribute(g.i, 1)); at += n
     const soft = g.look === 'snow' || g.look === 'rock', [map, normalMap] = skins[soft ? 0 : L.tile < 1 ? 2 : 1]
-    const m = mats[g.look] = L.glow ? new THREE.MeshBasicMaterial({ color: new THREE.Color(...L.glow).multiplyScalar(7) }) : patch(new THREE.MeshStandardMaterial({ name: g.look, color: new THREE.Color(...L.c), roughness: L.r, metalness: 0, map, normalMap, normalScale: new THREE.Vector2(soft ? 0.9 : 0.6, soft ? 0.9 : 0.6), envMapIntensity: soft ? 0.25 : 0.6 }), 'vertex', { taps: q.taps })
+    const m = mats[g.look] = L.glow ? new THREE.MeshBasicMaterial({ color: new THREE.Color(...L.glow).multiplyScalar(7) }) : patch(new THREE.MeshStandardMaterial({ name: g.look, color: new THREE.Color(...L.c), roughness: L.r, metalness: 0, map, normalMap, normalScale: new THREE.Vector2(soft ? 0.9 : 0.6, soft ? 0.9 : 0.6), envMapIntensity: soft ? 0.25 : 0.6 }), 'vertex', { taps: q.taps, gore: true })
     m.userData.plain = true
     for (const part of tiles(geo, group.matrixWorld)) { const o = new THREE.Mesh(part, m); o.name = g.look; o.matrixAutoUpdate = false; if (L.glow) o.userData.noCast = true; group.add(o) }
   }

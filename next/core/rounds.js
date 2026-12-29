@@ -2,11 +2,11 @@
  * 只改 state（纯数据），由 sim.js 每个 tick 调用；死斗用不到这个文件。
  * team 是固定的两队（0 是玩家这边），rd.atk 是本回合进攻的那一队，换边只改这个数。 */
 import { BODY, BTN, DT } from './constants.js'
-import { WEAPONS } from './weapons.js'
+import { WEAPONS, withKnife } from './weapons.js'
 import { clamp, lerp, rand } from './math.js'
 
 export const RULES = {
-  buy: 15, ready: 2, round: 100, fuse: 40, plant: 4, defuse: 7, after: 5,              // 秒；ready：真人都准备好以后还剩几秒
+  buy: 30, first: 40, ready: 2, round: 100, fuse: 40, plant: 4, defuse: 7, after: 5,              // 秒；first：开局和换边后的第一回合；ready：真人都准备好以后还剩几秒
   start: 800, cap: 9000, win: 3000, loss: [1900, 2400, 2900], kill: 200, planted: 300, extra: 5000,      // 钱；extra 是加时每回合的钱
   reach: 1.5, grab: 1.6, blast: [9, 24],                                              // 拆弹、捡东西的距离；爆炸在 9 米内必死，24 米外没事
 }
@@ -17,18 +17,22 @@ export const PRICE = {
   l7: 950, m91: 2400, x50: 4700, s20: 5000, h2: 1600, h6: 3200, light: 400, heavy: 1000,
 }
 export const ARMOR = { light: 25, heavy: 50 }
+/* 快捷消息有哪些 */
+export const SAY = ['go', 'a', 'b', 'follow', 'hold', 'back', 'help', 'wait', 'enemy', 'quiet', 'bag', 'gun', 'save', 'free', 'nice', 'thanks', 'sorry', 'yes', 'no']
 export const NAKED = [null, 'p9']
+/* 这回合输了、又什么都没留下，下回合至少有多少钱 */
+export const nextMin = (state, p) => Math.min(RULES.cap, p.money + RULES.loss[Math.min(state.rd.loss[p.team], RULES.loss.length - 1)])
 export const sideOf = (state, team) => (state.rd.atk === team ? 'atk' : 'def')
 export const isAtk = (state, p) => p.team === state.rd.atk
 export const total = (first) => (first - 1) * 2                                      // 常规时间一共几回合
 
 export function setupRounds(state, { first = 13, atk = 0 } = {}) {
-  state.mode = 'bomb'; state.phase = 'buy'; state.phaseT = RULES.buy; state.timeLeft = RULES.round
-  state.rd = { n: 0, first, atk, score: [0, 0], loss: [0, 0], log: [], win: null, why: null, uid: 1, drops: [], order: [null, null], swapped: false, bomb: { st: 'none', id: 0, pos: [0, 0, 0], site: null, t: 0, half: false, wait: 0 } }
+  state.mode = 'bomb'; state.phase = 'buy'; state.phaseT = RULES.first; state.timeLeft = RULES.round
+  state.rd = { bag: [null, null], n: 0, first, atk, score: [0, 0], loss: [0, 0], log: [], win: null, why: null, uid: 1, drops: [], order: [null, null], swapped: false, bomb: { st: 'none', id: 0, pos: [0, 0, 0], site: null, t: 0, half: false, wait: 0 } }
   return state.rd
 }
 
-export function createRounds(world, state, { place, draw, hurt }) {
+export function createRounds(world, state, { place, hold, refill, hurt }) {
   const rd = state.rd, { sites, teams, size } = world.bomb, X = (x) => x - size[0] / 2, Z = (y) => size[1] / 2 - y
   const box = Object.fromEntries(Object.entries(sites).map(([k, [x0, y0, x1, y1]]) => [k, [X(x0), Z(y1), X(x1), Z(y0)]]))
   const alive = (t) => state.players.filter((p) => p.team === t && p.alive)
@@ -36,25 +40,38 @@ export function createRounds(world, state, { place, draw, hurt }) {
   const siteAt = (pos) => { for (const k in box) { const b = box[k]; if (pos[0] >= b[0] && pos[0] <= b[2] && pos[2] >= b[1] && pos[2] <= b[3]) return k } return null }
   const near = (p, pos, r) => Math.hypot(p.pos[0] - pos[0], p.pos[2] - pos[2]) < r && Math.abs(p.pos[1] - pos[1]) < 1.3
 
-  function strip(p) { p.load = [...NAKED]; p.mags = [0, WEAPONS.p9.mag]; p.armor = 0; p.cur = 1 }
+  function strip(p) { p.load = withKnife(NAKED); p.mags = [0, WEAPONS.p9.mag, 0]; p.armor = 0; p.cur = 1 }
+  /* 手里那件没了以后换成什么：主武器、手枪、刀 */
+  const best = (p) => (p.load[0] ? 0 : p.load[1] ? 1 : 2), carries = (p) => rd.bomb.st === 'held' && rd.bomb.id === p.id
+
+  /* ---------- 买枪阶段的活动范围 ---------- */
+  const pens = Object.fromEntries(['atk', 'def'].map((k) => { const l = world.bomb.buyArea?.[k], t = teams[k]; return [k, (l || [[Math.min(...t.map((s) => s[0])) - 5, Math.min(...t.map((s) => s[1])) - 5, Math.max(...t.map((s) => s[0])) + 5, Math.max(...t.map((s) => s[1])) + 5]]).map(([x0, y0, x1, y1]) => [X(x0), Z(y1), X(x1), Z(y0)])] }))
+  const inside = (team, x, z) => pens[sideOf(state, team)].some((b) => x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3])
+  /* 走到边上就停住，可以贴着滑；at 是这一步之前的位置 */
+  function pen(p, at) {
+    if (state.phase !== 'buy' || inside(p.team, p.pos[0], p.pos[2]) || !inside(p.team, at[0], at[2])) return
+    if (p.climb) { p.climb = null; p.pos = [...at]; p.vel = [0, 0, 0]; p.ground = false; return }
+    if (inside(p.team, p.pos[0], at[2])) { p.pos[2] = at[2]; p.vel[2] = 0 } else if (inside(p.team, at[0], p.pos[2])) { p.pos[0] = at[0]; p.vel[0] = 0 } else { p.pos[0] = at[0]; p.pos[2] = at[2]; p.vel[0] = p.vel[2] = 0 }
+  }
+  /* 开局炸弹放在哪：地图写了就照地图，没写就放在出生点中间 */
+  function bombAt() { const t = teams.atk, [x, y] = world.bomb.bombAt || [0, 1].map((i) => t.reduce((a, s) => a + s[i], 0) / t.length); return [X(x), world.groundAt(X(x), Z(y), world.navY, 0.1), Z(y)] }
 
   function begin(ev) {
     const T = total(rd.first), over = rd.n >= T
     rd.swapped = false
     if (rd.n && (rd.n === T / 2 || over)) { rd.atk = 1 - rd.atk; rd.loss = [0, 0]; rd.swapped = true; for (const p of state.players) { strip(p); p.money = over ? RULES.extra : RULES.start } }
-    rd.n++; rd.win = rd.why = null; rd.drops = []; rd.order = [null, null]
-    state.phase = 'buy'; state.phaseT = RULES.buy; state.timeLeft = RULES.round
+    rd.n++; rd.win = rd.why = null; rd.drops = []; rd.order = [null, null]; rd.bag = [null, null]
+    state.phase = 'buy'; state.phaseT = (rd.n - 1) % (T / 2) && !over ? RULES.buy : RULES.first; state.timeLeft = RULES.round
     for (const t of [0, 1]) {
       const spots = teams[sideOf(state, t)], start = Math.floor(rand(state) * spots.length)
       state.players.filter((p) => p.team === t).forEach((p, i) => {
         if (!p.alive || rd.n === 1) strip(p)
         const s = spots[(i + start) % spots.length], x = X(s[0]), z = Z(s[1]), y = world.groundAt(x, z, world.navY, BODY.radius), armor = p.armor
         place(p, { x, y, z, yaw: sideOf(state, t) === 'atk' ? -Math.PI / 2 : Math.PI / 2 })
-        p.armor = armor; p.invuln = 0; p.cur = p.load[0] ? 0 : 1; draw(p); p.bag = []; p.use = null; p.ready = false; p.got = 0; p.streak = 0; p.near = 0
+        p.armor = armor; p.invuln = 0; p.cur = best(p); hold(p, p.cur, true); p.last = p.cur ? 2 : 1; p.ask = null; p.clear = false; p.bag = []; p.use = null; p.ready = false; p.got = 0; p.streak = 0; p.near = 0
       })
     }
-    const a = alive(rd.atk), c = a[Math.floor(rand(state) * a.length)]
-    rd.bomb = { st: 'held', id: c?.id || 0, pos: c ? [...c.pos] : [0, 0, 0], site: null, t: 0, half: false, wait: 0 }
+    rd.bomb = { st: 'loose', id: 0, pos: bombAt(), site: null, t: 0, half: false, wait: 0, fresh: true }      // fresh：开局放在地上，还没人碰过
     ev.push({ t: 'round', n: rd.n, swapped: rd.swapped })
     for (const p of state.players) ev.push({ t: 'spawn', id: p.id })
   }
@@ -63,7 +80,7 @@ export function createRounds(world, state, { place, draw, hurt }) {
     if (state.phase !== 'live') return
     state.phase = 'after'; state.phaseT = RULES.after; rd.win = team; rd.why = why; rd.score[team]++; rd.log.push([team, why])
     const lose = 1 - team; rd.loss[team] = 0; rd.loss[lose]++
-    for (const p of state.players) { p.use = null; pay(p, p.team === team ? RULES.win : RULES.loss[Math.min(rd.loss[lose], RULES.loss.length) - 1]) }
+    for (const p of state.players) { p.use = null; p.ask = null; pay(p, p.team === team ? RULES.win : RULES.loss[Math.min(rd.loss[lose], RULES.loss.length) - 1]) }
     ev.push({ t: 'over', team, why })
   }
 
@@ -71,6 +88,8 @@ export function createRounds(world, state, { place, draw, hurt }) {
   const undo = (p, f) => { const i = p.bag.findIndex(f); if (i < 0) return false; const [b] = p.bag.splice(i, 1); p.money += b.cost; if (b.slot === undefined) p.armor = b.old; return b }
   function buy(p, what, ev) {
     if (typeof what !== 'string' || state.phase !== 'buy') return
+    if (what.startsWith('ask:')) { const k = what.slice(4); if (PRICE[k] === undefined) return; p.ask = p.ask === k ? null : k; if (p.ask) ev.push({ t: 'ask', id: p.id, item: k }); return }
+    if (what.startsWith('give:')) { const [, id, k] = what.split(':'); return give(p, state.players.find((q) => q.id === +id), k, ev) }
     const sell = what.startsWith('sell:'), item = sell ? what.slice(5) : what, cost = PRICE[item]
     if (cost === undefined) return
     if (item in ARMOR) {
@@ -84,14 +103,23 @@ export function createRounds(world, state, { place, draw, hurt }) {
     if (sell) {
       if (old?.item !== item) return
       undo(p, (b) => b === old); p.load[slot] = old.old; p.mags[slot] = old.old ? WEAPONS[old.old].mag : 0
-      p.cur = p.load[0] ? 0 : 1; draw(p); return ev.push({ t: 'sold', id: p.id, item })
+      hold(p, best(p), true); return ev.push({ t: 'sold', id: p.id, item })
     }
     if (had === item) return
     if (p.money + (old?.cost || 0) < cost) return ev.push({ t: 'deny', id: p.id })
     let before = had
     if (old) { undo(p, (b) => b === old); before = old.old } else if (slot === 0 && had) { leave(p, had, p.cur === 0 ? p.mag : p.mags[0], 1.2); before = null }      // 换下来的旧枪留在脚边，队友可以拿
     if (cost) { p.bag.push({ item, cost, slot, old: before }); p.money -= cost }
-    p.load[slot] = item; p.mags[slot] = WEAPONS[item].mag; p.cur = slot; draw(p); ev.push({ t: 'buy', id: p.id, item })
+    equip(p, item); ev.push({ t: 'buy', id: p.id, item })
+  }
+  function equip(p, item, mag = WEAPONS[item].mag) { const k = WEAPONS[item].slot; p.load[k] = item; if (p.cur !== k) hold(p, k); p.mags[k] = mag; hold(p, k, true); if (p.ask === item) p.ask = null }
+  /* 给队友买：钱是自己的，枪直接到他手里，买了不能退。他这回合自己买的那把会退钱给他 */
+  function give(p, q, item, ev) {
+    const cost = PRICE[item]; if (!q || q === p || q.team !== p.team || !q.alive || cost === undefined) return
+    if (p.money < cost || (item in ARMOR ? q.armor >= ARMOR[item] : q.load[WEAPONS[item].slot] === item)) return ev.push({ t: 'deny', id: p.id })
+    const slot = item in ARMOR ? undefined : WEAPONS[item].slot, old = q.bag.find((b) => b.slot === slot); if (old) undo(q, (b) => b === old)
+    p.money -= cost; if (slot === undefined) { q.armor = ARMOR[item]; if (q.ask === item) q.ask = null } else { const had = old ? old.old : q.load[slot]; if (had && slot === 0) leave(q, had, WEAPONS[had].mag, 1.2); equip(q, item) }
+    ev.push({ t: 'gift', id: p.id, to: q.id, item })
   }
 
   /* ---------- 掉落与拾取 ---------- */
@@ -100,24 +128,26 @@ export function createRounds(world, state, { place, draw, hurt }) {
     const d = [-Math.sin(p.yaw), 0, -Math.cos(p.yaw)], o = [p.pos[0], p.pos[1] + 1, p.pos[2]], l = Math.max(0, Math.min(far, world.raycast(o, d, far + 0.4).t - 0.35)), x = o[0] + d[0] * l, z = o[2] + d[2] * l
     const y = world.groundAt(x, z, p.pos[1] + 1, 0.1); return y < p.pos[1] - 4 ? [...p.pos] : [x, y, z]
   }
-  function leave(p, gun, mag, far) { const g = { uid: rd.uid++, gun, mag, pos: throwTo(p, far), from: p.id, wait: 0.7 }; rd.drops.push(g); if (rd.drops.length > 24) rd.drops.shift(); return g }
+  function leave(p, gun, mag, far) { const g = { uid: rd.uid++, gun, mag, pos: throwTo(p, far), from: p.id, wait: 0.7, age: 0 }; rd.drops.push(g); if (rd.drops.length > 24) rd.drops.shift(); return g }
+  /* 丢掉手里拿的那一件：主武器、手枪或炸弹；刀丢不掉 */
   function drop(p, ev) {
-    if (p.cur === 0 && p.load[0]) {
-      const i = p.bag.findIndex((b) => b.slot === 0); if (i >= 0) p.bag.splice(i, 1)      // 送给队友的枪不能再退钱
-      const g = leave(p, p.load[0], p.mag, 3.4); p.load[0] = null; p.mags[0] = 0; p.cur = 1; draw(p); ev.push({ t: 'drop', id: p.id, gun: g.gun, pos: g.pos })
-      if (state.phase === 'buy') {                                                       // 买枪阶段大家都站着不动：落在队友身边，还没有主武器的队友直接接住
-        const q = alive(p.team).filter((k) => k !== p && !k.load[0]).sort((a, b) => far(a, g) - far(b, g))[0]; if (q && far(q, g) < 3.2) take(q, g, ev)
-      }
-    } else if (rd.bomb.st === 'held' && rd.bomb.id === p.id) { Object.assign(rd.bomb, { st: 'loose', id: 0, pos: throwTo(p, 2.6), wait: 1.2, from: p.id }); ev.push({ t: 'bombdrop', id: p.id, pos: rd.bomb.pos }) }
+    const k = p.cur; if (p.use) return
+    if (k < 2 && p.load[k]) {
+      const i = p.bag.findIndex((b) => b.slot === k); if (i >= 0) p.bag.splice(i, 1)      // 送给队友的枪不能再退钱
+      const g = leave(p, p.load[k], p.mag, 3.4); p.load[k] = null; hold(p, best(p)); p.mags[k] = 0; ev.push({ t: 'drop', id: p.id, gun: g.gun, pos: g.pos })
+      if (state.phase === 'buy') { const q = alive(p.team).filter((m) => m !== p && m.isBot && !m.load[k]).sort((a, b) => far(a, g) - far(b, g))[0]; if (q && far(q, g) < 4) take(q, g, ev) }      // 买枪时丢在 AI 队友身边，他正缺这样的枪就直接接住
+    } else if (k === 3 && carries(p)) lay(p, ev)
   }
+  function lay(p, ev) { Object.assign(rd.bomb, { st: 'loose', id: 0, pos: throwTo(p, 2.6), wait: 0.5, fresh: false }); p.clear = false; if (p.cur === 3) hold(p, p.last < 2 && p.load[p.last] ? p.last : best(p)); ev.push({ t: 'bombdrop', id: p.id, pos: rd.bomb.pos }) }
   const far = (p, g) => Math.hypot(p.pos[0] - g.pos[0], p.pos[2] - g.pos[2])
   function take(p, g, ev) {
-    rd.drops.splice(rd.drops.indexOf(g), 1); if (p.load[0]) leave(p, p.load[0], p.cur === 0 ? p.mag : p.mags[0], 0.4)
-    if (p.cur === 1) p.mags[1] = p.mag; p.load[0] = g.gun; p.mags[0] = g.mag; p.cur = 0; draw(p); ev.push({ t: 'take', id: p.id, gun: g.gun })
+    const k = WEAPONS[g.gun].slot, i = p.bag.findIndex((b) => b.slot === k); if (i >= 0) p.bag.splice(i, 1)
+    rd.drops.splice(rd.drops.indexOf(g), 1); if (p.load[k]) leave(p, p.load[k], p.cur === k ? p.mag : p.mags[k], 0.4)
+    equip(p, g.gun, g.mag); ev.push({ t: 'take', id: p.id, gun: g.gun })
   }
 
-  /* 旁边有真人队友时，AI 不跟他抢地上的枪 */
-  const wanted = (p, g) => state.players.some((q) => q !== p && !q.isBot && q.alive && q.team === p.team && far(q, g) < 5)
+  /* 真人队友就在枪旁边、而且更近：让他先挑几秒。他已经有主武器、又站着不拿，就不等了 */
+  const wanted = (p, g) => g.age < (g.from && state.players.find((q) => q.id === g.from)?.team === p.team ? 9 : 5) && state.players.some((q) => q !== p && !q.isBot && q.alive && q.team === p.team && far(q, g) < (q.load[0] ? 2.5 : 5) && far(q, g) < far(p, g))
 
   /* 够得着的枪：脚边的，或者两米多以内正看着的 */
   function reachable(p) {
@@ -133,22 +163,31 @@ export function createRounds(world, state, { place, draw, hurt }) {
     return g
   }
 
+  /* 地上的炸弹够不够得着：走到跟前，或者两米多以内看着它 */
+  function bagNear(p) {
+    const B = rd.bomb; if (B.st !== 'loose' || !isAtk(state, p) || Math.abs(p.pos[1] - B.pos[1]) > 1.5) return false; const l = Math.hypot(p.pos[0] - B.pos[0], p.pos[2] - B.pos[2]); if (l < RULES.grab) return true
+    const e = [p.pos[0], p.pos[1] + BODY.eyeStand, p.pos[2]], d = [B.pos[0] - e[0], B.pos[1] + 0.12 - e[1], B.pos[2] - e[2]], n = Math.hypot(...d); return n < 3.1 && (-Math.sin(p.yaw) * Math.cos(p.pitch) * d[0] + Math.sin(p.pitch) * d[1] - Math.cos(p.yaw) * Math.cos(p.pitch) * d[2]) / n > 0.94 && world.raycast(e, d.map((v) => v / n), n).t > n - 0.25
+  }
   /* 每个活着的玩家每个 tick 一次；返回 true 表示正忙着装弹或拆弹，不能走也不能开枪 */
   function act(p, c, ev) {
-    if (c.order !== undefined) { rd.order[p.team] = c.order ? { k: c.order, by: p.id, at: state.tick, pos: [...p.pos] } : null; ev.push({ t: 'order', id: p.id, k: c.order }) }
+    if (c.ready) p.ready = !p.ready
+    if (c.say && SAY.includes(c.say.k) && state.tick - (p.said ?? -99) > 20) { p.said = state.tick; if (c.say.k === 'bag' && carries(p)) { lay(p, ev); rd.bag[p.team] = { k: 'ai', by: p.id } } ev.push({ t: 'say', id: p.id, k: c.say.k, at: c.say.at }) }      // 快捷消息：队友怎么反应在 tactics.js
     if (c.buy) buy(p, c.buy, ev)
     const b = c.buttons, use = !!(b & BTN.USE), press = use && !p.useHeld, tap = !use && p.useHeld && p.useT < 0.25, B = rd.bomb; p.useT = use ? (press ? 0 : p.useT + DT) : p.useT || 0; p.useHeld = use
     if (b & BTN.DROP && !p.dropHeld) drop(p, ev); p.dropHeld = !!(b & BTN.DROP)
-    const g = reachable(p), grab = () => { p.near = g ? g.uid : 0; if (!g || !(press || tap || (!p.load[0] && g.from !== p.id && state.phase === 'live' && near(p, g.pos, 1.1) && !(p.isBot && wanted(p, g))))) return false; const i = p.bag.findIndex((b) => b.slot === 0); if (i >= 0) p.bag.splice(i, 1); take(p, g, ev); return true }
-    if (state.phase === 'buy') { if (!grab() && press) p.ready = true; return false }
+    const bag = bagNear(p); if (!bag) p.clear = true; p.nearBag = bag
+    // 真人走上去就拿起炸弹（刚丢下的、出生时就在脚边的，要先离开一下，或者按拾取）；AI 要等全队的安排
+    if (bag && B.wait <= 0 && state.phase !== 'after' && (press || tap || (p.isBot ? c.bag && near(p, B.pos, RULES.grab) : p.clear && near(p, B.pos, 1.1)))) { Object.assign(B, { st: 'held', id: p.id, fresh: false }); p.nearBag = false; ev.push({ t: 'bombtake', id: p.id }); return false }
+    const g = reachable(p), grab = () => { p.near = g ? g.uid : 0; if (!g || !(press || tap || (!p.load[WEAPONS[g.gun].slot] && g.from !== p.id && state.phase === 'live' && near(p, g.pos, 1.1) && !(p.isBot && wanted(p, g))))) return false; take(p, g, ev); return true }
+    if (state.phase === 'buy') { grab(); return false }
     if (state.phase !== 'live') { p.use = null; if (state.phase === 'after') grab(); return false }
-    const plant = B.st === 'held' && B.id === p.id && siteAt(p.pos), defuse = B.st === 'live' && !isAtk(state, p) && near(p, B.pos, RULES.reach)
-    if (use && p.ground && !p.climb && (plant || defuse)) {
+    const key = !!(b & BTN.PLANT), plant = (key || b & BTN.FIRE) && p.cur === 3 && !p.equipT && carries(p) && siteAt(p.pos), defuse = (use || key) && B.st === 'live' && !isAtk(state, p) && near(p, B.pos, RULES.reach)
+    if (p.ground && !p.climb && (plant || defuse)) {
       const k = plant ? 'plant' : 'defuse'
-      if (p.use?.k !== k) { if (!press && !p.isBot) return false; p.use = { k, t: k === 'defuse' && B.half ? RULES.defuse / 2 : 0 }; p.reloadT = 0; ev.push({ t: k + 'ing', id: p.id, pos: [...p.pos] }) }
+      if (p.use?.k !== k) { p.use = { k, t: k === 'defuse' && B.half ? RULES.defuse / 2 : 0 }; p.reloadT = 0; ev.push({ t: k + 'ing', id: p.id, pos: [...p.pos] }) }
       p.use.t += DT
       if (k === 'plant' && p.use.t >= RULES.plant) {
-        Object.assign(B, { st: 'live', id: 0, pos: [p.pos[0] - Math.sin(p.yaw) * 0.35, p.pos[1], p.pos[2] - Math.cos(p.yaw) * 0.35], site: plant, t: RULES.fuse, half: false, by: p.id, beep: 0 }); p.use = null
+        Object.assign(B, { st: 'live', id: 0, pos: [p.pos[0] - Math.sin(p.yaw) * 0.35, p.pos[1], p.pos[2] - Math.cos(p.yaw) * 0.35], site: plant, t: RULES.fuse, half: false, by: p.id, beep: 0 }); p.use = null; hold(p, best(p))
         for (const q of state.players) if (isAtk(state, q)) pay(q, RULES.planted)
         ev.push({ t: 'planted', id: p.id, site: plant, pos: B.pos })
       } else if (k === 'defuse') {
@@ -158,7 +197,6 @@ export function createRounds(world, state, { place, draw, hurt }) {
       return !!p.use
     }
     if (p.use) { ev.push({ t: 'stop', id: p.id }); p.use = null }
-    if (B.st === 'loose' && isAtk(state, p) && near(p, B.pos, RULES.grab) && !(B.wait > 0 && B.from === p.id)) { Object.assign(B, { st: 'held', id: p.id }); ev.push({ t: 'bombtake', id: p.id }) }
     grab()
     return false
   }
@@ -177,13 +215,13 @@ export function createRounds(world, state, { place, draw, hurt }) {
   function tick(ev) {
     if (!rd.n) return begin(ev)
     state.phaseT = Math.max(0, state.phaseT - DT)
-    for (const g of rd.drops) if (g.wait > 0) g.wait -= DT
+    for (const g of rd.drops) { g.age += DT; if (g.wait > 0) g.wait -= DT }
     const B = rd.bomb, D = 1 - rd.atk; if (B.wait > 0) B.wait -= DT
     if (B.st === 'held') { const c = state.players.find((p) => p.id === B.id); if (c?.alive) B.pos = [...c.pos]; else { B.st = 'loose'; B.id = 0; B.pos = [B.pos[0], Math.max(-1, world.groundAt(B.pos[0], B.pos[2], B.pos[1] + 0.5, 0.1)), B.pos[2]]; ev.push({ t: 'bombdrop', id: 0, pos: B.pos }) } }
     if (state.phase === 'buy') {
       const men = state.players.filter((p) => !p.isBot)
       if (men.length && men.every((p) => p.ready) && state.phaseT > RULES.ready) state.phaseT = RULES.ready
-      if (state.phaseT <= 0) { state.phase = 'live'; ev.push({ t: 'go' }) }
+      if (state.phaseT <= 0) { state.phase = 'live'; for (const p of state.players) { p.ask = null; if (p.alive) { refill(p); p.reloadT = 0 } } ev.push({ t: 'go' }) }
     } else if (state.phase === 'live') {
       if (B.st === 'live') {
         B.t -= DT; B.beep = (B.beep || 0) - DT; if (B.beep <= 0) { B.beep = clamp(B.t / RULES.fuse, 0.12, 1); ev.push({ t: 'tick', pos: B.pos, k: 1 - B.t / RULES.fuse }) }
@@ -200,10 +238,10 @@ export function createRounds(world, state, { place, draw, hurt }) {
     }
   }
 
-  /* 有人倒下：主武器掉在原地，进攻方的包也会在下一个 tick 掉下 */
+  /* 有人倒下：最好的那把枪掉在原地，进攻方的包也会在下一个 tick 掉下 */
   function killed(v, by) {
-    if (v.load[0]) leave(v, v.load[0], v.cur === 0 ? v.mag : v.mags[0], 0.5)
+    const k = v.load[0] ? 0 : 1; if (v.load[k]) leave(v, v.load[k], v.cur === k ? v.mag : v.mags[k], 0.5)
     v.use = null; if (by && by.team !== v.team) { by.got = (by.got || 0) + 1; if (state.phase === 'live') pay(by, RULES.kill) }
   }
-  return { wanted, tick, act, killed, siteAt, box }
+  return { wanted, tick, act, killed, siteAt, box, pen, pens, inside, carries }
 }
