@@ -19,6 +19,7 @@
 6. 楼层：地图脚本里 `deck()` 铺楼板、`flight()` 放楼梯、`guard()` 围栏杆（材质 `rail`：挡人不挡子弹）；`finish(..., spawnY=)` 写明一层地面的最高处，`bakemap.py` 会烘两层探针，`next/core/nav.js` 按“格子加高度”生成多层路网。楼梯每级不超过 0.36 米。
 7. `painttex.py <输出目录> <粗体字体.ttf>`：自己画的贴图（各色厚漆、老铜皮、报亭海报）；`mapx.mjs` 的 `SWAP` 表决定哪种材质换成哪套贴图，不影响已烘焙的光照。`exportmap.py` 的 `DRESS` 表按物体名给已烘焙的面换材质。旧厂院只换贴图：`node mapx.mjs yard swap`。`maplo.mjs` 最后生成低档画质用的简模。
 8. 声音：`sound.py <素材目录> <输出目录>`（工具函数在 `dsp.py`，五杀连击在 `ace.py`）把 CC0 实录剪成 `public/next/snd/` 的四条长音轨和 `index.json`。素材仓库和授权见 `public/next/LICENSES.txt`。五杀每一下的秒数在 `ace.py` 的 `DEF` 和 `next/client/audio.js` 的 `ACE` 里各写一份，要一起改。
-9. 运行时生成、没有素材文件的部分：`client/litter.js` 落叶纸屑，`client/shading.js` 里的墙面雨痕、军装褶皱、窗内陈设。
+9. 血：`python3 blood.py <输出目录> [spatter|spray]`（要 numpy、scipy、pillow，约 40 秒）离线算出飞溅、流痕、血泊的图集和喷血的连续画面，复制到 `public/next/blood/`。红色通道是厚度，绿色通道是血流到该处的时刻；上色在 `next/client/shading.js` 的 `GORE`。
+10. 运行时生成、没有素材文件的部分：`client/litter.js` 落叶纸屑，`client/shading.js` 里的墙面雨痕、军装褶皱、窗内陈设。
 
 标题字体只含 `strings.js` 里出现过的字。改了中文文案后重跑 `title-font.py`（用法见文件开头），否则新字会退回系统字体。
