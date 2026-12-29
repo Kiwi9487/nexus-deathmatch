@@ -71,10 +71,12 @@ export class Stage {
     }
     if (this.post) this.post.fm.uniforms.eye.value = this.eye * opt.bright; else r.toneMappingExposure = this.eye * opt.bright
     this.ocean?.update(r, time, this.camera); { const v = r.getDrawingBufferSize(this._b ||= new THREE.Vector2()); lineScale(v.x, v.y, LINES[opt.rimW], 1 / (this.eye * opt.bright)) }
+    const mirror = this.q.ssr && U.nxWet.value > 0; this.post?.depth(!!focus || mirror)
     r.setRenderTarget(this.post ? this.post.main : null)
     r.clear()
     if (focus) focus(); else r.render(this.scene, this.camera)
-    if (this.q.ssr && U.nxWet.value > 0) { this.post.keep(this.camera); r.setRenderTarget(this.post.main) }
+    if (mirror) { this.post.keep(this.camera); r.setRenderTarget(this.post.main) }
+    this.post?.depth(false)                           // 后面画的武器和面板都不再需要世界的深度
     if (veil > 0.01) this._veil(veil, spot)
     if (show) {                                       // 选枪展示：独立机位，放在屋顶上方，保证有阳光
       if (!this.post) { show(this.vcam); this.vcam.updateMatrixWorld() } r.clearDepth(); r.render(this.view, this.vcam)

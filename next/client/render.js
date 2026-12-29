@@ -48,7 +48,7 @@ export class Post {
   constructor(r, q) {
     this.r = r; this.q = q
     const o = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }
-    this.main = new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: true, stencilBuffer: true, samples: q.msaa })
+    this.main = new THREE.WebGLRenderTarget(4, 4, { ...o, depthBuffer: true, stencilBuffer: true, resolveStencilBuffer: false, samples: q.msaa })      // 模板只在多重采样缓冲里用。Windows 上还原模板要把整屏读回内存再逐像素转换，每次约 8 毫秒，绝不能打开
     this.main.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedInt248Type, undefined, undefined, undefined, undefined, undefined, undefined, THREE.DepthStencilFormat)      // 模板给敌人描边用
     // 半分辨率的上一帧（alpha 存距离），给水面倒影用
     this.prev = new THREE.WebGLRenderTarget(4, 4, o)
@@ -104,13 +104,15 @@ export class Post {
       Object.assign(this.dofm, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor })      // 不动透明通道，天空的光束要用
     }
     const c = this.cm.uniforms, u = this.dofm.uniforms, H = this.main.height; c.t.value = this.main.texture; c.d.value = this.main.depthTexture; c.nf.value.set(cam.near, cam.far); this._pass(this.cm, this.prev)
-    u.t.value = this.prev.texture; u.px.value.set(0.0135 * H / this.main.width, 0.0135); u.f.value = dist; this._pass(this.dofm, this.main)
+    u.t.value = this.prev.texture; u.px.value.set(0.0135 * H / this.main.width, 0.0135); u.f.value = dist; this._pass(this.dofm, this.main); this.depth(false)
   }
   setSize(w, h) {
     this.main.setSize(w, h); this.prev.setSize(Math.max(2, w >> 1), Math.max(2, h >> 1)); U.nxPrevOn.value = 0
     for (let i = 0; i < 5; i++) { const s = 2 << i; this.down[i].setSize(Math.max(2, w / s | 0), Math.max(2, h / s | 0)); if (i < 4) this.up[i].setSize(Math.max(2, w / s | 0), Math.max(2, h / s | 0)) }
     this.fm.uniforms.px.value.set(1 / w, 1 / h); for (const t of this.rays) t.setSize(Math.max(2, w >> 2), Math.max(2, h >> 2))
   }
+  /* 接下来画进主缓冲的内容，深度要不要留给后面的步骤用（倒影、景深）。不用就不还原，省一遍全屏拷贝 */
+  depth(on) { this.main.resolveDepthBuffer = on }
   _pass(m, target) { quad.material = m; this.r.setRenderTarget(target); this.r.render(quad, qcam) }
   /* 世界画完、武器还没画时存一份，下一帧的水面倒影从这里取 */
   keep(cam) { const u = this.cm.uniforms; u.t.value = this.main.texture; u.d.value = this.main.depthTexture; u.nf.value.set(cam.near, cam.far); this._pass(this.cm, this.prev); U.nxPrev.value = this.prev.texture; U.nxPrevVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); U.nxPrevOn.value = 1 }
