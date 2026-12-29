@@ -70,7 +70,7 @@ def dress(*objs):
                 g=bpy.data.materials.get(m) or bpy.data.materials.new(m); g.use_nodes=True; me.materials.append(g); mi[hit]=len(me.materials)-1; print('dress',ob.name,m,int(hit.sum()))
         me.polygons.foreach_set('material_index',mi); me.update()
 def mesh():
-    bpy.ops.wm.open_mainfile(filepath=f'{OUT}/{NAME}_uv.blend'); V=bpy.data.objects['VC']; L=bpy.data.objects['LM']; X=bpy.data.objects.get('SK'); d=np.load(f'{OUT}/{NAME}_vc.npz'); a=d['b_ind']+d['b_sky']; print('vc',a.max(),np.percentile(a,[50,99,99.9])); me=V.data
+    bpy.ops.wm.open_mainfile(filepath=f'{OUT}/{NAME}_uv.blend'); V=bpy.data.objects['VC']; L=bpy.data.objects['LM']; X=bpy.data.objects.get('SK'); G=bpy.data.objects.get('GR'); d=np.load(f'{OUT}/{NAME}_vc.npz'); a=d['b_ind']+d['b_sky']; print('vc',a.max(),np.percentile(a,[50,99,99.9])); me=V.data
     for k in [x.name for x in me.color_attributes]: me.color_attributes.remove(me.color_attributes[k])
     c=me.color_attributes.new('irr','FLOAT_COLOR','POINT'); q=np.ones((len(a),4),np.float32); q[:,:3]=np.sqrt(np.clip(a/SC,0,1)); c.data.foreach_set('color',q.ravel()); me.color_attributes.active_color=c; me.color_attributes.render_color_index=0
     for i,m in enumerate(L.data.materials):          # 船名贴花离开弧形船壳一点，免得被埋住
@@ -79,7 +79,9 @@ def mesh():
                 if p.material_index==i:
                     for k in p.vertices: L.data.vertices[k].co.y+=.32
     dress(L,V)
-    L.data.uv_layers.active_index=0; bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in (L,V,X) if o]
+    L.data.uv_layers.active_index=0
+    if G: G.data.uv_layers.active_index=0
+    bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in (L,V,X,G) if o]
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/{NAME}_raw.glb',use_selection=True,export_format='GLB',export_yup=True,export_vertex_color='ACTIVE',export_all_vertex_colors=False,export_tangents=False,export_animations=False,export_image_format='AUTO',export_apply=False)
 for n,f in dict(layout=layout,sky=sky,probes=probes,light=light,mesh=mesh).items():
     if STEP in ('all',n): f(); print('done',n,flush=True)
