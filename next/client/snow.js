@@ -10,6 +10,7 @@ export const W = {      // 全部雪地材质共用
   nsTop: { value: null }, nsTopK: { value: new THREE.Vector4(1, 1, 0, 1) },      // 俯拍深度图：xz 缩放，y = z - w * 深度
   nsBox: { value: new THREE.Vector2(1, 1) }, nsPadC: { value: new THREE.Vector3(0, 0, 10) }, nsWind: { value: new THREE.Vector4(0.95, -0.31, 0.5, 0) },      // 风向 xz、眼下的风力、累计吹过的距离
   nsDoor: { value: Array.from({ length: 12 }, () => new THREE.Vector4(0, 0, 0, 0)) }, nxTime: U.nxTime,
+  nsRoom: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, nsPaint: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, nsFoot: { value: new Float32Array(6).fill(-99) },      // 室内墙面的漆
 }
 
 const PARS = `
@@ -104,8 +105,25 @@ const FLOOR = `
   vec3 g = inverseTransformDirection(nonPerturbedNormal, viewMatrix); float up = smoothstep(0.9, 0.98, g.y), near = 0.0;
   for (int i = 0; i < 12; i++) { vec4 q = nsDoor[i]; if (q.w > 0.0 && abs(nxP.y - q.y) < 1.8) near = max(near, 1.0 - distance(nxP.xz, q.xz) / q.w); }
   vec2 n1 = texture2D(nxNoise, nxP.xz * 0.07).rg, n2 = texture2D(nxNoise, nxP.xz * 0.33 + 0.37).rg; float h = n1.g * 0.55 + n2.r * 0.45, T = 0.90 - 0.62 * smoothstep(0.0, 0.9, near);
-  float damp = smoothstep(T - 0.20, T, h) * up, pool = nsPool = smoothstep(T, T + 0.05, h) * up; diffuseColor.rgb *= mix(1.0, 0.46, damp); roughnessFactor = mix(mix(min(roughnessFactor, 0.62) * mix(0.72, 1.0, n2.g), 0.30, damp * 0.8), 0.04, pool);
+  float damp = smoothstep(T - 0.20, T, h) * up, pool = nsPool = smoothstep(T, T + 0.05, h) * up;
+  #ifdef USE_MAP
+  diffuseColor.rgb = mix(diffuseColor.rgb, texture2D(map, vMapUv, 7.0).rgb, 0.42 * up);      // 压一压斑驳，免得比人还抢眼
+  #endif
+  diffuseColor.rgb *= mix(1.0, 0.46, damp); roughnessFactor = mix(mix(min(roughnessFactor, 0.62) * mix(0.72, 1.0, n2.g), 0.30, damp * 0.8), 0.04, pool);
   normal = normalize(mix(normal, nonPerturbedNormal, max(pool * 0.985, 0.35 * up)));
+}`
+/* 室内墙面：下半截刷漆，漆面磨亮、边角掉漆，墙根蹭脏。每间屋一个盒子，w 是漆面顶高，负数表示只刷一道色带 */
+const WALL = `
+{
+  vec3 g = inverseTransformDirection(nonPerturbedNormal, viewMatrix); vec4 c = vec4(0.0); float foot = 0.0;
+  for (int i = 0; i < 6; i++) { vec4 r = nsRoom[i]; if (nxP.x > r.x && nxP.z > r.y && nxP.x < r.z && nxP.z < r.w) { c = nsPaint[i]; foot = nsFoot[i]; } }
+  if (c.w != 0.0 && abs(g.y) < 0.5) {
+    vec2 w = abs(g.x) > abs(g.z) ? nxP.zy : nxP.xy, a = texture2D(nxNoise, w * vec2(0.09, 0.13)).rg, b = texture2D(nxNoise, w * vec2(0.55, 0.47) + 0.31).rg, e = texture2D(nxNoise, w * vec2(2.3, 0.9) + 0.6).rg;
+    float top = abs(c.w), y = nxP.y - top + (e.g - 0.5) * 0.006, k = c.w > 0.0 ? smoothstep(0.004, -0.004, y) : smoothstep(0.004, -0.004, abs(y) - 0.075), line = c.w > 0.0 ? smoothstep(0.004, -0.004, abs(y - 0.045) - 0.022) : 0.0;
+    float chip = smoothstep(0.665, 0.70, a.g * 0.42 + b.r * 0.36 + e.r * 0.22 + 0.10 * smoothstep(0.5, 0.0, nxP.y - foot)); k = max(k, line) * (1.0 - chip);
+    vec3 pc = line > 0.5 ? c.rgb * 0.35 : c.rgb; pc *= 0.86 + 0.24 * a.r + 0.10 * (e.g - 0.5); float lum = dot(diffuseColor.rgb, vec3(0.33)); diffuseColor.rgb = mix(diffuseColor.rgb, pc * (0.75 + 0.8 * lum), k * 0.95); roughnessFactor = mix(roughnessFactor, 0.34 + 0.28 * b.g, k); normal = normalize(mix(normal, nonPerturbedNormal, k * 0.45));
+    if (foot > -50.0) diffuseColor.rgb *= 1.0 - 0.42 * smoothstep(0.55 + 0.5 * a.g, 0.0, nxP.y - foot) * (0.5 + b.g);
+  }
 }`
 const MIRROR = (w) => `
 { vec3 vd = normalize(nxP - cameraPosition); float k = ${w}; if (k > 0.03 && nxWN.y > 0.5) { vec3 r = reflect(vd, normalize(mix(nxWN, vec3(0.0, 1.0, 0.0), 0.55))); r.y = max(r.y, 0.02); vec3 q = nxP + vec3(0.0, 0.012, 0.0), y = vec3(0.0, 0.006 + material.roughness * 0.10, 0.0); float j = nxIGN(gl_FragCoord.xy);
@@ -116,7 +134,7 @@ export function snowKind(kind, q) {
   const ssr = q.post && q.ssr && (kind === 'floor' || kind === 'icefloor') ? q.ssr : 0, u = { ...W }
   const k = { ground: { normal: GROUND, pars: 'uniform sampler2D nsTrail, nsGrav, nsPad; uniform vec2 nsBox; uniform vec3 nsPadC;', end: LIGHT }, cover: { normal: cover(0.46, 0.80), end: LIGHT }, cap: { normal: cover(0, 0.1, false, true), end: LIGHT }, rock: { normal: cover(0.36, 0.66), end: LIGHT }, hill: { normal: cover(0.50, 0.74, true), end: LIGHT },
     ice: { normal: ICE(false), pars: 'uniform sampler2D nsIceN, nsIceI; float nsIce = 0.0;', end: LIGHT + ICE_END }, icefloor: { normal: ICE(true), pars: 'uniform sampler2D nsIceN, nsIceI; float nsIce = 0.0;', end: LIGHT + ICE_END, env: ssr ? MIRROR('(1.0 - smoothstep(0.25, 0.55, material.roughness))') : '' },
-    floor: { normal: FLOOR, pars: 'uniform vec4 nsDoor[12]; float nsPool = 0.0;', end: '', env: ssr ? MIRROR('max(nsPool, 0.55 * (1.0 - smoothstep(0.35, 0.75, material.roughness)))') : '' } }[kind]
+    wall: { normal: WALL, pars: 'uniform vec4 nsRoom[6], nsPaint[6]; uniform float nsFoot[6];', end: '' }, floor: { normal: FLOOR, pars: 'uniform vec4 nsDoor[12]; float nsPool = 0.0;', end: '', env: ssr ? MIRROR('max(nsPool, 0.55 * (1.0 - smoothstep(0.35, 0.75, material.roughness)))') : '' } }[kind]
   return { key: kind + (ssr || ''), uniforms: u, pars: PARS + (k.pars || '') + (ssr ? SSR(ssr) : ''), normal: k.normal, end: k.end, env: k.env || '' }
 }
 
