@@ -2,7 +2,9 @@
 import * as THREE from 'three'
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { LOOK } from './arsenal.js'
-import { POSES, Rig, basisQuat, mixPose, supportPose } from './rig.js'
+import { POSES, Rig, arcPose, basisQuat, mixPose, supportPose } from './rig.js'
+import { boltPose } from './bolt.js'
+import { Rotor, glowOf, hotBarrel } from './mg.js'
 import { FP, mix, onBody, strike } from './blade.js'
 import { HANDS, defusing, gripTool, planting, toolAt, twist } from './c4.js'
 import { cutters } from './props.js'
@@ -38,7 +40,7 @@ export class Character {
     this.root = new THREE.Group()
     this.probe = probeUniform(); this.wounds = woundUniform(); this.hurts = []
     this.rimU = { value: new THREE.Vector4(1, 0.10, 0.06, 0.4) }
-    this.gun = new THREE.Group()
+    this.gun = new THREE.Group(); this.glow = { value: 0 }; this.rotor = new Rotor()
     this.guns = {}; this.hold('nx4')
     this.root.add(this.gun); this._dress(assets.enemy)
     if (self) this._legsOnly()
@@ -79,7 +81,9 @@ export class Character {
     if (this.gunId === id) return
     if (!this.guns[id]) {
       const g = this.guns[id] = new THREE.Group()
-      for (const o of this.arsenal.get(id, 'tp').children) { if (o.name === 'rifle_glass') continue; const c = o.clone(); c.material = rifleMaterial(o.material, this.q, this.probe); if (!this.self) claim(c.material); c.frustumCulled = false; if (this.self) { c.visible = false; c.userData.shadowOnly = true } g.add(c) }
+      for (const o of this.arsenal.get(id, 'tp').children) { if (o.name === 'rifle_glass') continue; const c = o.clone(); c.material = rifleMaterial(o.material, this.q, this.probe); if (!this.self) claim(c.material); c.frustumCulled = false; if (this.self) { c.visible = false; c.userData.shadowOnly = true }
+        const L = LOOK[id]; if (L.hot) { o.updateMatrix(); hotBarrel(c.material, o, L.hot, this.glow) }
+        if (L.whirl && o.name === 'rifle_' + L.whirl.part) { const p = g.userData.whirl = new THREE.Group(); p.add(c); g.add(p) } else g.add(c) }
       this.gun.add(g)
     }
     if (this.gunId) this.guns[this.gunId].visible = false
@@ -140,6 +144,7 @@ export class Character {
     const w = this.w
     this.probes.sample(s.pos[0], s.pos[2], this.probe.value, s.pos[1])
     this.root.position.set(...s.pos); this._bleed(dt, s.hp >= BODY.hp && s.armor >= BODY.armor)
+    if (this.L.hot) { const on = !this.dead && s.gun === this.gunId; this.glow.value = damp(this.glow.value, on ? glowOf(s) : 0, on && s.over ? 9 : 3, dt); this.rotor.step(dt, on ? s.spin : 0, s.rev); this.rotor.turn(this.guns[this.gunId].userData.whirl, this.L.whirl, dt) } else this.glow.value = this.rotor.v = 0
     if (this.dead) return this._ragdoll(dt)
     this.root.rotation.set(0, s.yaw + Math.PI, 0)
     const fwd = -Math.sin(s.yaw) * s.vel[0] - Math.cos(s.yaw) * s.vel[2], right = Math.cos(s.yaw) * s.vel[0] - Math.sin(s.yaw) * s.vel[2]
@@ -263,19 +268,21 @@ export class Character {
     const re = this.reload = s.reloadT > 0 ? Math.min(1, this.reload + dt * 5) : Math.max(0, this.reload - dt * 5)
     const M = new THREE.Matrix4().makeBasis(V(-1, 0, 0), upv, aim.clone().negate())
     M.multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(re * 0.25 - sw * 0.8 + this.kick * 0.035, 0, re * 0.35 + sw * 0.25))); M.setPosition(o.addScaledVector(upv, -re * 0.05))
-    const beat = this.beat, pi = this.L.pistol ? 1 : 0
-    if (this.lo > 0.01 || cl > 0.01) {                         // 奔跑：枪斜挎在胸前；冲刺：右手单手竖着枪；攀爬：枪收在右侧
+    const beat = this.beat, pi = this.L.pistol ? 1 : 0, both = w.cls === 'heavy' || w.cls === 'sniper', one = both ? 0 : dash
+    if (this.lo > 0.01 || cl > 0.01) {                         // 奔跑：枪斜挎在胸前；冲刺：右手单手竖着枪，机枪和狙击枪太沉，双手斜端在胸前；攀爬：枪收在右侧
       const chest = V(0, 0, 0).add(R.by.Spine2.p), Wg = Wh.clone().multiply(yq(Math.PI)), put = (x, y, z, ex, ey, ez) => new THREE.Matrix4().compose(V(x, y, z).applyQuaternion(Wh).add(chest), Q().setFromEuler(new THREE.Euler(ex, ey, ez, 'YXZ')).premultiply(Wg), V(1, 1, 1))
       const to = put(-0.10 + beat * 0.02, (pi ? 0.02 : -0.06) + Math.abs(beat) * 0.015, 0.30, pi ? -0.45 : -0.30, pi ? 0.25 : 0.85 + beat * 0.08, 0.30)
-      if (dash > 0.01) blend(to, put(-0.24, -0.02 + beat * 0.03, 0.30 + beat * 0.05, 1.05 + beat * 0.08, 0.10, -0.12), dash)
+      if (dash > 0.01) blend(to, both ? put(-0.13 + beat * 0.03, -0.09 + Math.abs(beat) * 0.03, 0.27, 0.42 + beat * 0.07, 0.95 + beat * 0.10, 0.16) : put(-0.24, -0.02 + beat * 0.03, 0.30 + beat * 0.05, 1.05 + beat * 0.08, 0.10, -0.12), dash)
       if (cl > 0.01) blend(to, put(-0.27, -0.12, 0.22, -0.5, 0.15, 0.2), cl)
       blend(M, to, Math.max(low1, dash, cl))
     }
     this.gun.matrixAutoUpdate = false; this.gun.matrix.copy(M); this.gun.matrixWorldNeedsUpdate = true
-    R.hand('R', this.grip, M, V(-0.75, -0.75, -0.1))
+    // 打完一发手动上膛：栓动枪右手去拉栓，泵动枪左手前后拉护木
+    const cy = this.L.cycle, cu = cy && w.work && s.mag > 0 && !(s.reloadT > 0) && !(s.equipT > 0) ? (s.sinceShot - w.work[0]) / (w.work[1] - w.work[0]) : -9, near = clamp(1 + Math.min(cu, 0) * 5, 0, 1) * clamp(1 - Math.max(cu - 1, 0) * 5, 0, 1) * (cu > -9 ? 1 : 0), pull = cy ? Math.sin(clamp(cu, 0, 1) * Math.PI) : 0
+    R.hand('R', cy?.kind === 'bolt' && near > 0 ? arcPose(this.grip, boltPose(this.gunId, this.L, clamp(cu, 0, 1)).hand, near, [0.05, 0.02, 0.02]) : this.grip, M, V(-0.75, -0.75, -0.1))
     const q = s.reloadT > 0 ? Math.sin(clamp(w.shell ? 1 - s.reloadT / w.shell.each : (w.reload - s.reloadT) / w.reloadCommit, 0, 1) * Math.PI) : 0
-    const hold = q > 0 ? mixPose(this.support, this.magHand, Math.min(1, q * 1.6)) : this.support, pole = V(0.55, -0.85, 0.1)
-    if ((dash > 0.02 && s.reloadT <= 0) || (cl > 0.02 && s.climb)) this._free(s, R, M, dash, cl, ck, beat, hold, pole); else R.hand('L', hold, M, pole)
+    const hold = q > 0 ? mixPose(this.support, this.magHand, Math.min(1, q * 1.6)) : cy?.kind === 'pump' && pull > 0 ? { ...this.support, p: [this.support.p[0], this.support.p[1], this.support.p[2] + pull * cy.travel] } : this.support, pole = V(0.55, -0.85, 0.1)
+    if ((one > 0.02 && s.reloadT <= 0) || (cl > 0.02 && s.climb)) this._free(s, R, M, one, cl, ck, beat, hold, pole); else R.hand('L', hold, M, pole)
     if (!this._work(s)) R.write()
   }
   /* 装包、拆包时的手：装包捧着 C4 按键盘再放到地上；拆包把枪甩到背后，双手伸向地上的包 */

@@ -27,6 +27,8 @@ import { LocalSession } from './session.js'
 import { Probes, SUN_DIR, U, puddle } from './shading.js'
 import { Stage } from './stage.js'
 import { huddle } from '../core/crowd.js'
+import { headBob } from './gait.js'
+import { FALL, HARD_LAND, NOISE, heard, noiseOf } from '../core/noise.js'
 import { Lobby } from './lobby.js'
 import { s } from './strings.js'
 import { touch } from './touch.js'
@@ -233,7 +235,7 @@ function sense() {
   const me = ses.me, h = me.reloadT > 0 ? 1 : me.equipT > 0 ? 2 : 0; if (!me.alive) tog.aim = tog.crouch = tog.walk = false
   if (h && h !== hands) tog.aim = false; hands = h      // 开始换弹或换枪时退出瞄准；中途再按一次会记着，手一空就举枪
   const blade = !!gunOf(me).light; if (blade) { tog.aim = false; if (keys.hit('aim')) latch |= BTN.ADS }      // 拿刀时瞄准键是重击：按一下捅一下，不走点按切换
-  down = { blade, aim: blade ? keys.on('aim') : held('aim', touch.enabled ? opt.adsTouch : opt.adsMode), crouch: held('crouch', touch.enabled ? 'tap' : opt.crouchMode), walk: held('walk', opt.walkMode) }; sprint(me); touch.light(down)
+  down = { blade, aim: blade ? keys.on('aim') : held('aim', touch.enabled ? opt.adsTouch : opt.adsMode), crouch: held('crouch', touch.enabled ? 'tap' : opt.crouchMode), walk: held('walk', opt.walkMode) || touch.enabled && touch.push > 0 && touch.push < touch.RUN }; sprint(me); touch.light(down)
   if (keys.hit('jump')) { tog.crouch = false; latch |= BTN.JUMP }
 }
 /* 奔跑（使命召唤的按法）：按一下跑起来，连按两下冲刺；开火、开镜或松开前进就停。滑铲时按一下立刻起身 */
@@ -244,10 +246,11 @@ function sprint(me) {
   if (!me.alive || !fwd) { if (time - goAt > 0.25 || !me.alive) go = rush = false }
   else if (opt.runMode === 'tap' && !touch.enabled && (down.aim || keys.on('fire') || down.crouch && !me.slide && !me.run)) go = rush = false
   if (opt.runMode === 'hold' && !touch.enabled && !keys.on('sprint')) go = false
+  if (touch.enabled) rush = touch.rush && fwd && !down.crouch && me.dash > (me.run === 2 ? 0 : 0.5)      // 摇杆往上推过圈就冲刺；体力见底后缓一缓才能再冲
   if (rush && me.dash <= 0) rush = false
   if (wasSlide && !me.slide && fwd && tog.crouch) tog.crouch = down.crouch = false      // 滑完自动站起来，点按切换的下蹲要弹回去
   wasSlide = me.slide > 0
-  down.sprint = fwd && (auto ? (touch.enabled ? touch.push > 0.9 && !down.crouch : !down.walk) : go); down.dash = down.sprint && rush
+  down.sprint = fwd && (auto ? (touch.enabled ? touch.push >= touch.RUN && !down.crouch : !down.walk) : go); down.dash = down.sprint && rush
 }
 function buttons() {
   const w = gunOf(ses.me), hold = keys.on('fire') && !(touch.enabled && w.mode !== 'auto' && seq & 1)      // 触屏按住即连续点射
@@ -307,19 +310,25 @@ function bleed(e, who, mine, c) {
   const far = Math.hypot(e.at[0] - stage.camera.position.x, e.at[2] - stage.camera.position.z); if (!mine) fx.body(e.at, e.dir, e.zone, amb(e.at)); if (!opt.blood || (far > 45 && e.by !== ses.me.id)) return
   const k = clamp(0.55 + e.dmg / 110, 0.6, 1.15) * (who.armor > 0 && e.zone !== 'head' ? 0.7 : 1); blood.burst(ses.world, e.at, e.dir, e.zone, glow(V(e.at), UP), k, mine); c.wound(e.at, e.dir, e.zone, (e.zone === 'head' ? 0.043 : 0.085) * Math.sqrt(k) * (0.9 + Math.random() * 0.3))
 }
+/* 自己最近一次动静传多远：界面上的声音格和小地图上的声圈都看它 */
+const loud = { far: 0, t: 0, big: 0 }
 function react(e) {
   // 5v5 里自己倒下后看的是队友：他开枪、换弹、中弹都当成第一视角来表现
   const self = ses.me, me = five.on && e.t !== 'kill' ? five.eye() : self, mine = e.id === me.id, who = ses.state.players[e.id - 1], c = mine ? null : chars[e.id - 2], name = (id) => (id === self.id ? s('you') : ses.state.players.find((p) => p.id === id).name)
   const at = (p, o = {}) => ({ pos: p, muffle: covered(p) ? 1500 : 0, ...o })
+  if (mine && e.t !== 'step') { const n = noiseOf(e, ses.state, ses.world); if (n && (loud.t <= 0 || n.far >= loud.far)) { loud.far = n.far; loud.t = 0.7 } }
   if (five.on && five.react(e, at)) { if (e.t === 'round') { dress(); fx.clear(); blood.clear(); hurt.wipe(true) } return }
-  const own = (o, p = who?.pos) => (mine ? o : at(p, { ...o, gain: (o.gain || 1) * 1.6 }))
+  // 别人的动静：能传多远看 core/noise.js，和电脑对手听到的是同一套规则；静步、轻落地这类没有声音的返回 null。快到边缘时渐渐听不见
+  const ear = () => { const c = stage.camera.position; return [c.x, c.y, c.z] }
+  const from = (gain, o = {}) => { const n = noiseOf(e, ses.state, ses.world), h = n && heard(n, ear(), ses.world); return h?.k ? at(n.pos, { ...o, gain: gain * Math.min(1, h.k * 3.2) }) : null }
+  const say = (name, a, b, o = {}) => { if (mine) audio.play(name, { gain: a, ...o }); else { const q = from(b, o); if (q) audio.play(name, q) } }
   if (e.t === 'shot') {
     const from = new THREE.Vector3(), w = WEAPONS[e.gun], quiet = w.loud < 20
     if (mine) {
       vm.fire(e.i); vm.muzzle(stage.camera, stage.vcam, from); audio.shot(e.gun); fx.light(from, quiet ? 0.4 : 1.5); body.fire(); fx.smoke(from, V(e.dir), quiet ? 0.45 : w.pellets > 1 || vm.L.kick > 2 ? 2.2 : 1, amb(e.from), me.ads, camS.heat, new THREE.Vector3(opt.side === 'left' ? -1 : 1, 0.3, 0).applyQuaternion(stage.camera.quaternion)); camS.heat = Math.min(9, (camS.heat || 0) + (w.interval > 0.4 ? 3 : 1)); camS.cool = 0
       if (me.mag < w.mag * 0.25 && me.mag > 0) audio.play('low', { gain: 0.5, rate: 1.25 - me.mag / w.mag })
-      const cy = vm.L.cycle; if (cy) audio.play(cy.kind === 'bolt' ? 'slide' : cy.kind, { gain: 0.6, delay: Math.max(0, cy.t[0] - (cy.kind === 'bolt' ? 0.1 : 0.05)), rate: cy.kind === 'lever' ? 1.15 : 1 })
-      if (vm.L.eject) audio.play(vm.L.hull ? 'hull' : 'casing', { gain: 0.16, delay: (cy ? cy.t[0] + 0.2 : 0) + 0.42 + Math.random() * 0.15 })
+      const cy = vm.L.cycle; if (cy && cy.kind !== 'bolt' && me.mag > 0) audio.play(cy.kind, { gain: 0.6, delay: Math.max(0, w.work[0] - 0.05), rate: cy.kind === 'lever' ? 1.15 : 1 })      // 栓动枪的几声由手部动作触发，见 CUE
+      if (vm.L.eject) audio.play(vm.L.hull ? 'hull' : 'casing', { gain: 0.16, delay: (cy ? lerp(...w.work, 0.4) : 0) + 0.42 + Math.random() * 0.15 })
     } else {
       c.fire(); c.root.updateMatrixWorld(true); c.muzzle(from); fx.enemyFlash(from, quiet ? 0.35 : 1); fx.smoke(from, V(e.dir), quiet ? 0.45 : 1, amb(e.from), 0.8); audio.shot(e.gun, at(e.from))
       const o = stage.camera.position, d = V(e.dir), k = new THREE.Vector3().subVectors(o, from), al = k.dot(d); if (al > 1 && k.addScaledVector(d, -al).length() < 1.2 && me.alive) audio.play('whiz', { gain: 0.35 })
@@ -344,18 +353,28 @@ function react(e) {
       const w = { ...who, yaw: look.yaw, pitch: look.pitch }; body.update(w, 0, time); body.die(ses.world, w, e.dir, e.zone); dcam.start(stage.camera, body.P.pel.p, ses.state.players.find((p) => p.id === e.by), e.dir, e.zone === 'head', ses.world)
       audio.play('body', { gain: 0.8, delay: 0.3 }) }
   } else if (e.t === 'spawn') { if (e.id !== self.id) { chars[e.id - 2].revive(); delete tally[e.id] } else { tally = {}; body.revive(); body.ghost(false); ui.fallen(null); ui.blink(); audio.clear(); look.yaw = five.on ? (me.team === ses.state.rd.atk ? -Math.PI / 2 : Math.PI / 2) : me.yaw; look.pitch = 0; camS.dead = 0; camS.step = 0; hurt.wipe(true); audio.play('gear', { gain: 0.8 }); audio.play('draw', { gain: 0.6, delay: 0.1 }) } } else if (e.t === 'step') {
+    if (mine && e.loud) { const n = noiseOf(e, ses.state, ses.world); loud.far = n.far; loud.t = 0.55 }
     const m = ground(e.pos), wet = wetAt(e.pos), n = wet ? 'stepWet' : STEP[m] || 'step'
     if (wet && e.loud) fx.splash(e.pos, amb(e.pos), 0.35); if (weather.on) { const p = ses.state.players.find((q) => q.id === e.id); if (p) weather.step(e.id, e.pos, Math.hypot(p.vel[0], p.vel[2]) > 0.8 ? Math.atan2(-p.vel[0], -p.vel[2]) : p.yaw, e.loud) }
-    audio.play(n, mine ? { gain: e.loud ? 0.32 : 0.1 } : at(e.pos, { gain: e.loud ? 1.8 : 0.35 })); if (e.loud && Math.random() < 0.6) audio.play('gear', mine ? { gain: 0.14 } : at(e.pos, { gain: 0.4 }))
-  } else if (e.t === 'land') { if (mine) vm.onLand(e.v); if (wetAt(e.pos)) { fx.splash(e.pos, amb(e.pos), 1); audio.play('splash', mine ? { gain: 0.5 } : at(e.pos)) } audio.play(ground(e.pos) === 'snow' ? 'landSnow' : 'land', mine ? { gain: 0.4 } : at(e.pos, { gain: 1.1 })); if (ground(e.pos) === 'metal') audio.play('stepMetal', mine ? { gain: 0.4, rate: 0.86 } : at(e.pos, { gain: 1.6, rate: 0.86 })) } else if (e.t === 'reload') {
-    if (mine) vm.onReload(e.empty); audio.play('cloth', own({ gain: 0.5 })); const w = gunOf(who); if (!w.shell && !mine) audio.part('magout', e.gun || w.id, own({ gain: 0.55, delay: w.reload * 0.17 }))
-  } else if (e.t === 'shell') { if (mine) vm.onShell(); audio.play('shell', own({ gain: 0.6 })) } else if (e.t === 'magin') {
-    const w = gunOf(who); if (w.shell) { if (mine) audio.part('pump', w.id, { gain: 0.35, rate: 1.15 }) } else if (!mine) audio.part('magin', w.id, own({ gain: 0.7 }))
-  } else if (e.t === 'draw') audio.play(e.gun === 'knife' ? 'knifeDraw' : 'draw', own({ gain: 0.55 }))
+    // 静步和蹲走时别人听不到，自己只剩一点鞋底的声音
+    const k = [1, 1.15, 1.45][e.run || 0]; say(n, e.loud ? 0.30 * k : 0.07, 1.7 * k); if (e.loud && Math.random() < 0.45 + 0.25 * (e.run || 0)) say('gear', 0.12 * k, 0.4 * k)
+    if (e.loud && e.run === 2) say('cloth', 0.16, 0.3)
+  } else if (e.t === 'land') {
+    if (mine) vm.onLand(e.v); if (wetAt(e.pos)) { fx.splash(e.pos, amb(e.pos), 1); say('splash', 0.5, 1) }
+    const k = e.v < HARD_LAND ? 0.4 : e.v > FALL ? 1.4 : 1; say(ground(e.pos) === 'snow' ? 'landSnow' : 'land', 0.4 * k, 1.1 * k); if (ground(e.pos) === 'metal') say('stepMetal', 0.4 * k, 1.6 * k, { rate: 0.86 })
+  } else if (e.t === 'reload') {
+    if (mine) vm.onReload(e.empty); say('cloth', 0.5, 0.8); const w = gunOf(who); if (!w.shell && !mine) { const q = from(0.9, { delay: w.reload * 0.17 }); if (q) audio.part('magout', e.gun || w.id, q) }
+  } else if (e.t === 'shell') { if (mine) vm.onShell(); say('shell', 0.6, 0.95) } else if (e.t === 'magin') {
+    const w = gunOf(who); if (w.shell) { if (mine) audio.part('pump', w.id, { gain: 0.35, rate: 1.15 }) } else if (!mine) { const q = from(1.1); if (q) audio.part('magin', w.id, q) }
+  } else if (e.t === 'draw') say(e.gun === 'knife' ? 'knifeDraw' : 'draw', 0.55, 0.9)
+  else if (e.t === 'bolt') { if (!mine) { const w = gunOf(who), L = w.work[1] - w.work[0], q = (g, d) => from(g, { delay: d }); if (w.id === 'x50' || w.id === 'm91') for (const [n, g, u] of [['dry', 0.8, 0.05], ['bolt', 1.2, 0.36], ['slide', 1.1, 0.78]]) { const o = q(g, L * u); if (o) audio.part(n, w.id, o) } else { const o = q(1, 0); if (o) audio.play(w.id === 'l7' ? 'lever' : 'pump', o) } } }
+  else if (e.t === 'spin') { if (mine) vm.onSpin(); say('gear', 0.35, 0.9, { rate: 1.25 }) }
+  else if (e.t === 'overheat') { if (mine) { vm.onOverheat(); if (navigator.vibrate) navigator.vibrate([20, 40, 20]) } audio.hiss(mine ? null : who.pos); say('dry', 0.7, 0.9, { rate: 0.7 }) }
+  else if (e.t === 'cooled') { if (mine) { audio.part('bolt', me.gun, { gain: 0.4, rate: 1.15 }); vm.onCooled() } }
   else if (e.t === 'dry' && mine) audio.play('dry', { gain: 0.6 })
-  else if (e.t === 'jump') { if (mine) vm.onJump(); audio.play('gear', own({ gain: 0.3 })) }
-  else if (e.t === 'slide') { if (mine) vm.onSlide(); audio.play(ground(e.pos) === 'snow' ? 'skidSnow' : 'skid', mine ? { gain: 0.5 } : at(e.pos, { gain: 1.5 })); if (wetAt(e.pos)) { fx.splash(e.pos, amb(e.pos), 1.2); audio.play('splash', mine ? { gain: 0.45 } : at(e.pos)) } if (ground(e.pos) === 'metal') audio.play('stepMetal', mine ? { gain: 0.3, rate: 0.8 } : at(e.pos, { gain: 1.2, rate: 0.8 })) }
-  else if (e.t === 'climb') audio.play('climb', mine ? { gain: 0.6 } : at(who.pos, { gain: 1.3 }))
+  else if (e.t === 'jump') { if (mine) { vm.onJump(); audio.play('gear', { gain: 0.3 }) } }
+  else if (e.t === 'slide') { if (mine) vm.onSlide(); say(ground(e.pos) === 'snow' ? 'skidSnow' : 'skid', 0.5, 1.5); if (wetAt(e.pos)) { fx.splash(e.pos, amb(e.pos), 1.2); say('splash', 0.45, 1) } if (ground(e.pos) === 'metal') say('stepMetal', 0.3, 1.2, { rate: 0.8 }) }
+  else if (e.t === 'climb') say('climb', 0.6, 1.3)
   else if (e.t === 'go') { audio.play('go', { bus: 'ui', gain: 0.6 }); count = -1 } else if (e.t === 'end') finish()
 }
 const won = () => ses.state.winner === (five.on ? ses.me.team : ses.me.id)
@@ -376,7 +395,7 @@ const breathers = (cam, me, chars) => {
 const V3 = new THREE.Vector3(), FACE = new THREE.Vector3()
 const mid = (p, t) => (!p.prev ? { ...p } : { ...p, pos: [lerp(p.prev.x, p.pos[0], t), lerp(p.prev.y, p.pos[1], t), lerp(p.prev.z, p.pos[2], t)], crouch: lerp(p.prev.crouch, p.crouch, t), ads: lerp(p.prev.ads, p.ads, t), low: lerp(p.prev.low, p.low, t), swing: p.swing && { ...p.swing, t: Math.max(0, p.swing.t - (1 - t) / 64) }, climb: p.climb && { ...p.climb, t: p.climb.t - (1 - t) / 64 }, yaw: p.prev.yaw + wrap(p.yaw - p.prev.yaw) * t, pitch: lerp(p.prev.pitch, p.pitch, t), recP: lerp(p.prev.recP, p.recP, t), recY: lerp(p.prev.recY, p.recY, t) })
 /* 自己换弹、举枪时的机械声，由手部动作在碰到零件的那一刻触发 */
-const CUE = { magout: ['magout', 0.55], magin: ['magin', 0.7], tap: ['gear', 0.5], bolt: ['bolt', 0.5], slide1: ['drop', 0.5], pump: ['pump', 0.5, 1.15], shell: ['shell', 0.6], lever: ['lever', 0.5], cloth: ['cloth', 0.5], click: ['dry', 0.35], twist: ['gear', 0.32, 1.3], catch: ['gear', 0.55, 1.3] }
+const CUE = { lift: ['dry', 0.42, 0.82], rack: ['bolt', 0.62, 0.96], home: ['slide', 0.55, 1.05], lock: ['drop', 0.42, 1.2], magout: ['magout', 0.55], magin: ['magin', 0.7], tap: ['gear', 0.5], bolt: ['bolt', 0.5], slide1: ['drop', 0.5], pump: ['pump', 0.5, 1.15], shell: ['shell', 0.6], lever: ['lever', 0.5], cloth: ['cloth', 0.5], click: ['dry', 0.35], twist: ['gear', 0.32, 1.3], catch: ['gear', 0.55, 1.3] }
 /* 暂停时打开“敌人描边”：请一个活着的敌人站到镜头前，改颜色和粗细马上看得到；关掉后它回到原处 */
 function model(cam) {
   const me = ses.me, i = ses.state.players.findIndex((p, k) => k && p.alive && !chars[k - 1].dead); if (i < 0 || !me.alive || innerWidth < innerHeight) return null
@@ -413,8 +432,8 @@ function battle(dt, over) {
   if (!camS.dead) cam.rotation.set(gaze.pitch + m.recP * RAD * (me.alive ? 1 : 0), gaze.yaw + m.recY * RAD * (me.alive ? 1 : 0), 0, 'YXZ')
   // 奔跑、滑铲、攀爬时镜头跟着身体走：视野略微张开，滑铲侧倾，攀爬时先抬头再压过边沿；晃动幅度跟随“镜头晃动”设置
   { const al = me.alive, q = clamp(1 - m.ads * 1.4, 0, 1), cl = al && m.climb ? clamp(m.climb.t / m.climb.T, 0, 1) : 0, B = vm.bobA * opt.bob * q
-    camS.wide = damp(camS.wide || 0, !al ? 0 : me.slide ? 1.5 : me.run, 7, dt); camS.tilt = damp(camS.tilt || 0, al && me.slide ? 1 : 0, me.slide ? 10 : 7, dt); camS.jog = damp(camS.jog || 0, al ? me.run : 0, 8, dt)
-    if (!camS.dead) { const j = camS.jog * B; cam.rotation.z += camS.tilt * 0.052 * q + Math.sin(vm.bob) * 0.0065 * j + Math.sin(cl * Math.PI) * 0.055 * opt.bob; cam.rotation.x += (Math.sin(cl * Math.PI * 2) * 0.05 - Math.sin(cl * Math.PI) * 0.20 * clamp(1 + gaze.pitch * 1.2, 0, 1)) * Math.min(1, opt.bob) + Math.sin(vm.bob * 2) * 0.0022 * j; cam.position.y -= Math.abs(Math.sin(vm.bob)) * 0.018 * j } }
+    camS.wide = damp(camS.wide || 0, !al ? 0 : me.slide ? 1.6 : [0, 0.8, 2.1][me.run], me.run === 2 ? 5 : 7, dt); camS.tilt = damp(camS.tilt || 0, al && me.slide ? 1 : 0, me.slide ? 10 : 7, dt); camS.jog = damp(camS.jog || 0, al ? Math.min(1, me.run) : 0, 8, dt); camS.rush = damp(camS.rush || 0, al && me.run === 2 ? 1 : 0, me.run === 2 ? 6 : 9, dt)
+    if (!camS.dead) { const h = headBob(vm.bob, camS.jog, camS.rush, B, vm.gait.breath, al ? vm.gait.wind * clamp(1 - m.ads, 0, 1) : 0); cam.rotation.y += h.ry; cam.rotation.z += camS.tilt * 0.052 * q + h.rz + Math.sin(cl * Math.PI) * 0.055 * opt.bob; cam.rotation.x += (Math.sin(cl * Math.PI * 2) * 0.05 - Math.sin(cl * Math.PI) * 0.20 * clamp(1 + gaze.pitch * 1.2, 0, 1)) * Math.min(1, opt.bob) + h.rx; cam.position.y += h.y } }
   cam.rotation.z += hurt.update(dt, me.hp, me.alive, time)
   const b = baseFov(), a = m.ads * m.ads * (3 - 2 * m.ads)
   camS.fov = 2 * Math.atan(Math.tan(b * RAD / 2) / lerp(1, gunOf(me).adsZoom, me.alive ? a : 0) * zoom * (1 + 0.032 * camS.wide * (1 - a))) / RAD; cam.fov = camS.fov; cam.updateProjectionMatrix(); cam.updateMatrixWorld()
@@ -424,6 +443,9 @@ function battle(dt, over) {
   if (camS.heat > 0 && dt) {
     if (!gunOf(me).mag) camS.heat = 0; camS.cool += dt; if (camS.cool > 0.18) { if (camS.heat > 4 && me.alive && !over.show && m.ads < 0.5 && (camS.puff = (camS.puff || 0) - dt) <= 0) { camS.puff = 0.045; const q = new THREE.Vector3(); vm.muzzle(cam, stage.vcam, q); fx.wisp(q, amb(m.pos), Math.min(1, (camS.heat - 4) / 3)) } camS.heat -= dt * 3.5 }
   }
+  // 机枪电机的声音跟着转速走；过热时枪口冒白汽
+  for (const q of ses.state.players) { const own = q === me, W = WEAPONS[q.gun].spin; if (W || audio.motors?.has(q.id)) { const h = !own && W && q.spin > 0 && q.alive ? heard({ pos: q.pos, far: NOISE.spin, kind: 'spin' }, [cam.position.x, cam.position.y, cam.position.z], ses.world).k : 1; audio.motor(q.id, dt && W && q.alive ? (own ? vm.rotor.v : q.spin * (0.55 + 0.45 * q.rev)) * Math.min(1, h * 3) : 0, own ? null : q.pos, q.gun === 'h6') } }
+  if (vm.steam > 0 && dt && me.alive && (camS.puff = (camS.puff || 0) - dt) <= 0) { camS.puff = 0.03; const q = new THREE.Vector3(); vm.muzzle(cam, stage.vcam, q); fx.wisp(q, amb(m.pos), Math.min(1, vm.steam) * 1.6) }
   for (const k of vm.cues.splice(0)) { const [n, g, r = 1] = CUE[k]; audio.part(n, gunOf(ses.me).id, { gain: g, rate: r }) }
   // 自己的身体：低头能看见腿，影子投在地上。身体略微后移，不挡视线
   const feet = clamp(-cam.rotation.x, 0, 1.4), back = 0.17 + feet * 0.12, casters = []
@@ -444,10 +466,11 @@ function battle(dt, over) {
   stage.dead = damp(stage.dead, me.alive ? 0 : 0.2, 9, dt)
   // 界面
   const gap = gunOf(me).light ? innerHeight * 0.007 : Math.tan(spreadDeg(me) * RAD) / Math.tan(cam.fov * RAD / 2) * innerHeight / 2
-  ui.frame(me, ses.state, { ads: m.ads, gap, yaw: cam.rotation.y, pos: cam.position }, dt)
+  loud.t = Math.max(0, loud.t - dt); audio.rush(me.alive && !watch ? camS.rush || 0 : 0, me.alive ? vm.gait.wind : 0, dt)
+  ui.frame(me, ses.state, { loud: loud.t > 0 ? loud.far : 0, ads: m.ads, gap, yaw: cam.rotation.y, pos: cam.position }, dt)
   const cd = Math.ceil(ses.state.phaseT)
   if (ses.state.phase === 'countdown') { if (cd !== count) { count = cd; audio.play('beep', { bus: 'ui', gain: 0.8 }) } ui.ready(cd) } else if (five.on) { const q = !ses.me.alive && camS.dead && dcam.t > 0.35 && camS.how?.gun ? ses.state.players.find((p) => p.id === camS.killer) : null; ui.fallen(q, camS.tally, q && { ...camS.how, lost: dcam.lost }, false) } else if (!me.alive && game.state !== 'end') { ui.fallen(dcam.t > 0.35 ? ses.state.players.find((p) => p.id === me.killer) : null, camS.tally, { ...camS.how, lost: dcam.lost }, me.respawnT < MATCH.respawn - MATCH.skip); const on = dcam.t > 0.35; if (on !== picking) { picking = on; ui.picks(on) } ui.big('') } else ui.big('')
-  ui.board(keys.on('board'), ses.state, ses.me, five); if (five.on) five.frame(dt, cam, game.state === 'play')
+  ui.board(keys.on('board'), ses.state, ses.me, five); if (five.on) five.ui.noise = five.watching || !me.alive ? null : loud; if (five.on) five.frame(dt, cam, game.state === 'play')
   const scoped = gunOf(me).scope && m.ads > 0.72, ahead = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
   alive.update(dt); stage.look(probes, dt)
   stage.render(time, { showView: me.alive && !scoped && !over.veil && !foe, casters, near: new THREE.Vector3(m.pos[0], m.pos[1] + 0.6, m.pos[2]), far: new THREE.Vector3(m.pos[0], m.pos[1] + 1, m.pos[2]).addScaledVector(ahead, 9), ...over })
