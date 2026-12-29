@@ -149,7 +149,7 @@ export function createSim(world, state) {
       p.yaw = c.yaw; p.pitch = pitch
     }
     arm(p, c, ev)
-    const busy = rules?.act(p, c, ev), b = busy ? c.buttons & BTN.CROUCH : c.buttons, live = rules || state.phase === 'live', at = rules && [...p.pos]      // 5v5 买枪时也能跑动，只是出不了自己的区域
+    const busy = rules?.act(p, c, ev), b = busy ? BTN.CROUCH : c.buttons, live = rules || state.phase === 'live', at = rules && [...p.pos]      // 装包、拆包时自动蹲下；买枪时也能跑动，只是出不了自己的区域
     move(p, live ? b : b & BTN.CROUCH, ev)
     if (rules) rules.pen(p, at)
     cool(p, ev)

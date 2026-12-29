@@ -6,6 +6,8 @@ import { FP, INSPECT, mix, sample, strike } from './blade.js'
 import { opt } from './options.js'
 import { refine } from './skin.js'
 import { Inspect } from './inspect.js'
+import { CODE, HANDS, defusing, gripTool, planting, screen, seg as cseg, toolAt, twist } from './c4.js'
+import { cutters } from './props.js'
 import { patch, probeUniform } from './shading.js'
 import { rifleMaterial } from './character.js'
 import { clamp, damp, lerp } from '../core/math.js'
@@ -183,7 +185,7 @@ export class ViewModel {
     this.run = damp(this.run, sp > 0.8 && !s.ads && s.reloadT <= 0 && s.equipT <= 0 && this.trig < 0.05 && !s.run && !s.slide ? 1 : 0, 7, dt); this.trig = Math.max(0, this.trig - dt * 1.4); this.air.to = s.ground ? 0 : clamp(-s.vel[1] * 0.010, -0.05, 0.05)
     this.swayX.to = clamp(-look.dx * 0.0011, -0.055, 0.055); this.swayY.to = clamp(look.dy * 0.0011, -0.05, 0.05); this.strafe.to = side; this.duck.to = s.crouch
     for (const k of ['kickZ', 'kickP', 'kickR', 'kickY', 'swayX', 'swayY', 'land', 'strafe', 'air', 'duck']) this[k].step(dt)
-    this.smear.visible = false; if (L.knife) return this._blade(s, dt, time, a)
+    this.smear.visible = false; if (L.knife) return this._blade(s, dt, time, a, camera)
     const p = this.hipP.clone().lerp(this.adsP, a), e = [lerp(HIP.r.x, 0, a), lerp(HIP.r.y, 0, a), lerp(HIP.r.z, 0, a)]
     p.x += opt.gunX * 0.01 * (1 - a); p.y += opt.gunY * 0.01 * (1 - a); p.z += opt.gunZ * 0.01 * (1 - a)      // 玩家自定的持枪位置，开镜时回到正中
     const b = this.bobA * free * opt.bob
@@ -289,8 +291,8 @@ export class ViewModel {
       const far = { ...this.support, p: [this.support.p[0] - 0.10, this.support.p[1] - 0.26, this.support.p[2] + 0.14] }
       pose.l = mixPose(far, this.support, out3(lin(u, 0.25, 0.7)))
     }
-    // 蹲下装包：把炸弹放低、按到地上
-    this.set = damp(this.set || 0, s.use?.k === 'plant' ? 1 : 0, 7, dt); if (this.set > 0.002 && L.both) { const k = this.set, t = Math.sin(time * 9) * 0.003; p.y -= k * (0.05 + t); p.z -= k * 0.06; e[0] += k * 0.30 + t * 2 }
+    // 蹲下装包：把炸弹转过来露出键盘，按完密码放到地上
+    this.set = damp(this.set || 0, s.use?.k === 'plant' ? 1 : 0, s.use ? 9 : 6, dt); if (this.set > 0.002 && L.both) this._plant(s, p, e, pose)
     // 攀爬：枪收到右下方，左手撑住边沿，把身体按上去
     let vault = 0; if (s.climb) { const c = s.climb, k = Math.min(1, c.t / c.T); this.clb = { ...c, k }; vault = seg(k, 0, 0.16) * (1 - seg(k, 0.80, 1)) } else if (this.clb) { this.clb = null; this.land.v -= 0.12 }
     this.vlt = damp(this.vlt || 0, s.climb ? 1 : 0, s.climb ? 20 : 11, dt); if (this.vlt > 0.002) { const k = this.vlt, u = this.clb ? Math.sin(this.clb.k * Math.PI) : 0; p.x += k * 0.045; p.y += k * -0.075 - u * 0.02; p.z += k * 0.05; e[0] += k * -0.40; e[1] += k * 0.42; e[2] += k * 0.35 + u * 0.12 }
@@ -340,7 +342,7 @@ export class ViewModel {
     const A = this.arms
     A.position.set(0.0, -1.60 - a * 0.02, 0.10 - a * 0.02); this.insp.lean(this, pose, M); A.updateMatrix(); this.armsM.copy(A.matrix).invert().multiply(M)
     const R = this.rig; R.begin(null); for (const n of ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head']) R.setD(n, new THREE.Quaternion()); R.fk()
-    const eb = this.insp.elbow; R.hand('R', pose.r, this.armsM, V(-0.65 - 0.9 * eb, -1 + 0.85 * eb, -0.25)); R.hand('L', pose.l, this.armsM, V(0.55, -1, -0.1)); R.write()
+    const eb = this.insp.elbow; R.hand('R', pose.r, this.armsM, V(-0.65 - 0.9 * eb, -1 + 0.85 * eb, -0.25)); R.hand('L', pose.l, this.armsM, V(0.55, -1, -0.1)); if (!this._defuse(s, dt, camera)) R.write()
     for (const g of this.ghosts) { const o = g.userData; if (!g.visible) continue; o.t += dt; g.position.addScaledVector(o.v, dt); if (o.t < o.free) continue; o.v.y -= 9 * dt; const l = o.w.length(); g.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(o.w.clone().divideScalar(l), l * dt)); if (o.t > 0.7) g.visible = false }
     // 枪口焰、弹壳
     this.flash -= dt; this.fl.visible = this.flash > 0
@@ -349,6 +351,33 @@ export class ViewModel {
       u.t += dt; u.v.y -= 9 * dt; o.position.addScaledVector(u.v, dt)
       const w = u.w.length(); o.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(u.w.clone().divideScalar(w), w * dt)); if (u.t > 0.6) o.visible = false
     }
+  }
+  /* 装包：键盘朝着自己，食指一位一位按；按完双手往下放，松手 */
+  _plant(s, p, e, pose) {
+    if (s.use?.k === 'plant') this.useT = s.use.t; const k = this.set, a = planting(this.useT || 0), up = 1 - a.down
+    if (!this.code) this.code = screen(); if (this.code.parent !== this.m.group) this.m.group.add(this.code); this.code.show(CODE.slice(0, a.n).join(''))
+    p.lerp(V(0.0, -0.128 - a.down * 0.36 - a.hit * 0.0035, -0.455 - a.down * 0.06), k); e[0] += (0.92 * up + 0.10 - e[0]) * k + a.hit * 0.012; e[1] += (0.10 * up - e[1]) * k; e[2] += (-0.05 * up - e[2]) * k
+    pose.r = mixPose(pose.r, this.rig.poke('R', HANDS.type, a.tip), k * a.type)
+    if (a.off > 0) for (const h of ['l', 'r']) { const q = pose[h], d = h === 'l' ? -1 : 1; pose[h] = { ...q, p: [q.p[0] + d * 0.05 * a.off, q.p[1] + 0.05 * a.off, q.p[2] + 0.10 * a.off] } }
+  }
+  /* 拆包：枪放下去，两只手伸向地上的包。手画在眼睛和包之间的连线上，看起来就正好落在包上；头转开时手留在画面下沿 */
+  _defuse(s, dt, camera) {
+    const on = s.use?.k === 'defuse' && s.work; this.fix = damp(this.fix || 0, on ? 1 : 0, on ? 8 : 7, dt); if (this.tool) this.tool.visible = this.fix > 0.12
+    if (this.fix < 0.004) return false; if (on) { this.useT = s.use.t; this.bag = s.work } if (!this.bag) return false
+    if (!this.tool) { this.tool = cutters(); this.tool.traverse((o) => { o.frustumCulled = false; if (o.isMesh) o.material = patch(o.material.clone(), 'probe', { taps: 1, probe: this.probe, spec: 1.6, solo: 1 }) }); this.tool.matrixAutoUpdate = false; this.root.add(this.tool) }
+    const wide = Math.tan(27 * Math.PI / 180) / Math.tan(camera.fov * Math.PI / 360)      // 手和场景用的视野不一样，换算过来才对得上
+    const k = this.fix, a = defusing(this.useT || 0), B = this.bag, iq = this.root.quaternion.clone().invert(), turn = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), B.yaw || 0)
+    const see = (v) => { const q = v.clone().applyQuaternion(turn).add(V(B.pos[0], B.pos[1] + 0.043, B.pos[2])).sub(this.root.position).applyQuaternion(iq); if (this.root.scale.x < 0) q.x *= -1; q.x *= wide; q.y *= wide; return q }
+    const c = see(V()), far = Math.max(0.3, c.length()), z = 0.60 / far, mid = c.clone().multiplyScalar(z); if (c.z > -0.05) mid.set(Math.sign(c.x || 1) * 0.2, -0.3, -0.4)
+    const hold = V(clamp(mid.x, -0.15, 0.15), clamp(mid.y, -0.30, -0.04), clamp(mid.z, -0.60, -0.44)), at = (v) => see(v).sub(c).multiplyScalar(Math.max(z, 0.55)).add(hold)
+    // 枪退到画面外
+    const M = new THREE.Matrix4().makeTranslation(k * 0.10, -k * 0.42, k * 0.10).multiply(this.gun.matrix); this.gun.matrix.copy(M); this.gun.matrixWorldNeedsUpdate = true
+    let r = twist(HANDS.tool, Math.sin(cseg(a.turn % 1, 0, 1) * Math.PI) * 0.9 * (a.turn % 1 ? 1 : 0)); r = gripTool(r, at(a.at)); const l = this.rig.poke('L', HANDS.press, at(V(-0.03, 0.055, 0.03)).add(V(-0.035, 0.005 + a.bite * 0.002, 0)))
+    const inA = new THREE.Matrix4().copy(this.arms.matrix).invert(), iA = new THREE.Quaternion().setFromRotationMatrix(inA), arm = (q) => ({ ...q, p: V(...q.p).applyMatrix4(inA).toArray(), f: V(...q.f).applyQuaternion(iA).toArray(), n: V(...q.n).applyQuaternion(iA).toArray() })
+    const R = this.rig; R.fk(); const none = new THREE.Matrix4(), hr = R.held('R', HANDS.tool), hl = R.held('L', HANDS.press); for (const h of [hr, hl]) h.p[1] -= Math.sin(k * Math.PI) * 0.10
+    R.hand('R', hr, none, V(-0.65, -1, -0.25), arm(r), k); R.hand('L', hl, none, V(0.55, -1, -0.1), arm(l), k); R.write()
+    toolAt(r, this.tool.matrix); this.tool.matrix.elements[13] -= (1 - k) * 0.35; this.tool.matrixWorldNeedsUpdate = true; this.tool.open(1 - a.bite)
+    return true
   }
   /* 攀爬时左手撑在哪：镜头坐标 */
   _ledge() {
@@ -383,7 +412,7 @@ export class ViewModel {
   /* 刀划到硬东西上：弹一下 */
   clang() { this._jolt(0.55, 0.9, -1.4, (Math.random() - 0.5) * 0.8) }
   /* 刀：右手握着，左手半握护在身前。姿态全在镜头坐标里，见 blade.js */
-  _blade(s, dt, time, a) {
+  _blade(s, dt, time, a, camera) {
     const w = this.w, g = s.swing, T = w.equip, u = s.equipT > 0 && !this.sw ? clamp(1 - s.equipT / T, 0, 1) : 1, B = this.bobA * opt.bob, ph = this.bob, low = s.climb ? 0 : clamp(s.low || 0, 0, 2) / 2
     let K = FP.rest, spin = 0, open = 0, lift = 0
     this.lo += (low - this.lo) * (1 - Math.exp(-dt * 16)); this.up = this.sld = 0
@@ -418,7 +447,7 @@ export class ViewModel {
     if (vault > 0.01 && this.clb) { const c = this._ledge(); left = mixPose(left, { ...POSES.palm, p: c.at.toArray(), f: c.f, n: c.n }, vault) }
     const A = this.arms; A.position.set(0, -1.60, 0.10 - (reach || 0)); A.updateMatrix(); const inv = new THREE.Matrix4().copy(A.matrix).invert(); this.armsM.copy(inv).multiply(H)
     const R = this.rig; R.begin(null); for (const n of ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head']) R.setD(n, new THREE.Quaternion()); R.fk()
-    R.hand('R', open > 0 ? mixPose(this.grip, POSES.loose, open) : this.grip, this.armsM, V(-0.65, -1, -0.25)); R.hand('L', left, inv, V(0.65, -1, -0.1)); R.write()
+    R.hand('R', open > 0 ? mixPose(this.grip, POSES.loose, open) : this.grip, this.armsM, V(-0.65, -1, -0.25)); R.hand('L', left, inv, V(0.65, -1, -0.1)); if (!this._defuse(s, dt, camera)) R.write()
     for (const o of [...this.shells, ...this.ghosts]) o.visible = false
   }
   /* 枪口在世界镜头里的等效位置（两套视角不同，需要换算） */

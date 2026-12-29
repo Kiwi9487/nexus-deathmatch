@@ -4,6 +4,8 @@ import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { LOOK } from './arsenal.js'
 import { POSES, Rig, basisQuat, mixPose, supportPose } from './rig.js'
 import { FP, mix, onBody, strike } from './blade.js'
+import { HANDS, defusing, gripTool, planting, toolAt, twist } from './c4.js'
+import { cutters } from './props.js'
 import { Legs, SIDES, footTable } from './legs.js'
 import { refine } from './skin.js'
 import { claim, edgeNormals, lineMaterial } from './outline.js'
@@ -14,7 +16,7 @@ import { WEAPONS } from '../core/weapons.js'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion()
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1)
-const yq = (a) => Q().setFromAxisAngle(Y, a), ONE = Q()
+const yq = (a) => Q().setFromAxisAngle(Y, a), ONE = Q(), ONE3 = V(1, 1, 1)
 const _ap = V(), _aq = Q(), _as = V(), _bp = V(), _bq = Q()
 function blend(a, b, k) { a.decompose(_ap, _aq, _as); b.decompose(_bp, _bq, _as); return a.compose(_ap.lerp(_bp, k), _aq.slerp(_bq, k), _as.set(1, 1, 1)) }
 const LOWER = ['Pelvis', 'Spine', 'LThigh', 'LCalf', 'LFoot', 'LToe0', 'RThigh', 'RCalf', 'RFoot', 'RToe0']
@@ -181,7 +183,7 @@ export class Character {
     const R = this.rig, rem = this.trav - this.dir, side = clamp(Math.abs(rem), 0, 1.2) / 1.2 * (moving ? 1 : 0), amp = lerp(1, 0.74, side) * this.legK, rot = this.root.rotation.y
     const splice = moving && !L.moving
     if (splice) this.phase = L.match(this.feet[this.speed > 4.4 ? 'sprint' : this.speed > 2.2 ? 'run' : 'walk'], this.trav, amp, this.root.position, rot, this.back)
-    const { D, pos, y0, down, wave } = this._loco(dt, moving ? sp : 0, amp), cr = Math.max(s.crouch * (1 - sl), this.dip * 0.45, 0.17 * (1 - this.lean)) * (1 - cl * 0.7)
+    const { D, pos, y0, down, wave } = this._loco(dt, moving ? sp : 0, amp), ku = this.ku = damp(this.ku || 0, s.use ? 1 : 0, s.use ? 8 : 7, dt), dn = this.dn = damp(this.dn || 0, s.use ? (s.use.k === 'plant' ? 0.25 + 0.75 * planting(s.use.t).down : 1) : 0, 9, dt), cr = Math.max(s.crouch * (1 - sl), this.dip * 0.45, 0.17 * (1 - this.lean)) * (1 - cl * 0.7)
     this.air = damp(this.air || 0, s.ground ? 0 : 1, 14, dt); const air = this.air * (1 - cl), low0 = 0.012 + this.hip
     if (s.slide > 0 && !this.sliding) { const z = (f) => (f.p.x - this.root.position.x) * Math.sin(rot) + (f.p.z - this.root.position.z) * Math.cos(rot); this.lead = z(L.f.L) >= z(L.f.R) ? 1 : -1 }     // 哪只脚在前就用哪只脚铲
     this.sliding = s.slide > 0
@@ -198,6 +200,7 @@ export class Character {
     // 2) 骨盆：片段里的起伏，加上蹲、落地、滑铲
     pos.applyQuaternion(tq); pos.y += low0 - cr * 0.36
     pos.x += Math.sin(this.t * 0.47 + this.idleK) * 0.014 * (1 - this.lean); if (!moving) pos.z += 0.02 * (1 - this.lean) + s.crouch * 0.05 * (1 - sl)
+    if (ku > 0.01) { pos.y = lerp(pos.y, 0.46 - dn * 0.05, ku); pos.z = lerp(pos.z, -0.12, ku); pos.x *= 1 - ku }          // 装包、拆包：单膝跪下
     if (sl > 0.01) { pos.y = lerp(pos.y, 0.315 + late * 0.05 + buzz, sl); pos.x *= 1 - sl; pos.z = lerp(pos.z, 0.10, sl) }
     // 换到另一个步伐时刻时，骨盆从原来的姿态滑过去，不跳变
     const pel = tq.clone().multiply(D.Pelvis), J = this.join; if (splice && J.p) { J.dq.copy(J.q).multiply(pel.clone().invert()); J.dp.copy(J.p).sub(pos) }
@@ -212,6 +215,10 @@ export class Character {
       if (sl > 0.01) {                                       // 滑铲：前腿伸直，脚跟蹭地、脚尖翘起；后腿屈膝压在身下，快停时收腿准备起身
         const front = sx === ld, p = front ? V(sx * 0.10, 0.095 + buzz * 0.6, 0.86 - late * 0.22) : V(sx * 0.17, 0.10, 0.12 - late * 0.10); a.lerp(p.applyQuaternion(turn), sl); knee.lerp((front ? V(sx * 0.30, 1, 0.1) : V(sx, 0.22, 0.75)).applyQuaternion(turn), sl)
         const tilt = turn.clone().multiply(Q().setFromAxisAngle(X, front ? -0.62 + late * 0.3 : 0.9)).multiply(Q().setFromAxisAngle(Z, sx * (front ? 0.12 : 0.5))); g.D.slerp(tilt, sl); g.T.slerp(tilt, sl)
+      }
+      if (ku > 0.01) {                                       // 跪姿：左脚踩在前面，右膝着地、脚尖撑在后面
+        const front = sx > 0; a.lerp(V(sx * 0.15, front ? 0.095 : 0.12, front ? 0.24 : -0.42).applyQuaternion(turn), ku); knee.lerp(V(front ? 0.35 : -0.25, front ? 1 : -0.75, front ? 0.6 : 0.8).applyQuaternion(turn), ku)
+        const q = turn.clone().multiply(Q().setFromAxisAngle(Y, sx * 0.12)); if (!front) q.multiply(Q().setFromAxisAngle(X, 0.95)); g.D.slerp(q, ku); g.T.slerp(front ? q : turn, ku)
       }
       if (cl > 0.01) {                                       // 攀爬：一条腿先跨上去，另一条腿蹬墙
         const lead = sx < 0, c = Math.sin(clamp(lead ? ck * 1.25 : ck * 1.25 - 0.35, 0, 1) * Math.PI), p = V(sx * 0.12, 0.12 + c * (lead ? lerp(0.52, 0.32, hp) : lerp(0.34, 0.26, hp)), 0.02 + c * (lead ? lerp(0.30, 0.52, hp) : lerp(0.05, 0.22, hp))).applyQuaternion(turn); a.lerp(p, cl); g.D.slerp(turn.clone().multiply(Q().setFromAxisAngle(X, 0.45 * (1 - c))), cl); g.T.slerp(g.D, cl)
@@ -234,16 +241,17 @@ export class Character {
     this.beat = damp(this.beat, clamp((feet.L.b.z - feet.R.b.z) / 0.9, -1, 1) * this.lean, 24, dt)
     // 上半身：侧身据枪，跟随俯仰
     const kf = this.L.knife ? this._knife(s, dt) : null
-    const pitch = s.pitch + this.kick * 0.03, blade = kf ? (-0.30 + kf.twist) * (1 - dash * 0.6 - cl * 0.5) : -0.52 * (1 - dash * 0.75 - cl * 0.5)
+    const pitch = s.pitch + this.kick * 0.03, blade = (kf ? (-0.30 + kf.twist) * (1 - dash * 0.6 - cl * 0.5) : -0.52 * (1 - dash * 0.75 - cl * 0.5)) * (1 - ku * 0.85)
     const up = (y, p, r = 0) => Q().setFromAxisAngle(Y, y).multiply(Q().setFromAxisAngle(X, p)).multiply(Q().setFromAxisAngle(Z, r))
-    const kn = this.knock, breath = Math.sin(time * 1.7) * 0.012, tilt = 0.1 + this.lean * 0.12 + cr * 0.2 + this.sway.z * 0.8 + this.lo * 0.14 * (1 - cl) + dash * 0.10 - sl * (0.56 - late * 0.30) + kn.p + cl * Math.sin(ck * Math.PI) * 0.45 + hp * 0.5 + (kf ? 0.06 + kf.reach * 1.4 : 0), fl = this.flinch * 0.10, roll = this.sway.x * 0.9 + Math.sin(this.t * 0.55 + this.idleK) * 0.012 * (1 - this.lean) - sl * 0.10 + kn.r
+    const kn = this.knock, breath = Math.sin(time * 1.7) * 0.012, tilt = 0.1 + this.lean * 0.12 + cr * 0.2 + this.sway.z * 0.8 + this.lo * 0.14 * (1 - cl) + dash * 0.10 - sl * (0.56 - late * 0.30) + kn.p + cl * Math.sin(ck * Math.PI) * 0.45 + hp * 0.5 + ku * (0.22 + dn * 0.92) + (kf ? 0.06 + kf.reach * 1.4 : 0), fl = this.flinch * 0.10, roll = this.sway.x * 0.9 + Math.sin(this.t * 0.55 + this.idleK) * 0.012 * (1 - this.lean) - sl * 0.10 + kn.r
     // 肩膀跟着步子摆：据枪时只留一点，跑起来放开；头尽量保持稳定
     const swing = (moving ? 1 : 0.4) * this.lean * lerp(0.30, 1, Math.max(this.lo, dash)) * (1 - sl) * (1 - cl), W = ONE.clone().slerp(tq.clone().multiply(wave).multiply(yq(-this.dir)), swing), Wh = ONE.clone().slerp(W, 0.55), We = ONE.clone().slerp(W, 0.18), wv = (q, e) => e.clone().multiply(q)
+    const bow = ku * (0.42 + dn * 0.30)      // 低头看着手里的活
     R.setD('Spine', Q().copy(R.by.Spine.D).slerp(up(blade * 0.4 + this.dir * 0.35, tilt * 0.6, roll * 0.5), 0.6))
-    R.setD('Spine1', wv(up(blade * 0.8 + this.dir * 0.12 + kn.y * 0.6, tilt - pitch * 0.35 + breath - fl, roll), Wh))
-    R.setD('Spine2', wv(up(blade + kn.y, tilt - pitch * 0.6 - fl, roll), W))
-    R.setD('Neck', wv(up(blade * 0.35 + kn.y * 0.4, 0.16 - pitch * 0.8 - fl * 0.5 + kn.p * 0.8), Wh))
-    if (s.gaze) { R.setD('Neck', up(s.gaze[0] * 0.45, 0.10 + s.gaze[1] * 0.4)); R.setD('Head', up(s.gaze[0], s.gaze[1])) } else R.setD('Head', wv(up(-0.05, 0.1 - pitch - fl * 2 - this.lo * 0.04 + sl * 0.10 + kn.p * 1.1, -0.14 - roll * 0.6 + kn.r * 0.9), We))
+    R.setD('Spine1', wv(up(blade * 0.8 + this.dir * 0.12 + kn.y * 0.6, tilt - pitch * 0.35 * (1 - ku) + breath - fl, roll), Wh))
+    R.setD('Spine2', wv(up(blade + kn.y, tilt - pitch * 0.6 * (1 - ku) - fl, roll), W))
+    R.setD('Neck', wv(up(blade * 0.35 + kn.y * 0.4, 0.16 + bow * 0.8 - pitch * 0.8 * (1 - ku) - fl * 0.5 + kn.p * 0.8), Wh))
+    if (s.gaze) { R.setD('Neck', up(s.gaze[0] * 0.45, 0.10 + s.gaze[1] * 0.4)); R.setD('Head', up(s.gaze[0], s.gaze[1])) } else R.setD('Head', wv(up(-0.05, 0.1 + bow - pitch * (1 - ku) - fl * 2 - this.lo * 0.04 + sl * 0.10 + kn.p * 1.1, -0.14 - roll * 0.6 + kn.r * 0.9), We))
     R.setD('LClavicle', wv(up(blade * 0.8, tilt - pitch * 0.6, 0.06), W)); R.setD('RClavicle', wv(up(blade * 0.9, tilt - pitch * 0.6, -0.04), W))
     R.fk()
     if (kf) return this._stab(s, kf, pitch, Wh, dash, cl, ck)
@@ -268,7 +276,28 @@ export class Character {
     const q = s.reloadT > 0 ? Math.sin(clamp(w.shell ? 1 - s.reloadT / w.shell.each : (w.reload - s.reloadT) / w.reloadCommit, 0, 1) * Math.PI) : 0
     const hold = q > 0 ? mixPose(this.support, this.magHand, Math.min(1, q * 1.6)) : this.support, pole = V(0.55, -0.85, 0.1)
     if ((dash > 0.02 && s.reloadT <= 0) || (cl > 0.02 && s.climb)) this._free(s, R, M, dash, cl, ck, beat, hold, pole); else R.hand('L', hold, M, pole)
-    R.write()
+    if (!this._work(s)) R.write()
+  }
+  /* 装包、拆包时的手：装包捧着 C4 按键盘再放到地上；拆包把枪甩到背后，双手伸向地上的包 */
+  _work(s) {
+    const k = this.ku, R = this.rig, was = this.busyK; if (s.use) { this.busyK = s.use.k; this.useT = s.use.t; this.bag = s.work || null }
+    const kind = this.busyK; if (this.tool) this.tool.visible = kind === 'defuse' && k > 0.25; if (k < 0.01 || !kind) { if (was && !s.use) { this.busyK = null; this.gun.visible = true } return false }
+    R.fk(); const none = new THREE.Matrix4(), t = this.useT, hr = R.held('R', kind === 'plant' ? HANDS.type : HANDS.tool), hl = R.held('L', kind === 'plant' ? POSES.carry : HANDS.press), spin = yq(Math.PI), to = (q, M) => { const m = Q().setFromRotationMatrix(M); return { ...q, p: V(...q.p).applyMatrix4(M).toArray(), f: V(...q.f).applyQuaternion(m).toArray(), n: V(...q.n).applyQuaternion(m).toArray() } }
+    if (kind === 'plant') {
+      const a = planting(t), M = new THREE.Matrix4().compose(V(0, lerp(0.44, 0.046, a.down) - a.hit * 0.004, lerp(0.40, 0.48, a.down)), spin.multiply(Q().setFromAxisAngle(X, 0.55 * (1 - a.down))), ONE3), G = this.gun.matrix.clone(); blend(G, M, k)
+      if (this.L.prop) this.gun.matrix.copy(G); this.gun.matrixWorldNeedsUpdate = true
+      let r = mixPose({ ...POSES.grip, ...LOOK.c4.grip }, R.poke('R', HANDS.type, a.tip), a.type), l = POSES.carry; if (a.off) { r = { ...r, p: [r.p[0] + 0.05 * a.off, r.p[1] + 0.10 * a.off, r.p[2] + 0.08 * a.off] }; l = { ...l, p: [l.p[0] - 0.05 * a.off, l.p[1] + 0.10 * a.off, l.p[2] + 0.08 * a.off] } }
+      R.hand('R', hr, none, V(-0.9, -0.5, -0.3), to(r, M), k); R.hand('L', hl, none, V(0.9, -0.5, -0.3), to(l, M), k)
+    } else {
+      if (!this.tool) { this.tool = cutters(); this.tool.matrixAutoUpdate = false; this.tool.traverse((o) => { if (o.isMesh) { o.material = patch(o.material.clone(), 'probe', { taps: 1, probe: this.probe, spec: 1.4 }); if (this.self) { o.visible = false; o.userData.shadowOnly = true } } }); this.root.add(this.tool) }
+      // 包在自己身前哪里：够不着时手停在够得着的地方，朝着它
+      const a = defusing(t), B = this.bag, ry = -this.root.rotation.y, c = B ? V(...B.pos).sub(this.root.position).applyAxisAngle(Y, ry) : V(0, 0, 0.5), d = Math.hypot(c.x, c.z) || 1, ang = clamp(Math.atan2(c.x, c.z), -0.7, 0.7), l0 = clamp(d, 0.40, 0.56); const o = V(Math.sin(ang) * l0, clamp(c.y, -0.1, 0.3) + 0.0435, Math.cos(ang) * l0), q = yq(ry + (B?.yaw || 0)), at = (v) => v.clone().applyQuaternion(q).add(o)
+      const face = new THREE.Matrix4().makeRotationFromQuaternion(yq(Math.PI)), mir = (h) => { const p = to(h, face); return p }
+      let r = mir(HANDS.tool); r = gripTool(twist(r, Math.sin((a.turn % 1) * Math.PI) * 0.9), at(a.at)); const l = R.poke('L', mir(HANDS.press), at(V(0, 0.056, 0)).add(V(0.05, 0.004, -0.03)))
+      R.hand('R', hr, none, V(-0.9, -0.4, -0.3), r, k); R.hand('L', hl, none, V(0.9, -0.4, -0.3), l, k); toolAt(r, this.tool.matrix); this.tool.open(1 - a.bite); this.tool.matrixWorldNeedsUpdate = true
+      const S = R.by.Spine2, bk = new THREE.Matrix4().compose(V(0.02, 0.02, -0.20).applyQuaternion(S.D).add(S.p), S.D.clone().multiply(Q().setFromEuler(new THREE.Euler(0, Math.PI / 2, 0.95 + Math.PI / 2, 'YZX'))), ONE3); if (this.L.knife || this.L.prop) this.gun.visible = k < 0.4; else blend(this.gun.matrix, bk, k); this.gun.matrixWorldNeedsUpdate = true
+    }
+    R.write(); return true
   }
   /* 刀的姿态：平时护在胸前，挥出去时和第一人称是同一套动作 */
   _knife(s, dt) {
@@ -286,7 +315,7 @@ export class Character {
     R.hand('R', this.grip, M, V(-0.75, -0.75, -0.1))
     const f = [-0.30, 0.62, 0.72], n = [-0.80, -0.35, -0.10], hold = { ...POSES.guard, p: at(V(...kf.l)).toArray(), f: V(...f).applyQuaternion(tip).toArray(), n }, ID4 = new THREE.Matrix4(), pole = V(0.55, -0.85, 0.1)
     if (run > 0.02 || (cl > 0.02 && s.climb)) this._free(s, R, ID4, run, cl, ck, beat, hold, pole); else R.hand('L', hold, ID4, pole)
-    R.write()
+    if (!this._work(s)) R.write()
   }
   /* 空出来的左手：冲刺时前后摆臂，攀爬时撑住边沿 */
   _free(s, R, M, dash, cl, ck, beat, hold, pole) {
