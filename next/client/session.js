@@ -54,7 +54,8 @@ export class LocalSession {
         const q = this.state.players[e.id - 1].prev; q.recP -= e.p; q.recY -= e.y; q.pitch += e.p * RAD; q.yaw = wrap(q.yaw + e.y * RAD)
         if (e.id === 1) settle?.(e.p * RAD, e.y * RAD)
       }
-      if (this.teams) for (const e of ev) if (e.t === 'kill') this.teams.forEach((t) => t.event(e))
+      if (this.teams) for (const e of ev) if (e.t === 'kill' || e.t === 'say') this.teams.forEach((t) => t.event(e))
+      this.teams?.forEach((t) => { for (const q of t.talk.splice(0)) ev.push({ t: 'reply', id: q.id, k: q.k, at: q.at, n: typeof q.n === 'number' ? q.n : undefined, item: typeof q.n === 'string' ? q.n : undefined }) })      // 队友说的话，两队都有，画面那边按队伍过滤
       for (const e of ev) for (const [i, b] of this.bots.entries()) {
         if (e.id === i + 2 || (this.teams && this.state.players[i + 1].team === this.state.players[e.id - 1]?.team)) continue      // 队友的动静不用管
         if (e.t === 'shot') b.hear(e.from, WEAPONS[e.gun].loud); else if (e.t === 'step' && e.loud) b.hear(e.pos, 11); else if (e.t === 'land') b.hear(e.pos, 9)

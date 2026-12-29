@@ -17,6 +17,8 @@ export const PRICE = {
   l7: 950, m91: 2400, x50: 4700, s20: 5000, h2: 1600, h6: 3200, light: 400, heavy: 1000,
 }
 export const ARMOR = { light: 25, heavy: 50 }
+/* 快捷消息有哪些 */
+export const SAY = ['go', 'a', 'b', 'follow', 'hold', 'back', 'help', 'wait', 'enemy', 'quiet', 'bag', 'gun', 'save', 'free', 'nice', 'thanks', 'sorry', 'yes', 'no']
 export const NAKED = [null, 'p9']
 /* 这回合输了、又什么都没留下，下回合至少有多少钱 */
 export const nextMin = (state, p) => Math.min(RULES.cap, p.money + RULES.loss[Math.min(state.rd.loss[p.team], RULES.loss.length - 1)])
@@ -126,7 +128,7 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
     const d = [-Math.sin(p.yaw), 0, -Math.cos(p.yaw)], o = [p.pos[0], p.pos[1] + 1, p.pos[2]], l = Math.max(0, Math.min(far, world.raycast(o, d, far + 0.4).t - 0.35)), x = o[0] + d[0] * l, z = o[2] + d[2] * l
     const y = world.groundAt(x, z, p.pos[1] + 1, 0.1); return y < p.pos[1] - 4 ? [...p.pos] : [x, y, z]
   }
-  function leave(p, gun, mag, far) { const g = { uid: rd.uid++, gun, mag, pos: throwTo(p, far), from: p.id, wait: 0.7 }; rd.drops.push(g); if (rd.drops.length > 24) rd.drops.shift(); return g }
+  function leave(p, gun, mag, far) { const g = { uid: rd.uid++, gun, mag, pos: throwTo(p, far), from: p.id, wait: 0.7, age: 0 }; rd.drops.push(g); if (rd.drops.length > 24) rd.drops.shift(); return g }
   /* 丢掉手里拿的那一件：主武器、手枪或炸弹；刀丢不掉 */
   function drop(p, ev) {
     const k = p.cur; if (p.use) return
@@ -144,8 +146,8 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
     equip(p, g.gun, g.mag); ev.push({ t: 'take', id: p.id, gun: g.gun })
   }
 
-  /* 旁边有真人队友时，AI 不跟他抢地上的枪 */
-  const wanted = (p, g) => state.players.some((q) => q !== p && !q.isBot && q.alive && q.team === p.team && far(q, g) < 5)
+  /* 真人队友就在枪旁边、而且更近：让他先挑几秒。他已经有主武器、又站着不拿，就不等了 */
+  const wanted = (p, g) => g.age < (g.from && state.players.find((q) => q.id === g.from)?.team === p.team ? 9 : 5) && state.players.some((q) => q !== p && !q.isBot && q.alive && q.team === p.team && far(q, g) < (q.load[0] ? 2.5 : 5) && far(q, g) < far(p, g))
 
   /* 够得着的枪：脚边的，或者两米多以内正看着的 */
   function reachable(p) {
@@ -166,16 +168,10 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
     const B = rd.bomb; if (B.st !== 'loose' || !isAtk(state, p) || Math.abs(p.pos[1] - B.pos[1]) > 1.5) return false; const l = Math.hypot(p.pos[0] - B.pos[0], p.pos[2] - B.pos[2]); if (l < RULES.grab) return true
     const e = [p.pos[0], p.pos[1] + BODY.eyeStand, p.pos[2]], d = [B.pos[0] - e[0], B.pos[1] + 0.12 - e[1], B.pos[2] - e[2]], n = Math.hypot(...d); return n < 3.1 && (-Math.sin(p.yaw) * Math.cos(p.pitch) * d[0] + Math.sin(p.pitch) * d[1] - Math.cos(p.yaw) * Math.cos(p.pitch) * d[2]) / n > 0.94 && world.raycast(e, d.map((v) => v / n), n).t > n - 0.25
   }
-  /* 炸弹归谁拿：真人说「你们拿」或「给我」 */
-  function bagOrder(p, ev) {
-    if (!isAtk(state, p) || !['loose', 'held'].includes(rd.bomb.st)) return
-    if (carries(p)) lay(p, ev); const own = rd.bomb.st === 'held'; rd.bag[p.team] = { k: own ? 'me' : 'ai', by: p.id }; ev.push({ t: 'order', id: p.id, k: own ? 'bagme' : 'bagai' })
-  }
-
   /* 每个活着的玩家每个 tick 一次；返回 true 表示正忙着装弹或拆弹，不能走也不能开枪 */
   function act(p, c, ev) {
     if (c.ready) p.ready = !p.ready
-    if (c.order === 'bag') bagOrder(p, ev); else if (c.order !== undefined) { rd.order[p.team] = c.order ? { k: c.order, by: p.id, at: state.tick, pos: [...p.pos] } : null; ev.push({ t: 'order', id: p.id, k: c.order }) }
+    if (c.say && SAY.includes(c.say.k) && state.tick - (p.said ?? -99) > 20) { p.said = state.tick; if (c.say.k === 'bag' && carries(p)) { lay(p, ev); rd.bag[p.team] = { k: 'ai', by: p.id } } ev.push({ t: 'say', id: p.id, k: c.say.k, at: c.say.at }) }      // 快捷消息：队友怎么反应在 tactics.js
     if (c.buy) buy(p, c.buy, ev)
     const b = c.buttons, use = !!(b & BTN.USE), press = use && !p.useHeld, tap = !use && p.useHeld && p.useT < 0.25, B = rd.bomb; p.useT = use ? (press ? 0 : p.useT + DT) : p.useT || 0; p.useHeld = use
     if (b & BTN.DROP && !p.dropHeld) drop(p, ev); p.dropHeld = !!(b & BTN.DROP)
@@ -219,7 +215,7 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
   function tick(ev) {
     if (!rd.n) return begin(ev)
     state.phaseT = Math.max(0, state.phaseT - DT)
-    for (const g of rd.drops) if (g.wait > 0) g.wait -= DT
+    for (const g of rd.drops) { g.age += DT; if (g.wait > 0) g.wait -= DT }
     const B = rd.bomb, D = 1 - rd.atk; if (B.wait > 0) B.wait -= DT
     if (B.st === 'held') { const c = state.players.find((p) => p.id === B.id); if (c?.alive) B.pos = [...c.pos]; else { B.st = 'loose'; B.id = 0; B.pos = [B.pos[0], Math.max(-1, world.groundAt(B.pos[0], B.pos[2], B.pos[1] + 0.5, 0.1)), B.pos[2]]; ev.push({ t: 'bombdrop', id: 0, pos: B.pos }) } }
     if (state.phase === 'buy') {
