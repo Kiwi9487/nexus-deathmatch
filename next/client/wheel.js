@@ -69,7 +69,7 @@ export class Wheel {
   }
   _show() {
     const n = this.pick, t = document.body.classList.contains('touch'); this.cut.forEach((p, i) => p.classList.toggle('on', i === n)); [...this.lab.children].forEach((e, i) => e.classList.toggle('on', i === n)); this.el.classList.toggle('sel', n >= 0)
-    this.foot.firstChild.textContent = label(n >= 0 ? 'send' : t ? 'noneT' : 'none'); this.foot.lastChild.innerHTML = `<i class="${this.page ? '' : 'on'}"></i><i class="${this.page ? 'on' : ''}"></i>${label('page')}`
+    this.foot.firstChild.textContent = label(n >= 0 ? 'send' : t ? 'noneT' : 'none'); this.foot.lastChild.innerHTML = `<i class="${this.page ? '' : 'on'}"></i><i class="${this.page ? 'on' : ''}"></i><em>${label(t ? 'pageT' : 'page')}</em>`
   }
   /* 松开：返回选中的键，没选就是 null */
   release() { const k = this.pick >= 0 ? this.keys[this.pick] : null; this.close(); return k }

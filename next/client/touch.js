@@ -15,6 +15,7 @@ const CLUSTER = ['fire', 'aim', 'jump', 'crouch', 'reload', 'swap']
 // 仅在主输入是触屏时启用，带触屏的笔记本仍用键鼠
 const coarse = () => matchMedia('(pointer: coarse)').matches || (!matchMedia('(pointer: fine)').matches && navigator.maxTouchPoints > 0)
 
+const ZONES = ['move', 'look']                         // 在空处轻点一下算 tap，圆盘用它换一组
 const fingers = new Map(), fresh = new Set(), dirs = new Set()
 let game, player, root, base, knob, live = false, lit = {}
 
@@ -37,7 +38,7 @@ function down(e) {
   e.preventDefault()
   if (act === 'pause') return game.pause()
   if (act === 'move' && [...fingers.values()].some((f) => f.act === 'move')) return
-  const f = { act, x: e.clientX, y: e.clientY, look: act === 'look', wait: CLUSTER.includes(act) }
+  const f = { act, x: e.clientX, y: e.clientY, look: act === 'look', wait: CLUSTER.includes(act), t: e.timeStamp, x0: e.clientX, y0: e.clientY }
   fingers.set(e.pointerId, f); fresh.add(act); if (act === 'move') stick(f, f.x, f.y)
 }
 function move(e) {
@@ -54,7 +55,7 @@ export const touch = {
   init(o) {
     game = o.game; player = o.player; this.enabled = coarse(); if (!this.enabled) return
     document.body.classList.add('touch'); input.enableTouch(); root = document.getElementById('touch-ui'); this.build()
-    root.addEventListener('pointerdown', down); addEventListener('pointermove', move); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => drop(e.pointerId))
+    root.addEventListener('pointerdown', down); addEventListener('pointermove', move); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, (e) => { const f = fingers.get(e.pointerId); if (n === 'pointerup' && ZONES.includes(f?.act) && e.timeStamp - f.t < 260 && Math.hypot(e.clientX - f.x0, e.clientY - f.y0) < 14) fresh.add('tap'); drop(e.pointerId) })
     root.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault() }, { passive: false })      // 不让浏览器弹出放大镜、选字，也不会在松手时误点到刚打开的面板
     addEventListener('nexus-language-change', () => this.build())
   },

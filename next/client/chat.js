@@ -24,7 +24,7 @@ export class Chat {
     if (!W.on) { if (!keys.hit('chat')) return false; this.aimAt = this._aim(); W.open(st, me); input.consumeLook(); touch.slide.x = touch.slide.y = 0; this._tick(0.35, 1.2); return true }
     if (!touch.enabled && (keys.hit('fire') || keys.hit('aim'))) { W.close(); return false }                                        // 突然要打，圆盘立刻让开
     if (!keys.on('chat')) { const k = W.release(); if (k) this.send(k); input.consumeLook(); return true }
-    if (keys.hit('swap') || (touch.enabled && touch.hit('look'))) { W.turn(); this._tick(0.35, 1.2) }
+    if (keys.hit('swap') || (touch.enabled && touch.hit('tap'))) { W.turn(); this._tick(0.35, 1.2) }
     const l = input.consumeLook(), { dx, dy } = touch.enabled ? { dx: touch.slide.x * 1.6, dy: touch.slide.y * 1.6 } : l; touch.slide.x = touch.slide.y = 0
     if (W.move(dx, dy)) this._tick(0.22, 1.7); return true
   }
