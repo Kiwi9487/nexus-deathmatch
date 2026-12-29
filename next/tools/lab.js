@@ -38,7 +38,7 @@ window.mv = () => {
 
 window.capture = (at = [4.5, 2.2, 1.5]) => {
   const r = st.r, rt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(0.1, 700, rt); cc.position.set(...at)
-  r.autoClear = true; cc.update(r, st.scene)
+  st.map.traverse((o) => { if (o.userData.vista) o.visible = true }); r.autoClear = true; cc.update(r, st.scene)
   const W = 512, H = 256, o = new THREE.WebGLRenderTarget(W, H), m = new THREE.ShaderMaterial({ uniforms: { t: { value: rt.texture } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: 'varying vec2 v; uniform samplerCube t; void main(){ float a = (v.x - 0.5) * 6.2831853, b = (v.y - 0.5) * 3.14159265; vec3 d = vec3(cos(a) * cos(b), sin(b), sin(a) * cos(b)); gl_FragColor = vec4(sqrt(clamp(textureLod(t, d, 0.5).rgb / ' + ENV_MAX.toFixed(1) + ', 0.0, 1.0)), 1.0); }' })
   const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m)); r.setRenderTarget(o); r.render(s, new THREE.Camera()); const px = new Uint8Array(W * H * 4); r.readRenderTargetPixels(o, 0, 0, W, H, px); r.setRenderTarget(null); r.autoClear = false
