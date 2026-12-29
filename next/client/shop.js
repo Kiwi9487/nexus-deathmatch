@@ -7,7 +7,7 @@ import { b } from './bomb-text.js'
 import { s } from './strings.js'
 
 const COLS = [['sidearm'], ['smg', 'shotgun'], ['rifle'], ['sniper', 'heavy']]
-const cash = (n) => '$' + n.toLocaleString('en-US').replace(',', ' ')
+const cash = (n) => '$' + n.toLocaleString('en-US').replace(',', '\u00a0')
 const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
 const touchy = () => document.body.classList.contains('touch')
 
@@ -31,7 +31,7 @@ export class Shop {
     this._set('wall', [me.money, me.load, me.armor, me.bag.map((x) => x.item), me.ask, lang].join('|'), () => {
       const card = (id, name, icon, has, price, can) => { const n = own(id); return `<button data-do="shop:${id}" class="${has ? 'on' : ''}${n ? ' new' : ''}${!has && !can ? ' poor' : ''}${me.ask === id ? ' ask' : ''}">${icon}<b>${name}</b><span>${has && !n ? b('owned') : price ? cash(price) : b('free')}</span>${n ? `<em>${b(touchy() ? 'sellT' : 'sell')}</em>` : me.ask === id ? `<em>${b('asked')}</em>` : ''}</button>` }
       const guns = (cls) => `<h3>${s(cls)}</h3>${Object.keys(WEAPONS).filter((g) => WEAPONS[g].cls === cls && g in PRICE).sort((x, y) => PRICE[x] - PRICE[y]).map((g) => { const k = WEAPONS[g].slot; return card(g, WEAPONS[g].name, this.o.gun(g), me.load[k] === g, PRICE[g], me.money + back(k) >= PRICE[g]) }).join('')}`
-      const armor = ['light', 'heavy'].map((k) => card(k, b(k), `<i class="plate">${this.o.plate[k]}</i>`, me.armor >= ARMOR[k] && (k === 'heavy' || me.armor < ARMOR.heavy), PRICE[k], me.money + back(undefined) >= PRICE[k])).join('')
+      const armor = ['light', 'heavy'].map((k) => card(k, b(k + '_'), `<i class="plate">${this.o.plate[k]}</i>`, me.armor >= ARMOR[k] && (k === 'heavy' || me.armor < ARMOR.heavy), PRICE[k], me.money + back(undefined) >= PRICE[k])).join('')
       E.wall.innerHTML = COLS.map((c, i) => `<section class="c${i}">${c.map(guns).join('')}</section>`).join('') + `<section class="c4"><h3>${b('armor')}</h3>${armor}</section>`; this._hot(true)
     })
     this._set('mates', [mates.map((p) => [p.money, p.load, p.armor, p.ask, p.ask && me.money >= PRICE[p.ask]]), lang].join('|'), () => {
