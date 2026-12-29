@@ -42,13 +42,16 @@ const COUNT = { zh: ['好几', '', '两', '三', '四', '五'], en: ['Several', 
 export const tongue = () => (V[settings.lang] ? settings.lang : 'en')
 export const label = (k) => L[tongue()][k] || k
 const fill = (t, v) => t.replace(/\{(\w+)\}/g, (_, k) => v[k] ?? '')
+/* 随机挑一种说法，但不重复最近说过的，免得两个队友接连说出同一句 */
+const last = {}
+function pick(k, n) { const old = last[k] ||= [], left = [...Array(n).keys()].filter((i) => !old.includes(i)), i = left[Math.floor(Math.random() * left.length)]; old.push(i); if (old.length >= Math.min(n, 3)) old.shift(); return i }
 /* 一条消息说成什么：返回 { text 左侧显示的字, clip 语音名, spare 没有那段语音时改放哪段 }。
  * site 是 A 或 B；zone 是其他地方的编号，place 是它的名字；n 是人数，gun 是枪名 */
 export function phrase(k, { site, zone, place, n, gun } = {}) {
   const l = tongue(), key = k === 'help' && (site || zone) ? 'help@' : k; if (!V[l][key]) return null
-  const c = key === 'many' ? (COUNT[l][n] ? n : 0) : '', any = V[l][key + '*'], at = zone && place, pick = (list) => Math.floor(Math.random() * list.length)
+  const c = key === 'many' ? (COUNT[l][n] ? n : 0) : '', any = V[l][key + '*'], at = zone && place
   if (at && V[l][key + '@']) return { text: fill(V[l][key + '@'][0], { at: place }), clip: `${key}@${zone}/0`, spare: `${key}${c}*/0` }
-  const form = any && !site ? key + '*' : key, list = V[l][form], i = pick(list); let text = fill(list[i], { at: site, c: COUNT[l][c] })
+  const form = any && !site ? key + '*' : key, list = V[l][form], i = pick(form, list.length); let text = fill(list[i], { at: site, c: COUNT[l][c] })
   if (at && PLACE[l][key]) text = fill(PLACE[l][key], { at: place }); if (gun && ARM[l][k]) text = fill(ARM[l][k], { g: gun })
   return { text, clip: `${key}${any && site ? site : ''}${c}${any && !site ? '*' : ''}/${i}` }
 }
