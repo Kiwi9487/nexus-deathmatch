@@ -2,7 +2,8 @@
  * 只知道这一队看见和听见的事；单个 AI 怎么走路、怎么开枪仍然在 bot.js。
  * bot 每个 tick 问一次 job(p)，得到「去哪、朝哪看、到了做什么」。 */
 import { DT } from './constants.js'
-import { ARMOR, PRICE, RULES, isAtk, total } from './rounds.js'
+import { FULL, KEEP, suggest } from './economy.js'
+import { ARMOR, PRICE, RULES, isAtk } from './rounds.js'
 import { WEAPONS } from './weapons.js'
 import { clamp, rand } from './math.js'
 
@@ -32,7 +33,7 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
 
   let round = 0, N = 0, now = 0, site = 'A', style = 'default', stage = 'go', since = 0, jobs = {}, intel = {}, wins = { A: 1, B: 1 }, quiet = 0, said = {}, seenBomb = null, noisy = 0, planAt = 0, decided = false, lost = 0, won = null, setup = '', calls = {}, porter = 0, porterAt = 0, begged = {}
   const mood = {}, fav = {}
-  let todo = [], tips = [], heard = {}, hush = false, thrift = 0
+  let todo = [], tips = [], heard = {}, hush = false, thrift = 0, mind = {}
   const talk = []
   const mates = () => state.players.filter((p) => p.team === team && p.alive), bots = () => mates().filter((p) => p.isBot), foes = () => state.players.filter((p) => p.team !== team && p.alive)
   const say = (p, k, v = {}, gap = 6) => { if (!p || now < quiet || now - (said[k + (v.at || '')] ?? -99) < gap) return; said[k + (v.at || '')] = now; quiet = now + 1.1; talk.push({ id: p.id, k, ...v }) }
@@ -69,7 +70,7 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   const QUICK = ['rush', 'burst'], ROAM = ['d212', 'd131', 'd311', 'loose'], hurtAt = {}      // hurtAt：前几回合在哪条线上开局就倒人，下回合少走
   function attack() {
     const men = bots(); if (rd.bomb.st === 'loose' && rd.bomb.fresh && !porter && men.length && !human()) porter = pick(men).id      // 全是 AI 的队伍自己定谁带包；有真人就等真人
-    const bag = rd.bomb.st === 'held' ? rd.bomb.id : porter, poor = men.reduce((a, p) => a + p.money, 0) / Math.max(1, men.length) < 1500, forced = ['A', 'B'].includes(rd.order[team]?.k)
+    const bag = rd.bomb.st === 'held' ? rd.bomb.id : porter, poor = ['eco', 'half'].includes(rd.kind?.[team]), forced = ['A', 'B'].includes(rd.order[team]?.k)
     style = rand(r) > S.plan ? draw({ loose: 3, rush: 2.5, burst: 1.5, d212: 2 }, style) : draw(forced ? { wrap: 4, flank: 2.5, center: 1.5, rush: 1.5 } : poor ? { rush: 2, burst: 2, flank: 2.5, d212: 2, wrap: 1.5 } : { d212: 4.5, d311: 2.5, d131: 1.6, wrap: 2.6, flank: 1.6, center: 1.1, fake: 2.2, rush: 1, burst: 0.7 }, style)
     const o = other(site), cool = (l) => [...shuffle(l)].sort((a, b) => (hurtAt[a] || 0) - (hurtAt[b] || 0)), [M, T] = cool(CENTER[site]), lanes = { S: SIDEWAY[site][0], M, T: T || M, O: SIDEWAY[o][0], N: cool(CENTER[o])[0] }
     for (const k in hurtAt) hurtAt[k] *= 0.6
@@ -381,19 +382,24 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   const GUN = { easy: ['nx4', 'p90', 's9', 'b5', 'kv7', 'a12', 'h2', 'f7', 'm91', 'h6'], normal: ['nx4', 'kv7', 'f7', 'kv7', 'nx4', 'g5', 'b5', 'p90'], hard: ['kv7', 'nx4', 'kv7', 'nx4', 'g5'], elite: ['kv7', 'kv7', 'nx4', 'kv7', 'nx4'] }[level], CHEAP = ['f7', 'b5', 's9', 'u45', 'm11', 'h2', 'g12'], SIDE = ['r44', 'm8', 'f18', 'e50', 's2']
   // fav：每个人有自己顺手的枪，不会全队买一样的
   /* 返回要买的东西，一次一样；没什么可买就是 null */
+  /* 每回合先看全队是什么局（economy.js），再按自己的水平去买。
+   * 菜鸟各买各的：有钱就想买最贵的，常忘了护甲；老手大多跟着队里走；高手和职业五个人步调一致，还会挑专门打省钱局的枪 */
   function shop(p) {
-    if (thrift && p.money < 6500 && rd.n !== 1) return null
-    const T = total(rd.first), last = rd.n === T / 2 || rd.n === T || rd.score.some((s) => s === rd.first - 1), pistol = rd.n === 1 || rd.n === T / 2 + 1, m = p.money, gun = p.load[0], has = gun ? PRICE[gun] : 0, mine = fav[p.id] ||= pick(GUN), taste = rand(r) < 0.7 ? mine : pick(GUN)
-    if (pistol) { if (p.bag.length) return null; const g = pick(SIDE); return rand(r) < 0.55 || PRICE[g] > m ? (p.armor < ARMOR.light ? 'light' : null) : g }
-    if (has >= 2000) return p.armor < 40 && m >= PRICE.heavy ? 'heavy' : p.armor < 20 && m >= PRICE.light ? 'light' : null
-    const next = m + RULES.loss[Math.min(rd.loss[team], 2)]
-    if (m >= 5900 && (p.id * 7 + rd.n) % 9 === 0 && level !== 'easy') return 'x50'
-    if (m >= PRICE[taste] + PRICE.light) return taste
-    if (last || (rd.loss[team] === 0 && m >= 1900) || next < 3300 || rand(r) > S.plan) { if (gun) return p.armor < 20 && m >= PRICE.light ? 'light' : null; for (const g of shuffle(CHEAP)) if (m >= PRICE[g] + PRICE.light) return g; return p.armor < 20 && m >= PRICE.light && last ? 'light' : p.load[1] === 'p9' && last && m >= 800 ? 'r44' : null }
-    return null
+    let m = mind[p.id]
+    if (m?.n !== rd.n) {
+      const k = rd.kind?.[team] || 'full', foe = rd.kind?.[1 - team], follow = k === 'pistol' || rand(r) < S.plan, own = p.money >= FULL ? 'full' : 'force', side = pick(SIDE), smg = pick(CHEAP); let rifle = rand(r) < 0.75 ? (fav[p.id] ||= pick(GUN)) : pick(GUN), kind = follow ? k : own
+      if (level === 'easy') { rifle = fav[p.id] ||= pick(GUN); if (rand(r) < 0.25) rifle = pick(GUN) } else if (kind === 'full' && p.money >= PRICE.x50 + PRICE.light && (p.id * 7 + rd.n) % 5 === 0 && !mates().some((q) => ['x50', 's20'].includes(q.load[0]))) rifle = 'x50'
+      else if (kind === 'full' && ['eco', 'bonus'].includes(foe) && S.save > 0.6 && rand(r) < 0.35) rifle = smg      // 对面没钱：便宜的近战枪更划算，丢了也不心疼
+      m = mind[p.id] = { n: rd.n, kind, o: { rifle, smg, side, more: true }, bare: level === 'easy' && rand(r) < 0.45, left: 3 }
+      if (follow && S.plan > 0.5 && !said.eco && ['eco', 'half', 'force', 'bonus', 'full'].includes(k) && rand(r) < 0.4) { said.eco = now; say(p, k === 'half' ? 'eco' : k === 'full' && rd.n > 3 && rand(r) < 0.5 ? 'fullbuy' : k === 'full' ? 'roger' : k, {}, 30) }
+    }
+    if (m.left-- <= 0) return null
+    const kind = thrift && rd.n !== 1 && p.money < 6500 ? 'eco' : m.kind, l = suggest(state, p, kind, m.o); return l.find((k) => !(m.bare && k in ARMOR) && !(k === m.last)) ? (m.last = l.find((k) => !(m.bare && k in ARMOR))) : null
   }
   /* 替队友买：有人开口要枪，自己买完还有富余就给他买。真人先，AI 之间也会互相帮 */
   function gift(p) {
+    // 全起的时候队里有人买不起：高手会自己掏钱给他补一把，不用等他开口
+    if (S.save > 0.6 && rd.kind?.[team] === 'full' && p.load[0] && p.armor && state.phaseT < 22) { const q = mates().find((m) => m !== p && m.isBot && m.alive && !(PRICE[m.load[0]] >= KEEP) && m.money < PRICE.nx4 && begged[m.id] !== 'ok'); if (q && p.money >= PRICE.nx4 + 1200) { begged[q.id] = 'ok'; return `give:${q.id}:${pick(['nx4', 'kv7'])}` } }
     for (const q of mates().filter((m) => m !== p && m.ask).sort((a, b) => a.isBot - b.isBot)) {
       const c = PRICE[q.ask]; if (begged[q.id] === q.ask + 'ok' || p.money - c < (p.load[0] || rd.n === 1 ? 0 : 2900) || (q.isBot && p.money - c < 1500)) continue
       begged[q.id] = q.ask + 'ok'; say(p, 'gift', { n: q.ask }, 0); return `give:${q.id}:${q.ask}`

@@ -84,7 +84,7 @@ export async function loadMap(id, layout, q, probes, onProgress) {
   sky.wrapT = THREE.ClampToEdgeWrapping
   const dome = buildSky(sky, view, q.post), far = hasVista(id) ? await loadVista(id, q, { get, texture, glb }, dome.material.uniforms, SKY, track) : null, group = buildMap(map.scene, defs, tex, lm, q, size, dome.material.uniforms, snowy, far && id)
   if (far) { group.add(far); group.userData.cull = far.userData.cull }
-  if (snowy) { for (const k in snowy) if (W[k]) W[k].value = snowy[k]; W.nsBox.value.set(1 / size[0], 1 / size[1]); W.nsPadC.value.set(...layout.snowy.pad); W.nsDoor.value.forEach((v, i) => v.set(...(layout.snowy.doors[i] || [0, 0, 0, 0]))); group.userData.snow = { envs: snowy.envs, ...layout.snowy } }
+  if (snowy) { for (const k in snowy) if (W[k]) W[k].value = snowy[k]; W.nsBox.value.set(1 / size[0], 1 / size[1]); W.nsPadC.value.set(...layout.snowy.pad); (layout.snowy.rooms || []).forEach(([box, paint, foot], i) => { W.nsRoom.value[i].set(...box); W.nsPaint.value[i].set(...paint); W.nsFoot.value[i] = foot }); W.nsDoor.value.forEach((v, i) => v.set(...(layout.snowy.doors[i] || [0, 0, 0, 0]))); group.userData.snow = { envs: snowy.envs, ...layout.snowy } }
   if (id === 'yard') { const u = new THREE.Mesh(new THREE.PlaneGeometry(size[0], size[1]).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0b0a09 })); u.position.y = -0.03; u.userData.noCast = true; group.add(u) }      // 垫住地砖之间的细缝
   probes.set(new Uint8Array(bytes), size, snowy ? Array.from({ length: size[0] * size[1] }, (_, i) => { const y = layout.floorAt(i % size[0] + 0.5, Math.floor(i / size[0]) + 0.5); return Number.isFinite(y) ? y + 1.9 : 1e9 }) : spawnY); setOpen(open, size)
   if (hasPlants(id)) { const f = plants(id, await (bush ||= glb('bush.glb')), q, probes); f.position.copy(group.position).negate(); group.add(f) }
@@ -110,7 +110,7 @@ const YARD = {
 }
 const GLASS = /windows_glass|facade_glass|camera_01_glass|^(station|veh)_glass/
 /* 雪山每种材质用哪一种着色，见 snow.js */
-const kindOf = (n) => n === 'snow_ground' ? 'ground' : n === 'snowcap' ? 'cap' : n === 'ice_floor' ? 'icefloor' : /^ice_/.test(n) ? 'ice' : n === 'rock_hill' ? 'hill' : n.startsWith('rk_') ? 'rock' : n === 'floor_conc' ? 'floor' : /^(decal|lamp|fabric)|_glass$/.test(n) ? '' : 'cover'
+const kindOf = (n) => n === 'snow_ground' ? 'ground' : n === 'snowcap' ? 'cap' : n === 'ice_floor' ? 'icefloor' : /^ice_/.test(n) ? 'ice' : n === 'rock_hill' ? 'hill' : n.startsWith('rk_') ? 'rock' : n === 'floor_conc' ? 'floor' : n === 'conc_panel' || n === 'conc_dark' ? 'wall' : /^(decal|lamp|fabric)|_glass$/.test(n) ? '' : 'cover'
 /* 有了远景以后，地图里原来那些平涂的远景和旧货轮就不要了：x、z 是地图角落为原点的坐标 */
 const OLD = {
   harbor: (n, x, y, z) => (x > 33.6 && z > 1.5) || (n === 'rubber' && x > 43 && z > -0.7 && y > 0.4 && y < 4.4),
