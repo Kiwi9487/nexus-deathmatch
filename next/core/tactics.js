@@ -273,7 +273,7 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   }
   function watch() {
     const men = loose(); if (!men.length) return
-    const load = { A: 0, B: 0 }; for (const i of known()) { const a = D2(i.pos, heart.A), b = D2(i.pos, heart.B); if (Math.min(a, b) < 34) load[a < b ? 'A' : 'B'] += i.bomb ? 2 : 1 }
+    const load = { A: 0, B: 0 }; for (const i of known()) { const a = D2(i.pos, heart.A), b = D2(i.pos, heart.B); if (Math.min(a, b) < 34) load[a < b ? 'A' : 'B'] += i.bomb ? 2 : i.soft ? 0.6 : 1 }
     for (const s of ['A', 'B']) {
       const n = calls[s] || 0, gap = now - (said['go' + s] ?? -99); if (load[s] < 2 || load[other(s)] >= load[s] || gap < 5 || n >= (load[s] >= 4 ? 3 : load[s] >= 3 ? 2 : 1)) continue
       said['go' + s] = now; if (rand(r) > 0.35 + S.plan * 0.55) continue                                  // 有时候会判断错，不理会
@@ -347,11 +347,15 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
     return best
   }
   /* 这一队最近看见的敌人，给小地图用 */
-  const seen = (age) => known(age).map((i) => ({ pos: i.pos, age: now - i.t }))
+  const seen = (age) => Object.entries(intel).filter(([, i]) => now - i.t < age).map(([id, i]) => ({ id: +id, pos: i.pos, age: now - i.t }))
+  /* 队友刚喊过的敌人位置：每个人听一次，听没听进去由他自己定 */
+  const ears = {}, news = (p, f) => { for (const id in intel) { const i = intel[id]; if (i.said && now - i.said < 2 && i.by !== p.id && ears[p.id + ':' + id] !== i.said) { ears[p.id + ':' + id] = i.said; f({ id: +id, pos: i.pos }) } } }
+  /* 听见脚步的人报给全队：只知道大概方位，不当成亲眼看见 */
+  const echo = (p, c) => { const q = intel[c.who]; if (!q || now - q.t > 2) intel[c.who] = { ...q, pos: [...c.pos], t: now, soft: true, by: p.id, said: rand(r) < S.plan * 0.6 ? now : q?.said } }
   /* 看见敌人：报给全队 */
   function spot(p, q) {
-    const old = intel[q.id], bomb = rd.bomb.st === 'held' && rd.bomb.id === q.id; intel[q.id] = { pos: [...q.pos], t: now, bomb }
-    if (old && now - old.t < 6) return
+    const old = intel[q.id], bomb = rd.bomb.st === 'held' && rd.bomb.id === q.id; intel[q.id] = { pos: [...q.pos], t: now, bomb, by: p.id, said: old && !old.soft && now - old.t < 6 ? old.said : now }
+    if (old && !old.soft && now - old.t < 6) return
     const z = zoneOf(q.pos), n = known(3).filter((i) => zoneOf(i.pos) === z).length; if (z) say(p, bomb ? 'bomb' : n > 1 ? 'many' : 'one', { at: z, n }, 5)
   }
   /* 队友倒下：凶手的大概位置全队都知道 */
@@ -360,7 +364,7 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
     if (e.t !== 'kill') return
     { const d = state.players.find((p) => p.id === e.id); if (d?.team === team) lost++; else if (d) won = [...d.pos] }
     { const j = jobs[e.by]; if (j?.k === 'hold' && j.there && rand(r) < S.plan * 0.7) j.until = Math.min(j.until, now - j.there + R(0.8, 3.5)) }      // 开过枪、位置暴露了：换个地方架
-    const v = state.players.find((p) => p.id === e.id), k = state.players.find((p) => p.id === e.by); if (v?.team === team && k && k.team !== team) { intel[k.id] = { pos: [...k.pos], t: now }; say(bots()[0], 'down', { at: zoneOf(v.pos) }, 7) }
+    const v = state.players.find((p) => p.id === e.id), k = state.players.find((p) => p.id === e.by); if (v?.team === team && k && k.team !== team) { intel[k.id] = { pos: [...k.pos], t: now, said: now }; say(bots()[0], 'down', { at: zoneOf(v.pos) }, 7) }
   }
 
   /* ---------- 买枪 ---------- */
@@ -390,5 +394,5 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   function wish(p) { if (p.load[0] || begged[p.id] || rd.n === 1) return null; begged[p.id] = 1; if (rand(r) > 0.4 + S.plan * 0.5 || !mates().some((q) => q !== p && q.money > 5200 && (q.load[0] || q.money > 7500))) return null; const g = pick(['nx4', 'kv7', 'f7']); say(p, 'need', { n: g }, 0); return 'ask:' + g }
   /* 追一个跑掉的敌人时，最多两个人去，其余的人守住自己的位置 */
   const chase = (p, at) => bots().filter((q) => q !== p && dist(q.pos, at) < dist(p.pos, at)).length < 2
-  return { tick, job, chase, loot, worth, seen, spot, event, shop, gift, wish, talk, get plan() { return { site, style, stage, jobs, intel } }, skill: S }
+  return { tick, job, chase, loot, worth, seen, news, echo, spot, event, shop, gift, wish, talk, get plan() { return { site, style, stage, jobs, intel } }, skill: S }
 }

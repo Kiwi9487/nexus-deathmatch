@@ -59,6 +59,10 @@ export const CLIMB = { reach: 2.0, min: 0.55, near: 0.2, over: 0.42, base: 0.26,
 export const HOP = { far: 1.9, tuck: 1.0, side: [0, 0.15, -0.15, 0.3, -0.3, 0.45, -0.45], per: 0.12, out: 3.2 }      // 翻过栏杆、窗台：far 是最远翻多深，tuck 是缩起身子要的净空，side 是瞄偏了左右挪多少
 
 
+/* 声音能传多远（米）。只有跑动、落地、换弹、开枪会被对手听见；静步和蹲走没有声音。AI 和画面、音效都用这一份。
+ * gun 是枪声距离相对 weapons.js 里 loud 的倍数 */
+export const SOUND = { step: 26, land: 22, slide: 24, reload: 9, plant: 12, defuse: 16, gun: 2 }
+
 export const AIM = {
   accurateSpeed: 0.27,   // 低于全速的这个比例算“已停稳”
   recoilCrouch: 0.88,

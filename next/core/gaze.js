@@ -63,7 +63,7 @@ export function createGaze(W, nav, r, L, self) {
     }
     if (at && t > 0) return at
     // 听到动静以后：准星放在那边的人最先会露出来的口子
-    if (danger && rand(r) < L.sense) { const m = mouth(p, danger); if (m) return set('mouth', m, R(0.35, 1)) }
+    if (danger && rand(r) < 0.55 + L.sense * 0.4) { const m = mouth(p, danger); if (m) return set('mouth', m, R(0.35, 1)) }
     if (blindT < 0) { blindT = R(9, 28); if (calm) { set('blank', null, R(...L.glance)); return null } }                     // 看一眼小地图：手停住，人还在往前走
     if (calm && !run && backT < 0) { backT = R(12, 34) / (0.4 + L.corner); const a = heading + Math.PI + R(-0.5, 0.5), o = eye(p); if (rand(r) < L.corner) return set('back', put(o, a, 8, p.pos[1]), R(0.45, 0.8)) }
     const k = rand(r)
