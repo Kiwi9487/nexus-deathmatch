@@ -5,12 +5,12 @@ const hash = (x, y) => { let n = Math.imul(x, 374761393) + Math.imul(y, 66826526
 const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v); const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1); return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1 }
 
 export const N = 128, SPAN = 2.1, CELL = SPAN / N
-const TILE = 4, H = 1 / 60, WALL = 1e4, VOID = -1e4
+const TILE = 4, H = 1 / 60, WALL = 1e4, VOID = -1e4, AWAKE = 6, STEP = [1, -1, N, -N, N + 1, N - 1, 1 - N, -1 - N]
 
 export class Flow {
-  constructor() { const n = N * N; this.h = new Float32Array(n); this.d = new Float32Array(n); this.g = new Float32Array(n); this.c = new Float32Array(n); this.body = new Float32Array(n); this.seen = new Uint8Array((N / TILE) ** 2); this.box = [0, 0, 0, 0] }
+  constructor() { const n = N * N; this.h = new Float32Array(n); this.d = new Float32Array(n); this.g = new Float32Array(n); this.c = new Float32Array(n); this.body = new Float32Array(n); this.seen = new Uint8Array((N / TILE) ** 2); this.live = new Uint8Array((N / TILE) ** 2); this.near = new Uint8Array((N / TILE) ** 2); this.box = [0, 0, 0, 0] }
   /* x、z：这块网格的中心；level(x, z)：那里的地面比中心高多少米，没有地面返回 null */
-  start(x, z, level) { this.h.fill(0); this.body.fill(0); this.seen.fill(0); this.x = x - SPAN / 2; this.z = z - SPAN / 2; this.level = level; this.top = new Map(); this.acc = 0; this.box = [N, N, 0, 0]; return this }
+  start(x, z, level) { this.h.fill(0); this.body.fill(0); this.seen.fill(0); this.live.fill(0); this.near.fill(0); this.x = x - SPAN / 2; this.z = z - SPAN / 2; this.level = level; this.top = new Map(); this.acc = 0; this.box = [N, N, 0, 0]; return this }
   at(x, z) { return [(x - this.x) / CELL - 0.5, (z - this.z) / CELL - 0.5] }
   _level(x, z) { const y = this.level(x, z); return y === null ? -9 : y }
   _corner(a, b) { const k = a + b * 64; let y = this.top.get(k); if (y === undefined) this.top.set(k, y = this._level(this.x + a * TILE * CELL, this.z + b * TILE * CELL)); return y }
@@ -30,11 +30,11 @@ export class Flow {
     const [u, v] = this.at(x, z), R = Math.max(1, r / CELL), i0 = Math.round(u), j0 = Math.round(v), q = Math.ceil(R), w = []; let s = 0
     for (let j = j0 - q; j <= j0 + q; j++) for (let i = i0 - q; i <= i0 + q; i++) { const k = 1 - ((i - u) ** 2 + (j - v) ** 2) / (R * R + 0.5); if (k > 0 && i > 1 && j > 1 && i < N - 2 && j < N - 2) { w.push([i, j, k]); s += k } }
     if (!s) return; const mm = ml / (CELL * CELL * 1000) / s      // 1 毫升铺在 1 平方米上是 0.001 毫米
-    for (const [i, j, k] of w) { this._tile(i / TILE | 0, j / TILE | 0); if (this.g[i + j * N] < VOID / 2 || this.g[i + j * N] > WALL / 2) continue; this.h[i + j * N] += mm * k; this._grow(i, j) }
+    for (const [i, j, k] of w) { this._tile(i / TILE | 0, j / TILE | 0); if (this.g[i + j * N] < VOID / 2 || this.g[i + j * N] > WALL / 2) continue; this.h[i + j * N] += mm * k; this._grow(i, j); this.live[(i / TILE | 0) + (j / TILE | 0) * (N / TILE)] = AWAKE }
   }
   /* 身体压在哪里：一串 [x1, z1, 离地 1, x2, z2, 离地 2, 半径]，单位米 */
   press(list) {
-    this.body.fill(0)
+    this.body.fill(0); this.live.fill(AWAKE)
     for (const [x1, z1, y1, x2, z2, y2, r] of list) {
       const [a, b] = this.at(x1, z1), [c, d] = this.at(x2, z2), R = r / CELL + 1, dx = c - a, dz = d - b, L = dx * dx + dz * dz || 1e-6
       for (let j = Math.max(1, Math.floor(Math.min(b, d) - R)); j <= Math.min(N - 2, Math.max(b, d) + R); j++) for (let i = Math.max(1, Math.floor(Math.min(a, c) - R)); i <= Math.min(N - 2, Math.max(a, c) + R); i++) {
@@ -45,24 +45,31 @@ export class Flow {
   }
   /* 干的一格周围湿了几格：凹进去的地方先填上，边缘就圆润，像有表面张力 */
   _wet(m) { const h = this.h; return (h[m + 1] > 0.12) + (h[m - 1] > 0.12) + (h[m + N] > 0.12) + (h[m - N] > 0.12) + (h[m + N + 1] > 0.12) + (h[m + N - 1] > 0.12) + (h[m - N + 1] > 0.12) + (h[m - N - 1] > 0.12) }
+  /* 只算还在动的小块：一块地方连着几步没有血流过就先睡着，旁边有血流过来再醒 */
   _step() {
-    const { h, d, g, c, body, box } = this, K = 0.06; let i0 = N, j0 = N, i1 = 0, j1 = 0, moved = 0
-    for (let j = box[1]; j <= box[3]; j++) for (let i = box[0]; i <= box[2]; i++) {
-      const k = i + j * N, hk = h[k]; if (hk < 0.16) continue
-      if (!(i % TILE) || !(j % TILE) || i % TILE === 3 || j % TILE === 3) for (let y = (j - 1) / TILE | 0; y <= ((j + 1) / TILE | 0); y++) for (let x = (i - 1) / TILE | 0; x <= ((i + 1) / TILE | 0); x++) this._tile(x, y)
-      const f = g[k] + body[k] + hk; let out = 0
-      for (let n = 0; n < 8; n++) {
-        const m = k + (n < 4 ? (n === 0 ? 1 : n === 1 ? -1 : n === 2 ? N : -N) : (n === 4 ? N + 1 : n === 5 ? N - 1 : n === 6 ? 1 - N : -1 - N)), e = f - g[m] - body[m] - h[m]; if (e <= 0) continue
-        const drive = h[m] < 0.12 ? Math.min(e, hk) - c[m] * (2.0 - 0.28 * this._wet(m)) : Math.min(e, hk + 1); if (drive <= 0) continue
-        out += this.q[n] = K * (n < 4 ? 1 : 0.32) * Math.min(4, hk) * drive; this.t[n] = m; this.on |= 1 << n
+    const { h, d, g, c, body, box, live, q, t } = this, K = 0.06, M = N / TILE; let moved = 0
+    const a0 = box[0] / TILE | 0, b0 = box[1] / TILE | 0, a1 = box[2] / TILE | 0, b1 = box[3] / TILE | 0
+    for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) {
+      const l = a + b * M; if (!live[l]) continue; live[l]--; let busy = 0
+      for (let j = Math.max(1, b * TILE), j1 = Math.min(N - 2, b * TILE + TILE - 1); j <= j1; j++) for (let i = Math.max(1, a * TILE), i1 = Math.min(N - 2, a * TILE + TILE - 1); i <= i1; i++) {
+        const k = i + j * N, hk = h[k]; if (hk < 0.16) continue
+        if (!this.near[l]) { this.near[l] = 1; for (let y = Math.max(0, b - 1); y <= Math.min(M - 1, b + 1); y++) for (let x = Math.max(0, a - 1); x <= Math.min(M - 1, a + 1); x++) this._tile(x, y) }
+        const f = g[k] + body[k] + hk, thick = K * (hk < 4 ? hk : 4); let out = 0, on = 0
+        for (let n = 0; n < 8; n++) {
+          const m = k + STEP[n], hm = h[m], e = f - g[m] - body[m] - hm; if (e <= 0.06) continue
+          const drive = hm < 0.12 ? Math.min(e, hk) - c[m] * (2.0 - 0.28 * this._wet(m)) : Math.min(e, hk + 1); if (drive <= 0) continue
+          out += q[on] = thick * (n < 4 ? 1 : 0.32) * drive; t[on++] = m
+        }
+        if (on) { const s = Math.min(1, (hk - 0.1) * 0.55 / out); for (let n = 0; n < on; n++) d[t[n]] += q[n] * s; out *= s; d[k] -= out; moved += out; busy += out }
       }
-      if (this.on) { const s = Math.min(1, (hk - 0.1) * 0.55 / out); for (let n = 0; n < 8; n++) if (this.on >> n & 1) { d[this.t[n]] += this.q[n] * s; d[k] -= this.q[n] * s } moved += out * s; this.on = 0 }
+      if (busy > 0.1) for (let y = Math.max(0, b - 1); y <= Math.min(M - 1, b + 1); y++) for (let x = Math.max(0, a - 1); x <= Math.min(M - 1, a + 1); x++) if (live[x + y * M] < AWAKE) live[x + y * M] = AWAKE
     }
-    const [a, b, e, f] = [Math.max(1, box[0] - 1), Math.max(1, box[1] - 1), Math.min(N - 2, box[2] + 1), Math.min(N - 2, box[3] + 1)]
-    for (let j = b; j <= f; j++) for (let i = a; i <= e; i++) { const k = i + j * N; if (d[k]) { h[k] = g[k] < VOID / 2 ? 0 : h[k] + d[k]; d[k] = 0 } if (h[k] > 0.02) { if (i < i0) i0 = i; if (i > i1) i1 = i; if (j < j0) j0 = j; if (j > j1) j1 = j } }
-    if (i1) this.box = [i0, j0, i1, j1]; this.moved = moved
+    const i0 = Math.max(0, a0 - 1), j0 = Math.max(0, b0 - 1), i1 = Math.min(M - 1, a1 + 1), j1 = Math.min(M - 1, b1 + 1); let x0 = box[0], y0 = box[1], x1 = box[2], y1 = box[3]
+    for (let b = j0; b <= j1; b++) for (let a = i0; a <= i1; a++) for (let j = b * TILE; j < b * TILE + TILE; j++) for (let k = a * TILE + j * N, e = k + TILE; k < e; k++) if (d[k]) {
+      h[k] = g[k] < VOID / 2 ? 0 : h[k] + d[k]; d[k] = 0; const i = k - j * N; if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j }
+    box[0] = Math.max(1, x0); box[1] = Math.max(1, y0); box[2] = Math.min(N - 2, x1); box[3] = Math.min(N - 2, y1); this.moved = moved
   }
-  q = new Float32Array(8); t = new Int32Array(8); on = 0
+  q = new Float32Array(8); t = new Int32Array(8); moved = 0
   run(dt) { this.acc = Math.min(this.acc + dt, 0.1); while (this.acc >= H) { this.acc -= H; this._step() } }
   area() { let n = 0; for (const x of this.h) if (x > 0.12) n++; return n * CELL * CELL }
 }

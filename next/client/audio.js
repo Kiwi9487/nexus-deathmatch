@@ -92,11 +92,11 @@ export class Audio {
   async _bank() {
     if (this.ok || this.busy) return
     this.busy = true
-    try { await Promise.all([this._load('core'), this._load('wide')]); this.ok = true } catch (e) { console.warn('音效载入失败', e); this.files = null }
+    try { await Promise.all([this._load('core'), this._load('wide'), this._load('feel')]); this.ok = true } catch (e) { console.warn('音效载入失败', e); this.files = null }
     if (!this.ok) this.busy = false; else Promise.all([this._load('amb'), this._load('far')]).then(() => { this.bedsOk = true; this._ambience() }).catch((e) => console.warn('环境声载入失败', e)).finally(() => { this.busy = false })
   }
   /* 提前把文件取回来，点开始时只剩解码 */
-  prefetch() { this.files ||= { index: fetchAsset('snd/index.json', 'json') }; for (const k of ['core', 'wide', 'amb', 'far']) (this.files[k] ||= fetchAsset('snd/' + k + '.mp3')).catch(() => {}); this.files.index.catch(() => {}); return this.files }
+  prefetch() { this.files ||= { index: fetchAsset('snd/index.json', 'json') }; for (const k of ['core', 'wide', 'feel', 'amb', 'far']) (this.files[k] ||= fetchAsset('snd/' + k + '.mp3')).catch(() => {}); this.files.index.catch(() => {}); return this.files }
   /* 解码一条音轨并按索引切开。各浏览器解 mp3 时开头补的空白不一样长，用音轨开头的定位脉冲对齐 */
   async _load(name) {
     const F = this.prefetch(), [idx, bytes] = await Promise.all([F.index, F[name]]), c = this.ctx, all = await new Promise((ok, no) => { const p = c.decodeAudioData(bytes.slice(0), ok, no); p?.catch?.(no) })
@@ -155,7 +155,16 @@ export class Audio {
     f.cancelScheduledValues(t); f.setValueAtTime(20000, t); f.exponentialRampToValueAtTime(head ? 260 : 420, t + 0.07); f.setValueAtTime(head ? 260 : 420, t + 0.55); f.exponentialRampToValueAtTime(2600, t + 1.5)
     this.play('down', { bus: 'ui', gain: 1.1 })
   }
-  clear() { if (!this.ok) return; const t = this.ctx.currentTime, f = this.ear.frequency; f.cancelScheduledValues(t); f.setValueAtTime(Math.max(400, f.value), t); f.exponentialRampToValueAtTime(20000, t + 0.25) }
+  /* 血量很低时，外面的声音像隔了一层；k 从 0 到 1 */
+  strain(k) { if (!this.ok || Math.abs(k - (this.dim || 0)) < 0.04 && k) return; if (!k && !this.dim) return; this.dim = k; const t = this.ctx.currentTime, f = this.ear.frequency; f.cancelScheduledValues(t); f.setTargetAtTime(20000 * 0.36 ** k, t, 0.25) }
+  /* 护甲碎了：mine 是自己的，own 是自己打碎了别人的，其余从那个方向传来 */
+  crack({ mine = false, own = false, kill = false, at = {} }) {
+    if (!this.ok) return
+    if (mine) return this.play('crackSelf', { gain: 1.1 })
+    if (!own) return this.play('crack', { ...at, gain: 1.1 })
+    const t = this.ctx.currentTime, g = this.duck.gain; this.play('crack', { bus: 'ui', gain: kill ? 0.75 : 1.1, hall: 0.12 }); if (!kill) { g.cancelScheduledValues(t); g.setTargetAtTime(0.5, t, 0.006); g.setTargetAtTime(1, t + 0.12, 0.14) }
+  }
+  clear() { this.dim = 0; if (!this.ok) return; const t = this.ctx.currentTime, f = this.ear.frequency; f.cancelScheduledValues(t); f.setValueAtTime(Math.max(400, f.value), t); f.exponentialRampToValueAtTime(20000, t + 0.25) }
   /* 第 n 连杀（从 1 数）；短暂压低其他声音。每满五杀换成一串连击，中间的几杀用单声 */
   kill(n, head) {
     if (!this.ok) return

@@ -23,9 +23,9 @@ const LONG = 0.54                         // 喷血画面从头到尾几秒
 export class Blood {
   /* light(点, 法线)：返回那里的环境光颜色；art：两张素材；gl：渲染器，用来只更新查找表里变了的一块 */
   constructor(scene, light, art, gl) {
-    this.gl = gl; this.light = light; this.map = art.spatter; this.now = 0; this.p = []; this.m = []; this.i = 0; this.j = 0; this.dirty = false
-    this.data = new THREE.DataTexture(new Float32Array(GORE_W * (ALL) * 4), GORE_W, GORE_ROWS + N, THREE.RGBAFormat, THREE.FloatType); this.data.needsUpdate = true
-    this.pools = Array.from({ length: POOLS }, () => ({ f: new Flow(), on: false, end: 0 })); this.bodies = []; this.at = new THREE.Vector2(); this.region = new THREE.Box2()
+    this.gl = gl; this.light = light; this.map = art.spatter; this.now = 0; this.p = []; this.m = []; this.i = 0; this.j = 0; this.dirty = false; this.cells = new Map(); this.rows = new Uint8Array(GORE_ROWS)
+    this.data = new THREE.DataTexture(new Float32Array(GORE_W * ALL * 4), GORE_W, ALL, THREE.RGBAFormat, THREE.FloatType); this.data.needsUpdate = true
+    this.pools = Array.from({ length: POOLS }, () => ({ f: new Flow(), on: false, end: 0 })); this.bodies = []
     U.nxGore.value = this.map; U.nxGoreD.value = this.data
     this.u = { map: { value: art.spray }, now: U.nxGoreT, nxFog: U.nxFog, nxAmb: U.nxAmb, nxSunW: U.nxSunW, nxSunMap: U.nxSunMap, nxSunMat: U.nxSunMat, sun: { value: V(3, 3, 3) } }
     const quad = (n, names) => { const f = new THREE.InstancedBufferGeometry(); f.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); f.setIndex([0, 1, 2, 0, 2, 3]); f.instanceCount = 0; return [f, ...names.map((k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); a.setUsage(THREE.DynamicDrawUsage); f.setAttribute(k, a); return a })] }
@@ -69,18 +69,27 @@ export class Blood {
     const n = V(...N), y = up.clone().addScaledVector(n, -up.dot(n)); if (y.lengthSq() < 1e-4) y.set(n.y, n.z, n.x).addScaledVector(n, -(n.x * n.y + n.y * n.z + n.z * n.x)); y.normalize()
     const x = V().crossVectors(y, n), [soak, run] = SKIN[mat] || SKIN.stone, i = this.i; this.i = (i + 1) % MARKS; if (Math.random() < 0.5 && cell < 16) x.negate()      // 左右翻转，多一倍花样
     const o = P.clone().addScaledVector(y, -c * sy), t = this.now + wait; stay *= rnd(0.85, 1.15)
-    this.m[i] = { o, end: t + stay, size: Math.max(sx, sy), r: V(Math.abs(x.x) * sx + Math.abs(y.x) * sy, Math.abs(x.y) * sx + Math.abs(y.y) * sy, Math.abs(x.z) * sx + Math.abs(y.z) * sy).multiplyScalar(0.5).addScalar(0.13) }
-    x.divideScalar(sx); y.divideScalar(sy); this.data.image.data.set([o.x, o.y, o.z, t, x.x, x.y, x.z, stay, y.x, y.y, y.z, a, cell, grow, soak, run], (GORE_BASE + i * 4) * 4); this.dirty = true
+    this._put(i, { o, end: t + stay, size: Math.max(sx, sy), r: V(Math.abs(x.x) * sx + Math.abs(y.x) * sy, Math.abs(x.y) * sx + Math.abs(y.y) * sy, Math.abs(x.z) * sx + Math.abs(y.z) * sy).multiplyScalar(0.5).addScalar(0.13) })
+    x.divideScalar(sx); y.divideScalar(sy); this.data.image.data.set([o.x, o.y, o.z, t, x.x, x.y, x.z, stay, y.x, y.y, y.z, a, cell, grow, soak, run], (GORE_BASE + i * 4) * 4)
   }
-  /* 重新登记每一格里有哪些血迹；一格放不下时留大的 */
-  _index() {
-    const d = this.data.image.data, cells = new Map(); d.fill(0, 0, GORE_BASE * 4)
-    this.m.forEach((m, i) => { if (!m || m.end < this.now) return; const { o, r } = m; for (let y = Math.floor(o.y - r.y); y <= o.y + r.y; y++) for (let z = Math.floor(o.z - r.z); z <= o.z + r.z; z++) for (let x = Math.floor(o.x - r.x); x <= o.x + r.x; x++) { const k = (x & 31) + (z & 31) * 32 + (y & 3) * 1024, l = cells.get(k); if (l) l.push(i); else cells.set(k, [i]) } })
-    for (const [k, l] of cells) { if (l.length > GORE_PER) l.sort((a, b) => this.m[b].size - this.m[a].size); for (let n = Math.min(GORE_PER, l.length); n--;) d[k * GORE_PER + n] = l[n] + 1 }
-    this._send(0, 0, GORE_W, GORE_ROWS); this.dirty = false
+  /* 登记第 i 块血迹在哪几格里，顶掉原来的第 i 块。只改动、只上传碰到的那几行 */
+  _put(i, m) {
+    const old = this.m[i], touch = new Set(); if (old) for (const k of old.keys) { const l = this.cells.get(k), n = l.indexOf(i); if (n >= 0) l.splice(n, 1); touch.add(k) }
+    this.m[i] = m; if (m) { const { o, r } = m; m.keys = []; for (let y = Math.floor(o.y - r.y); y <= o.y + r.y; y++) for (let z = Math.floor(o.z - r.z); z <= o.z + r.z; z++) for (let x = Math.floor(o.x - r.x); x <= o.x + r.x; x++) { const k = (x & 31) + (z & 31) * 32 + (y & 3) * 1024; let l = this.cells.get(k); if (!l) this.cells.set(k, l = []); if (!l.includes(i)) { l.push(i); m.keys.push(k); touch.add(k) } } }
+    const d = this.data.image.data
+    for (const k of touch) {      // 一格放不下时留大的；已经退掉的不占位置
+      const l = this.cells.get(k), at = k * GORE_PER; let s = l; if (l.length > GORE_PER) s = l.filter((a) => this.m[a].end > this.now).sort((a, b) => this.m[b].size - this.m[a].size)
+      for (let n = 0; n < GORE_PER; n++) d[at + n] = n < s.length ? s[n] + 1 : 0; this.rows[at / 4 / GORE_W | 0] = 1
+    }
+    this.rows[(GORE_BASE + i * 4) / GORE_W | 0] = 1; this.dirty = true
   }
-  /* 把查找表里的一块送到显卡 */
-  _send(x, y, w, h) { this.region.min.set(x, y); this.region.max.set(x + w, y + h); this.gl.copyTextureToTexture(this.data, this.data, this.region, this.at.set(x, y)) }
+  _upload() { this.dirty = false; for (let y = 0; y < GORE_ROWS; y++) if (this.rows[y]) { let e = y; while (e < GORE_ROWS && this.rows[e]) this.rows[e++] = 0; this._send(0, y, GORE_W, e - y); y = e } }
+  /* 把查找表里的一块送到显卡。three.js 的 copyTextureToTexture 每次都要向显卡问五个状态，等回答比上传本身慢十几倍，所以直接传 */
+  _send(x, y, w, h) {
+    const r = this.gl, g = r.getContext(), p = r.properties.get(this.data); if (!p.__webglTexture) return      // 还没上过显卡，第一次画的时候会整张传
+    r.state.bindTexture(g.TEXTURE_2D, p.__webglTexture); g.pixelStorei(g.UNPACK_FLIP_Y_WEBGL, false); g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); g.pixelStorei(g.UNPACK_ALIGNMENT, 4); g.pixelStorei(g.UNPACK_ROW_LENGTH, GORE_W)
+    g.texSubImage2D(g.TEXTURE_2D, 0, x, y, w, h, g.RGBA, g.FLOAT, this.data.image.data, (y * GORE_W + x) * 4); g.pixelStorei(g.UNPACK_ROW_LENGTH, 0)
+  }
   /* 一滴血的去向：按抛物线分段找落点，落地时留下痕迹。返回飞行时间 */
   _fly(w, p, v, big = 0) {
     const a = p.clone(), u = v.clone(), h = 0.06, d = V()
@@ -132,7 +141,7 @@ export class Blood {
   _note(q) {
     const i = MARKS + this.pools.indexOf(q), born = q.t0, stay = q.end === Infinity ? 1e5 : (q.end - born)
     this.data.image.data.set([q.o.x, q.o.y, q.o.z, born, 1 / SPAN, 0, 0, stay, 0, 0, -1 / SPAN, 1, 16 + i - MARKS, q.dry ?? 1e9, q.soak, 0], (GORE_BASE + i * 4) * 4)
-    this.m[i] = { o: q.o, end: q.end, size: 9, r: V(SPAN / 2, 0.13, SPAN / 2) }; this.dirty = true
+    this._put(i, { o: q.o, end: q.end, size: 9, r: V(SPAN / 2, 0.13, SPAN / 2) })
   }
   _slot(q) { const s = this.pools.indexOf(q); return [(s & 7) * N, GORE_ROWS + (s >> 3) * N] }
   _open(b, at) {
@@ -148,7 +157,7 @@ export class Blood {
   }
   /* 尸体的血：还在倒下时从伤口甩出血滴，挨着地面以后往外渗，被拖动时留下一道擦痕 */
   _seep(b, dt) {
-    b.t += dt; const { w, c } = b, P = c.P, W = c.wounds(); if (!W.length || !P?.pel) return
+    b.t += dt; if (b.t > 28) return; const { w, c } = b, P = c.P, W = c.wounds(); if (!W.length || !P?.pel) return
     let moved = 0; b.down ??= W.map(() => 0)
     W.forEach((h, i) => {
       const g = w.groundAt(h.p.x, h.p.z, h.p.y + 0.15), up = h.p.y - g, was = b.last[i], go = was ? Math.hypot(h.p.x - was.x, h.p.z - was.z) : 0; moved = Math.max(moved, was ? h.p.distanceTo(was) : 0); (b.last[i] ||= V()).copy(h.p)
@@ -169,13 +178,13 @@ export class Blood {
       q.f.press(L.filter(([a, e]) => P[a] && P[e]).map(([a, e, r]) => { const A = P[a].p, B = P[e].p; return [A.x, A.z, A.y - y, B.x, B.z, B.y - y, r] }))
     }
   }
-  /* 流动每秒算六十步，送到显卡十五次就够 */
+  /* 流动每秒算六十步，送到显卡十五次就够。血离开身体几秒以后开始凝，越来越稠，流得越来越慢 */
   _flow(q, dt) {
     if (q.end < this.now) { q.on = false; return }
     if (q.still > 1) return
-    const f = q.f; f.run(dt); q.still = f.moved < 0.02 && q.dry ? (q.still || 0) + dt : 0; if (f.moved < 0.05 && !q.dry && this.now - q.t0 > 22) { q.dry = this.now; this._note(q) }
-    if ((q.sent -= dt) > 0 || f.box[2] < f.box[0]) return
-    q.sent = 1 / 15; const [X, Y] = this._slot(q), [a, b, c, e] = f.box, i0 = Math.max(0, a - 2), j0 = Math.max(0, b - 2), i1 = Math.min(N - 2, c + 1), j1 = Math.min(N - 2, e + 1), d = this.data.image.data, h = f.h, k = 1 / THICK
+    const f = q.f, age = this.now - q.t0, thin = age < 7 ? 1 : Math.exp((7 - age) / 7); f.run(dt * thin); if (age > 26) { q.still = 2; if (!q.dry) { q.dry = this.now; this._note(q) } }
+    q.sum = (q.sum || 0) + f.moved; if ((q.sent -= dt) > 0 || q.sum < 40 || f.box[2] < f.box[0]) return; q.sum = 0
+    q.sent = 1 / (age < 3 ? 15 : 9 * thin); const [X, Y] = this._slot(q), [a, b, c, e] = f.box, i0 = Math.max(0, a - 2), j0 = Math.max(0, b - 2), i1 = Math.min(N - 2, c + 1), j1 = Math.min(N - 2, e + 1), d = this.data.image.data, h = f.h, k = 1 / THICK
     for (let j = j0; j <= j1; j++) for (let i = i0, o = ((Y + j) * GORE_W + X + i0) * 4, m = i0 + j * N; i <= i1; i++, m++, o += 4) { d[o] = h[m] * k; d[o + 1] = h[m + 1] * k; d[o + 2] = h[m + N] * k; d[o + 3] = h[m + N + 1] * k }
     this._send(X + i0, Y + j0, i1 - i0 + 1, j1 - j0 + 1)
   }
@@ -188,7 +197,7 @@ export class Blood {
     }
     this.air.geometry.instanceCount = n; this.air.visible = n > 0; if (n) this.aP.needsUpdate = this.aC.needsUpdate = this.aV.needsUpdate = true
     this.spray.visible = this.now - this.last < LONG
-    for (const b of this.bodies) this._seep(b, dt); for (const q of this.pools) if (q.on) this._flow(q, dt); if (this.dirty) this._index()
+    for (const b of this.bodies) this._seep(b, dt); for (const q of this.pools) if (q.on) this._flow(q, dt); if (this.dirty) this._upload()
   }
-  clear() { this.p = []; this.m = []; this.bodies = []; for (const q of this.pools) { q.on = false; q.c = null; q.still = 0 } this.i = 0; this.last = -9; this.sP.array.fill(0); this.sP.needsUpdate = true; this.air.visible = this.spray.visible = false; this._index() }
+  clear() { this.p = []; this.m = []; this.bodies = []; for (const q of this.pools) { q.on = false; q.c = null; q.still = 0 } this.i = 0; this.last = -9; this.sP.array.fill(0); this.sP.needsUpdate = true; this.air.visible = this.spray.visible = false; this.cells.clear(); this.data.image.data.fill(0, 0, GORE_ROWS * GORE_W * 4); this.rows.fill(1); this._upload() }
 }

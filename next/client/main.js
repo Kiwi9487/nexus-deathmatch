@@ -40,7 +40,7 @@ for (const t of ['pointerup', 'touchend', 'keydown']) addEventListener(t, () => 
 const game = { state: 'load', pause }                       // touch.js 读取 state 与 pause()
 const avatar = { alive: false }
 const probes = new Probes()
-let lobby, stage, vm, fx, blood, hurt, alive, ses, kit, mapId, chars = [], body, poser, arsenal, slot = -1, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, dcam = new DeathCam(), tally = {}, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0, low = 0
+let lobby, stage, vm, fx, blood, hurt, alive, ses, kit, mapId, chars = [], body, poser, arsenal, slot = -1, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, dcam = new DeathCam(), tally = {}, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0, low = 0, pant = { t: -1, g: null }
 
 const ui = new UI(document.getElementById('ui'), {
   click: () => { audio.start(); audio.play('click', { bus: 'ui', gain: 0.6 }) },
@@ -119,7 +119,7 @@ async function enter(m, id) {
   // 贴图在载入时就分批传进显存：打起来不会边走边传，内存里的副本也能马上释放
   for (let i = 0; i < m.textures.length; i++) { stage.r.initTexture(m.textures[i]); if (i % 12 === 11) await new Promise((r) => setTimeout(r)) }
   await stage.warm(); ui.loading(0.97)
-  vm.fl.visible = true; fx.fl.visible = true; fx.impact([0, -5, 0], [0, 1, 0], 'metal', [0, -1, 0]); fx.tracer(new THREE.Vector3(0, -5, 0), new THREE.Vector3(9, -5, 0), tracerOf(WEAPONS[prefs.loadout[0]])); fx.update(0.001)
+  vm.fl.visible = true; fx.fl.visible = true; fx.impact([0, -5, 0], [0, 1, 0], 'metal', [0, -1, 0]); fx.crack({ groundAt: () => -5 }, [0, -5, 0], [0, 0, 1], [1, 1, 1], 0.1); fx.tracer(new THREE.Vector3(0, -5, 0), new THREE.Vector3(9, -5, 0), tracerOf(WEAPONS[prefs.loadout[0]])); fx.update(0.001)
   blood.burst({ raycast: (o, d, m) => ({ t: m, n: null }) }, [0, -5, 0], [1, 0, 0], 'body', [1, 1, 1]); blood.update(0.001); hurt.hit(1, 0, 1, true); hurt.update(0.001, 1, true, 0)
   menuScene(0.016); vm.update({ gun: prefs.loadout[0], mag: 1, pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, crouch: 0, ads: 0, ground: true, reloadT: 0, equipT: 0 }, { dx: 0, dy: 0 }, stage.camera, 0.016, 0)
   stage.render(0, { showView: true, casters: [poser.root, body.root], near: poser.root.position }); fx.clear(); blood.clear(); hurt.wipe(true); vm.flash = 0
@@ -316,6 +316,9 @@ function react(e) {
     if (!e.block && (mine || e.by === me.id)) { const q = tally[mine ? e.by : e.id] ||= { out: 0, outN: 0, in: 0, inN: 0 }; if (mine) { q.in += e.dmg; q.inN++ } else { q.out += e.dmg; q.outN++ } }
     if (e.by === me.id && !e.block) { ui.hitMark(e.zone, e.kill, e.dmg); if (!e.kill) audio.play(e.zone === 'head' ? 'head' : 'hit', { bus: 'ui', gain: e.zone === 'head' ? 0.95 : 1.35 }); audio.play('flesh', at(e.at, { gain: 0.9 })); c.hit(e.dir, e.zone) }
     if (!e.block) bleed(e, who, mine, c || body)
+    if (e.crack) {      // 护甲被打碎
+      const own = e.by === me.id && !mine; audio.crack({ mine, own, kill: e.kill, at: at(e.at) }); if (own && !e.kill) ui.cracked(); if (mine) { hurt.jolt(); ui.bare(); if (navigator.vibrate) navigator.vibrate([20, 30, 45]) } else fx.crack(ses.world, e.at, e.dir, glow(V(e.at), UP))
+    }
     if (mine && !e.block) { const yw = look.yaw; hurt.hit(-e.dir[0] * Math.cos(yw) + e.dir[2] * Math.sin(yw), e.dir[0] * Math.sin(yw) + e.dir[2] * Math.cos(yw), clamp(e.dmg / 90, 0, 1), opt.blood, e.kill); audio.play('hurt', { gain: 0.8 }); ui.from3d(ses.state.players.find((p) => p.id === e.by).pos.slice()); vm.kickR.v += (Math.random() - 0.5) * 2; vm.kickP.v -= 0.5; if (navigator.vibrate) navigator.vibrate(25) }
   } else if (e.t === 'kill') {
     ui.kill(name(e.by), name(e.id), e.zone === 'head', e.by === me.id, e.gun)
@@ -410,7 +413,12 @@ function battle(dt, over) {
   })
   contacts(casters.map((r) => (r === body.root ? body : chars.find((c) => c.root === r))), cam.position)
   fx.update(dt, me.alive ? vm.muzzle(cam, stage.vcam, MUZZLE) : null); audio.listener(cam); audio.space(openness(cam.position), dt); if (dt) audio.life(dt, cam.position)
-  low = me.alive && me.hp <= 35 ? low - dt : 0; if (low < 0) { low = 0.95; audio.play('beat', { gain: 0.55 }); hurt.beat() }
+  // 快撑不住了：心跳越来越急，喘着粗气，外面的声音像隔了一层；回血以后这口气自己停下来
+  const weak = me.alive && me.hp <= 35 ? 1 - me.hp / 35 : -1, ache = Math.min(1, 0.35 + 0.65 * opt.pain); audio.strain(weak < 0 ? 0 : (0.45 + 0.55 * weak) * Math.min(1, opt.pain))
+  if (weak < 0) { low = 0; if (pant.g) { pant.g.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.12); pant.g = null } pant.t = -1 } else if (dt) {
+    if ((low -= dt) < 0) { low = lerp(0.92, 0.60, weak); audio.play('beat', { gain: lerp(0.55, 0.85, weak) * ache }); hurt.beat() }
+    if (pant.t === -1) { pant.t = 0.55; audio.play('gasp', { gain: 0.9 * ache }) } else if ((pant.t -= dt) < 0) { const k = lerp(0.96, 1.12, weak); pant.g = audio.play('pant', { gain: lerp(0.7, 1.25, weak) * ache, rate: k }); pant.t = lerp(1.15, 0.92, weak) * (0.94 + Math.random() * 0.12) }
+  }
   blood.update(dt)
   stage.dead = damp(stage.dead, me.alive ? 0 : 0.2, 9, dt)
   // 界面

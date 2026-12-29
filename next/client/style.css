@@ -23,6 +23,10 @@ h1, h2, h3 { font-weight: 600; line-height: 1; }
 #cross { position: absolute; left: 50%; top: 50%; color: #fff; }
 #marker { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px; opacity: 0; }
 #marker path { stroke: #fff; stroke-width: 2.6; fill: none; stroke-linecap: round; filter: drop-shadow(0 0 1px rgba(0, 0, 0, .9)); }
+#marker.broke path { stroke: #d9e6ef; stroke-width: 3.2; }
+#crack { position: absolute; left: 50%; top: 50%; width: 2.1rem; height: 2.1rem; margin: 1.25rem 0 0 1.45rem; opacity: 0; overflow: visible; fill: #e9eff2; filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, .85)); pointer-events: none; } #crack g { transform-box: view-box; transform-origin: 50% 100%; } #crack .in { fill: none; stroke: rgba(12, 18, 22, .55); stroke-width: 1.5; stroke-linecap: round; } #crack.on { animation: crack .95s ease-out both; } #crack.on .pl { animation: crackL .95s cubic-bezier(.1, .8, .3, 1) both; } #crack.on .pr { animation: crackR .95s cubic-bezier(.1, .8, .3, 1) both; }
+@keyframes crack { 0% { opacity: 1; transform: scale(1.5); } 12% { opacity: 1; transform: none; } 60% { opacity: .95; } 100% { opacity: 0; } } @keyframes crackL { 0%, 12% { transform: none; } 100% { transform: translate(-3px, 2px) rotate(-15deg); } } @keyframes crackR { 0%, 12% { transform: none; } 100% { transform: translate(3.5px, 3.5px) rotate(18deg); } }
+#vital .ar.broke { animation: bare .7s ease-out; } #vital .ar.broke::after { content: ''; position: absolute; inset: -.12rem 0; background: linear-gradient(100deg, #fff 0 18%, transparent 18% 21%, #fff 21% 43%, transparent 43% 47%, #fff 47% 70%, transparent 70% 72%, #fff 72%); animation: chips .55s ease-in both; } @keyframes bare { 0% { transform: translateX(0) } 15% { transform: translateX(4px) } 35% { transform: translateX(-3px) } 100% { transform: none } } @keyframes chips { 0% { opacity: 1; } 100% { opacity: 0; transform: translateY(.7rem) scaleY(.5); } }
 #marker.head path { stroke: var(--hot); } #marker.kill path { stroke: var(--bad); stroke-width: 3.4; }
 #dirs div { position: absolute; left: 50%; top: 50%; width: 260px; height: 260px; margin: -130px; border-radius: 50%; background: conic-gradient(from -24deg, transparent 0, var(--bad) 20deg, var(--bad) 28deg, transparent 48deg); -webkit-mask: radial-gradient(closest-side, transparent 91%, #000 92%); mask: radial-gradient(closest-side, transparent 91%, #000 92%); }
 #top { position: absolute; top: max(.9rem, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 6rem 6.4rem 6rem; align-items: start; text-align: center; }
@@ -98,7 +102,7 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 
 /* ---------- 面板：世界虚化后直接铺满 ---------- */
 #panel { overflow: auto; touch-action: pan-y; background: rgba(14, 12, 10, .18); } #panel > div { min-height: 100%; animation: rise .28s cubic-bezier(.2, .8, .2, 1); }
-body.open #menu, body.open #hud { visibility: hidden; } body.open.hudon #hud { visibility: visible; } body.open.hudon #feed { visibility: hidden; } body.open #hud > :is(#cross, #marker, #note, #big, #scope, #dirs, #down, #kill, #vcur, #dmg) { visibility: hidden; }
+body.open #menu, body.open #hud { visibility: hidden; } body.open.hudon #hud { visibility: visible; } body.open.hudon #feed { visibility: hidden; } body.open #hud > :is(#cross, #marker, #crack, #note, #big, #scope, #dirs, #down, #kill, #vcur, #dmg) { visibility: hidden; }
 #panel.busy { opacity: .45; pointer-events: none; }
 .fs span + span, body.full .fs span:first-child { display: none; } body.full .fs span + span { display: inline; }
 #panel h3 { font-size: 1.05rem; font-weight: 500; color: var(--dim); }

@@ -357,10 +357,10 @@ export function createSim(world, state) {
   function damage(v, by, { zone, dmg, at, dir }, ev) {
     if (!v.alive) return
     if (v.invuln > 0) { ev.push({ t: 'hit', id: v.id, by: by.id, zone, dmg: 0, at, dir, block: true }); return }
-    const soak = Math.min(v.armor, dmg)
+    const soak = Math.min(v.armor, dmg), crack = soak > 0 && v.armor - soak <= 0      // 这一下把护甲打碎了
     v.armor -= soak; v.hp -= dmg - soak
     const kill = v.hp <= 0
-    ev.push({ t: 'hit', id: v.id, by: by.id, zone, dmg, at, dir, kill })
+    ev.push({ t: 'hit', id: v.id, by: by.id, zone, dmg, at, dir, kill, crack })
     if (!kill) return
     v.hp = 0; v.alive = false; v.deaths++; v.streak = 0; v.respawnT = MATCH.respawn; v.free = false; v.pickT = 0; v.killer = by.id
     by.kills++; by.streak++; by.best = Math.max(by.best, by.streak)

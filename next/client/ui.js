@@ -35,6 +35,7 @@ export class UI {
         <div id="scope" hidden><svg viewBox="-500 -500 1000 1000"><path class="mask" fill-rule="evenodd" d="M-3000 -3000H3000V3000H-3000ZM0 -452A452 452 0 1 0 0 452A452 452 0 1 0 0 -452Z"/><circle class="rim" r="452"/><path class="hair" d="M-452 0H-26M26 0H452M0 26V452M0 -26V-452"/><path class="post" d="M-452 0H-190M190 0H452M0 190V452"/><path class="tick" d="M-60 -7V7M-110 -7V7M60 -7V7M110 -7V7M-7 60H7M-7 110H7M-5 155H5"/><circle class="dot" r="2.6"/></svg></div>
         <div id="cross"></div>
         <svg id="marker" viewBox="0 0 44 44"><path d="M8 8l8 8M36 8l-8 8M8 36l8-8M36 36l-8-8"/></svg>
+        <svg id="crack" viewBox="0 0 40 40"><g class="pl"><path d="M18.9 4.3 7 8.5V19c0 8.5 5 13.8 12 17.3L18.4 29l2.3-5.9-4.5-5.2 4.5-6z"/><path class="in" d="M16.6 8.2 10 10.6V19c0 5.7 2.5 9.7 6 12.5"/></g><g class="pr"><path d="M21.1 4.3 33 8.5V19c0 8.5-5 13.8-12 17.3L20.6 29l2.5-6-4.6-5.1 4.5-6z"/><path class="in" d="M24.8 8.7 30 10.6V19c0 5.7-2.5 9.7-6 12.5"/></g></svg>
         <div id="dirs"></div><div id="dmg"></div>
         <div id="top"><div class="s me"><b></b><small></small></div><div id="clock"><b></b><small></small></div><div class="s foe"><b></b><small></small></div></div>
         <div id="vital"><b></b><span></span><div class="bar"><div class="hp"><u></u><i></i></div><div class="ar"><i></i></div></div></div>
@@ -44,7 +45,7 @@ export class UI {
       </div>
       <div id="menu" class="layer" hidden></div><div id="panel" class="layer" hidden></div><div id="ask" class="layer" data-do="no" hidden></div>
       <div id="load" class="layer"><div class="art"></div><h1>NEXUS</h1><div class="foot"><h2></h2><div class="bar"><i></i></div><div class="msg"></div></div></div><div id="toast" role="status" hidden></div>`
-    this.el = Object.fromEntries(['hud', 'cross', 'marker', 'dirs', 'dmg', 'top', 'clock', 'vital', 'ammo', 'note', 'feed', 'kill', 'big', 'fall', 'picks', 'vcur', 'blink', 'fps', 'board', 'menu', 'panel', 'ask', 'load', 'toast', 'scope'].map((k) => [k, $('#' + k, root)]))
+    this.el = Object.fromEntries(['hud', 'cross', 'marker', 'crack', 'dirs', 'dmg', 'top', 'clock', 'vital', 'ammo', 'note', 'feed', 'kill', 'big', 'fall', 'picks', 'vcur', 'blink', 'fps', 'board', 'menu', 'panel', 'ask', 'load', 'toast', 'scope'].map((k) => [k, $('#' + k, root)]))
     this.cache = {}; this.rev = 0; this.arcs = []; this.mk = 0; this.kt = 0; this.spin = { yaw: 0, pitch: 0, v: 0, drag: false }
     root.addEventListener('click', (e) => {
       const b = e.target.closest('[data-do], .box'); if (performance.now() - (this.swallow || -999) < 400) { this.swallow = 0; return }
@@ -192,6 +193,11 @@ export class UI {
   hitMark(zone, kill, dmg = 0) {
     if (opt.dmg && dmg) this._hurt(zone, Math.round(dmg)); if (!opt.marker) return
     this.mk = kill ? 0.42 : 0.24; const m = this.el.marker; m.setAttribute('class', kill ? 'kill' : zone === 'head' ? 'head' : '') }
+  /* 打碎了对手的护甲：准星旁一枚裂开的甲片，命中标记也亮一下 */
+  cracked() { if (!opt.marker) return; this.mk = 0.34; this.el.marker.setAttribute('class', 'broke'); this._again(this.el.crack, 'on') }
+  /* 自己的护甲碎了：护甲条闪白、碎开 */
+  bare() { this._again($('.ar', this.el.vital), 'broke') }
+  _again(e, k) { e.classList.remove(k); e.getBoundingClientRect(); e.classList.add(k) }
   /* beats：五杀连击每一下的秒数，翼跟着一层层展开，最后一下整枚点亮 */
   killed(name, head, streak, beats) {
     const e = this.el.kill, n = Math.min(5, streak), cry = s('streakN')[Math.min(6, streak)] || '', g = $('svg', e); this.kt = beats ? 3.2 : 1.9
