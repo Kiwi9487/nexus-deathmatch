@@ -102,6 +102,7 @@ export class Bomb {
       case 'go': U.open(false); ui('go', { gain: 0.6 }); return true
       case 'buy': if (own(e.id)) { ui('draw', { gain: 0.6 }); ui('gear', { gain: 0.5, delay: 0.05 }) } return true
       case 'gift': if (own(e.to)) { ui('draw', { gain: 0.6 }); ui('gear', { gain: 0.5, delay: 0.05 }) } else if (own(e.id)) ui('gear', { gain: 0.6 }); return true
+      case 'say': case 'reply': this.chat.react(e); return true
       case 'ask': return true
       case 'sold': if (own(e.id)) ui('gear', { gain: 0.6 }); return true
       case 'deny': if (own(e.id)) ui('dry', { gain: 0.6 }); return true
@@ -113,16 +114,9 @@ export class Bomb {
       case 'defused': ui('beep', { gain: 0.7, rate: 1.5 }); ui('beep', { gain: 0.7, rate: 2, delay: 0.13 }); return true
       case 'boom': this.boom(e.pos); return true
       case 'over': { const won = e.team === me.team, dead = b(rd.atk === e.team ? 'def' : 'atk').toLowerCase(); U.open(false); U.banner(b(won ? 'won' : 'lost'), { kill: b('whyKill', { k: dead }), boom: b('whyBoom'), defuse: b('whyDefuse'), time: b('whyTime') }[e.why], won ? 'us' : 'them', 4.6); ui(won ? 'win' : 'lose', { gain: 0.42, delay: e.why === 'boom' ? 0.9 : 0.25, fixed: true }); return true }
-      case 'order': if (own(e.id)) ui('click', { gain: 0.6 }); return true
-      case 'say': case 'reply': this.chat.react(e); return true
       case 'stop': return true
     }
     return false
-  }
-  /* 队友报点：和圆盘走同一条路，由 chat.js 念出来 */
-  _talk() {
-    const t = this.ses.teams[this.ses.me.team]; for (const q of t.talk.splice(0)) this.chat.react({ t: 'reply', ...q })
-    for (const x of this.ses.teams) if (x !== t) x.talk.length = 0
   }
   /* 自己看见的敌人也报给队友 */
   _spot(cam) {
@@ -195,7 +189,7 @@ export class Bomb {
   shadows() { return this.box.visible ? [this.box] : [] }
   /* 每帧：画面、报点、界面 */
   frame(dt, cam, fresh) {
-    const st = this.ses.state, me = this.ses.me; this._talk(); if (fresh) this._spot(cam); this._items(cam)
+    const st = this.ses.state, me = this.ses.me; if (fresh) this._spot(cam); this._items(cam)
     if (this.boomT) { this.boomT += dt; const t = this.boomT; if (t > 0.3 && this.dust) this._dust(); this.ball.material.uniforms.t.value = t; if (t < 0.45) this.fx.light(this.ball.position, 60 * (1 - t / 0.5)); if (t > 5) { this.boomT = 0; this.ball.visible = false } }
     if (this.gate) { const u = this.gateMat.uniforms; u.t.value += dt; u.a.value = st.phase === 'buy' ? 1 : Math.max(0, u.a.value - dt * 2.5); this.gate.visible = u.a.value > 0 }
     if (this.shake > 0.004) { const k = this.shake * 0.05; cam.rotation.x += (Math.random() - 0.5) * k; cam.rotation.y += (Math.random() - 0.5) * k; cam.rotation.z += (Math.random() - 0.5) * k * 0.7; this.shake *= Math.exp(-dt * 3.4) }

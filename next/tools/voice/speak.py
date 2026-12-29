@@ -24,7 +24,7 @@ def gen(langs, size=12):
             os.makedirs(f'out/{l}/{w}', exist_ok=True); k = REF[l][w]
             job = sorted([(n, t) for n, t in todo(l, w) if not os.path.exists(path(l, w, n)) or (l, w, n) in bad], key=lambda x: len(x[1]))
             if not job: continue
-            p = m.create_voice_clone_prompt(ref_audio=f'ref/{l}{w}-{k}.wav', ref_text=TEXT[l][k])
+            p = m.create_voice_clone_prompt(ref_audio=f'ref/{l}{w}-{k}.wav', ref_text=TEXT[l][min(k, 1)])
             for i in range(0, len(job), size):
                 b = job[i:i + size]; t = time.time(); torch.manual_seed(seed * 1000 + i)
                 a, sr = m.generate_voice_clone(text=[x[1] for x in b], language=[LANG[l]] * len(b), voice_clone_prompt=p, max_new_tokens=90, temperature=0.8)
