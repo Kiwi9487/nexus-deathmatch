@@ -82,15 +82,19 @@ export function drawCross(el, gap) {
 }
 
 /* ---------- 设置页排布 ----------
- * 每行：[键, 种类]；种类 r 滑条、b 开关、e 枚举、c 颜色，其余由界面单独处理。when: touch / mouse / post 表示只在触屏、键鼠、中高画质下出现 */
+ * 分页照主流 FPS 的习惯：常规、鼠标（触屏设备是触屏）、按键、准星、敌人描边、持枪视角、画面、声音，一页只管一件事。
+ * 每行：[键, 种类]；种类 r 滑条、b 开关、e 枚举、c 颜色，其余由界面单独处理。when: touch / mouse / post 表示只在触屏、键鼠、中高画质下出现。
+ * 按键页的 holds 是普通选项，其余组写动作名；FIXED 是改不了的键，只列出来给玩家看 */
+export const FIXED = { menu: 'Escape' }
 export const PAGES = [
-  { id: 'control', groups: [['aim', [['adsMode', 'e', 'mouse'], ['adsTouch', 'e', 'touch'], ['sens', 'r', 'mouse'], ['dpi', 'r', 'mouse'], ['turn', 'x', 'mouse'], ['touchSens', 'r', 'touch'], ['sensAds', 'r'], ['sensScope', 'r'], ['invertY', 'b']]],
-    ['holds', [['runMode', 'e', 'mouse'], ['crouchMode', 'e', 'mouse'], ['walkMode', 'e', 'mouse'], ['assist', 'b', 'touch'], ['btnSize', 'r', 'touch'], ['btnAlpha', 'r', 'touch']]]] },
-  { id: 'keys', when: 'mouse', groups: [['move', ['fwd', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'walk']], ['fight', ['fire', 'aim', 'reload', 'slot1', 'slot2', 'slot3', 'swap', 'arms', 'inspect', 'board']], ['bomb', ['use', 'slot4', 'drop', 'ready', 'chat']]] },
+  { id: 'general', groups: [['game', [['lang', 'x'], ['blood', 'b'], ['pain', 'r']]], ['info', [['hud', 'r'], ['feed', 'b'], ['marker', 'b'], ['dmg', 'b']]]] },
+  { id: 'mouse', when: 'mouse', groups: [['sens', [['sens', 'r'], ['sensAds', 'r'], ['sensScope', 'r'], ['invertY', 'b']]], ['ruler', [['dpi', 'r'], ['turn', 'x']]]] },
+  { id: 'touch', when: 'touch', groups: [['sens', [['touchSens', 'r'], ['sensAds', 'r'], ['sensScope', 'r'], ['invertY', 'b'], ['assist', 'b']]], ['buttons', [['adsTouch', 'e'], ['btnSize', 'r'], ['btnAlpha', 'r']]]] },
+  { id: 'keys', when: 'mouse', groups: [['holds', [['adsMode', 'e'], ['runMode', 'e'], ['crouchMode', 'e'], ['walkMode', 'e']]], ['move', ['fwd', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'walk']], ['fight', ['fire', 'aim', 'reload', 'slot1', 'slot2', 'slot3', 'swap', 'inspect']], ['other', ['arms', 'board', 'menu']], ['bomb', ['use', 'slot4', 'drop', 'ready', 'chat']]] },
   { id: 'cross', groups: [['lines', [['xLen', 'r'], ['xWide', 'r'], ['xGap', 'r'], ['xAlpha', 'r'], ['xDyn', 'b'], ['xAds', 'b']]], ['dot', [['xDot', 'r'], ['xEdge', 'r'], ['xEdgeA', 'r']]]] },
   { id: 'foe', groups: [['foe', [['rim', 'c'], ['rimW', 'e']]]] },
-  { id: 'video', groups: [['picture', [['quality', 'x'], ['res', 'r'], ['adapt', 'b'], ['cap', 'e'], ['full', 'b', 'mouse'], ['showFps', 'b']]], ['view', [['fov', 'r'], ['bright', 'r'], ['sharp', 'r', 'post']]],
+  { id: 'hold', groups: [['hands', [['side', 'e'], ['gunX', 'r'], ['gunY', 'r'], ['gunZ', 'r'], ['bob', 'r']]]] },
+  { id: 'video', groups: [['screen', [['full', 'x', 'mouse'], ['fov', 'r'], ['bright', 'r'], ['cap', 'e'], ['showFps', 'b']]], ['quality', [['quality', 'x'], ['res', 'r'], ['adapt', 'b'], ['sharp', 'r', 'post']]],
     ['detail', [['shadow', 'e'], ['mirror', 'e', 'post'], ['aa', 'e', 'post'], ['bloom', 'b', 'post'], ['rays', 'b', 'post'], ['grain', 'b', 'post']]]] },
-  { id: 'sound', groups: [['mix', [['volume', 'r'], ['volSfx', 'r'], ['volUI', 'r'], ['volVoice', 'r'], ['volMusic', 'r'], ['hrtf', 'b']]]] },
-  { id: 'show', groups: [['hands', [['side', 'e'], ['gunX', 'r'], ['gunY', 'r'], ['gunZ', 'r'], ['bob', 'r']]], ['harm', [['blood', 'b'], ['pain', 'r']]], ['info', [['lang', 'x'], ['hud', 'r'], ['feed', 'b'], ['marker', 'b'], ['dmg', 'b']]]] },
+  { id: 'sound', groups: [['mix', [['volume', 'r'], ['volSfx', 'r'], ['volUI', 'r'], ['volVoice', 'r'], ['volMusic', 'r']]], ['space', [['hrtf', 'b']]]] },
 ]

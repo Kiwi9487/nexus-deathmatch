@@ -45,7 +45,7 @@ let five, lobby, stage, vm, fx, blood, hurt, alive, ses, kit, mapId, chars = [],
 
 const ui = new UI(document.getElementById('ui'), {
   click: () => { audio.start(); audio.play('click', { bus: 'ui', gain: 0.6 }) },
-  play: () => start(), map: (id) => switchMap(id), mode: () => switchMap(place()), shop: (id) => five.shop(id), resume: () => resume(), swap: () => pause('arsenal'), quit: () => toMenu(), full: () => { opt.full = !document.fullscreenElement; savePrefs(); fullscreen(opt.full) }, setting: (k) => apply(k), again: () => { ui.result(ses.me, ses.state, five) },
+  play: () => start(), map: (id) => switchMap(id), mode: () => switchMap(place()), shop: (id) => five.shop(id), resume: () => resume(), swap: () => pause('arsenal'), quit: () => toMenu(), renew: () => { if (inMatch()) keep.save(record()); location.reload() }, full: () => { opt.full = !document.fullscreenElement; savePrefs(); fullscreen(opt.full) }, setting: (k) => apply(k), again: () => { ui.result(ses.me, ses.state, five) },
   loadout: (g) => { arsenal?.load(g, 'fp').then(() => vm.trim(prefs.loadout)).catch(() => {}); audio.play('draw', { bus: 'ui', gain: 0.6 }); if (game.state === 'pause') slot = -1 },
 })
 
@@ -78,14 +78,14 @@ function rejoin(r) {
 }
 
 async function boot() {
-  ui.boot = { ...opt }; const last = await keep.open(); if (last && MAPS[last.map]) prefs.map = last.map; if (last?.mode) prefs.mode = last.mode
+  ui.boot = { ...opt, quality: prefs.quality }; const last = await keep.open(); if (last && MAPS[last.map]) prefs.map = last.map; if (last?.mode) prefs.mode = last.mode
   try { stage = new Stage(canvas, document.body.dataset.tier = pickTier()) } catch (e) { return noGpu(e, last) }
   try {
     let pa = 0, pm = 0; const show = () => ui.loading((pa * 0.3 + pm * 0.7) * 0.92)
     setTimeout(() => audio.prefetch(), 0)
     const [a, m] = await Promise.all([loadAssets(stage.q, (p) => { pa = p; show() }, undefined, [...prefs.loadout, 'knife']), loadMap(place(), layoutOf(place()), stage.q, probes, (p) => { pm = p; show() })])
     kit = { ...a, probes }; arsenal = a.arsenal; vm = new ViewModel(kit, stage.q, stage.view); fx = new Effects(stage.scene, vm.flashTex); blood = new Blood(stage.scene, glow, a.blood); hurt = stage.hurt = new Hurt(blood.map); alive = new Alive(stage.scene, stage.q, stage.suns[0]); ses = new LocalSession()
-    five = new Bomb({ ui, audio, stage, fx, kit, probes, amb, skin: (id) => skinOf(id - 2)?.id })
+    five = new Bomb({ ui, audio, stage, fx, kit, probes, amb, skin: (id) => skinOf(id - 2)?.id }); ui.five = five
     body = new Character(kit, stage.q, true); body.root.visible = false; stage.scene.add(body.root)
     input.attach(canvas); touch.init({ game, player: avatar })
     pick(stage.q.tex === 'hi' ? 3 : 2); await enter(m, place())
@@ -141,7 +141,7 @@ async function switchMap(id) {
 function resize() { stage?.resize(innerWidth, innerHeight, opt.res) }
 /* 设置改动后立刻生效 */
 function apply(k) {
-  audio.volumes(); ui.rev++; if (k === 'res' || k === 'adapt' || k === 'all') resize()
+  audio.volumes(); ui.rev++; if (k === 'res' || k === 'adapt' || k === 'all') resize(); if (k === 'full' || k === 'all' && document.fullscreenElement && !touch.enabled) fullscreen(opt.full)
   const b = document.documentElement.style; b.setProperty('--hud', opt.hud); b.setProperty('--btn', opt.btnSize); b.setProperty('--btn-a', opt.btnAlpha)
   for (const c of chars) c.rimU.value.set(...RIM[opt.rim], c.rimU.value.w)
 }
@@ -151,7 +151,7 @@ addEventListener('orientationchange', () => setTimeout(resize, 250))
 /* ---------- 流程 ---------- */
 function toMenu() {
   keep.clear()
-  five.stop(); game.state = 'menu'; avatar.alive = false; ui.battle(false); ui.el.panel.hidden = true; ui.menu(true); fx.clear(); blood.clear(); hurt.wipe(true)
+  five.stop(); game.state = 'menu'; avatar.alive = false; ui.battle(false); ui.el.panel.hidden = ui.el.ask.hidden = true; ui.menu(true); fx.clear(); blood.clear(); hurt.wipe(true)
   chars.forEach((c, i) => { c.revive(); c.root.visible = i === 0 }); body.root.visible = false; stage.dead = 0; U.nxChars.value.forEach((v) => { v.w = 0 })
   if (document.pointerLockElement) document.exitPointerLock()
 }
@@ -193,7 +193,7 @@ async function fullscreen(on) {
   try { if (on && !document.fullscreenElement) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); else if (!on && document.fullscreenElement) await document.exitFullscreen(); if (on && navigator.keyboard?.lock) { await navigator.keyboard.lock(); keys.guard(!!document.fullscreenElement) } } catch { /* 不支持时照常玩 */ }
 }
 document.addEventListener('fullscreenchange', () => { document.body.classList.toggle('full', !!document.fullscreenElement); if (!document.fullscreenElement) keys.guard(false) })
-function pause(view) { if (game.state !== 'play') return; game.state = 'pause'; paused = performance.now(); grab++; tog.aim = false; keys.clear(); if (view === 'arsenal') ui.arsenal('pause'); else ui.settings('pause'); if (document.pointerLockElement) document.exitPointerLock() }
+function pause(view) { if (game.state !== 'play') return; game.state = 'pause'; paused = performance.now(); grab++; tog.aim = false; keys.clear(); if (view === 'arsenal') { ui.up = false; ui.arsenal('pause') } else ui.paused(ses.me, ses.state); if (document.pointerLockElement) document.exitPointerLock() }
 async function resume() {
   audio.fresh(); ui.el.panel.classList.add('busy'); const ok = await capture(); ui.el.panel.classList.remove('busy'); if (!ok || game.state !== 'pause') return
   rise = !ses.me.alive && ui.view === 'arsenal'; ui.el.panel.hidden = true; ui.view = null; ui.shown = null; keys.clear(); game.state = 'play'; if (!touch.enabled && document.pointerLockElement !== canvas) pause()
@@ -207,12 +207,17 @@ const isArms = (c) => c && binds.arms.includes(c)
 let warned = 0
 addEventListener('keydown', (e) => { if (!e.repeat && /^Control/.test(e.code) && !keys.safe && !touch.enabled && game.state === 'play' && warned++ < 3) ui.toast(s('ctrl', { k: binds.crouch.filter((c) => c && !/^Control/.test(c)).map((c) => keyName(c, settings.lang))[0] || 'C' })) })
 addEventListener('keydown', (e) => { if (e.repeat) return
-  if (game.state === 'play' && five.on && isArms(e.code)) return five.toggleShop()
+  const esc = e.code === 'Escape', typing = esc && document.activeElement?.matches('.num')
+  if (typing) document.activeElement.blur()                      // 正在填数字：先收下这个数
+  else if (/^Arrow(Up|Down)$/.test(e.code) && (ui.view === 'pause' && game.state === 'pause' || !ui.el.ask.hidden)) { e.preventDefault(); ui.roam(e.code === 'ArrowUp' ? -1 : 1) }
+  else if (game.state === 'play' && five.on && isArms(e.code)) return five.toggleShop()
   if (game.state === 'play' && five.ui.shopOn && e.code === 'Escape') return five.toggleShop()
-  if (game.state === 'pause' && performance.now() - paused > 250 && !ui.want && (e.code === 'Escape' || (isArms(e.code) && ui.view === 'arsenal'))) resume()
-  else if (game.state === 'play' && e.code === 'Escape' && !touch.enabled) pause()
+  if (game.state === 'pause' && performance.now() - paused > 250 && !ui.want && esc) ui.back()
+  else if (game.state === 'pause' && isArms(e.code) && ui.view === 'arsenal') resume()
+  else if (game.state === 'play' && esc && !touch.enabled) pause()
   else if (game.state === 'play' && isArms(e.code) && (ses.me.alive || picking)) pause('arsenal')
-  else if (game.state === 'menu' && e.code === 'Escape' && !ui.want && ui.view !== 'menu' && ui.view) ui.close()
+  else if (game.state === 'menu' && esc && !ui.want && ui.view) { if (ui.view === 'menu') ui.settings('menu'); else ui.back() }
+  else if (game.state === 'end' && esc && ui.view === 'arsenal') ui.back()
   if (game.state === 'play' && (e.ctrlKey || e.altKey || /^(Space|Tab|Arrow|F\d|Alt|Quote|Slash)/.test(e.code))) e.preventDefault() })
 
 /* ---------- 输入 → 指令 ---------- */
@@ -365,7 +370,22 @@ const V3 = new THREE.Vector3(), FACE = new THREE.Vector3()
 const mid = (p, t) => (!p.prev ? { ...p } : { ...p, pos: [lerp(p.prev.x, p.pos[0], t), lerp(p.prev.y, p.pos[1], t), lerp(p.prev.z, p.pos[2], t)], crouch: lerp(p.prev.crouch, p.crouch, t), ads: lerp(p.prev.ads, p.ads, t), low: lerp(p.prev.low, p.low, t), swing: p.swing && { ...p.swing, t: Math.max(0, p.swing.t - (1 - t) / 64) }, climb: p.climb && { ...p.climb, t: p.climb.t - (1 - t) / 64 }, yaw: p.prev.yaw + wrap(p.yaw - p.prev.yaw) * t, pitch: lerp(p.prev.pitch, p.pitch, t), recP: lerp(p.prev.recP, p.recP, t), recY: lerp(p.prev.recY, p.recY, t) })
 /* 自己换弹、举枪时的机械声，由手部动作在碰到零件的那一刻触发 */
 const CUE = { magout: ['magout', 0.55], magin: ['magin', 0.7], tap: ['gear', 0.5], bolt: ['bolt', 0.5], slide1: ['drop', 0.5], pump: ['pump', 0.5, 1.15], shell: ['shell', 0.6], catch: ['gear', 0.55, 1.3] }
+/* 暂停时打开“敌人描边”：请一个活着的敌人站到镜头前，改颜色和粗细马上看得到；关掉后它回到原处 */
+function model(cam) {
+  const me = ses.me, i = ses.state.players.findIndex((p, k) => k && p.alive && !chars[k - 1].dead); if (i < 0 || !me.alive || innerWidth < innerHeight) return null
+  const off = Math.atan(Math.tan(cam.fov * RAD / 2) * innerWidth / innerHeight * 0.54), right = look.yaw - off, d = [-Math.sin(right), 0, -Math.cos(right)], o = [cam.position.x, cam.position.y - 0.5, cam.position.z], far = Math.min(3.3, ses.world.raycast(o, d, 5).t - 0.5); if (far < 1.4) return null
+  const x = o[0] + d[0] * far, z = o[2] + d[2] * far; return { i, s: { ...IDLE, pos: [x, ses.world.groundAt(x, z, me.pos[1] + 0.5), z], yaw: look.yaw + Math.PI - off, gaze: null, gun: gunOf(ses.state.players[i]).id } }
+}
+/* 阵亡时手里没有枪，贴着墙时面前站不下人：这两种情况改用主菜单的镜头来预览 */
+function studied(dt, over) {
+  if (game.state !== 'pause' || !over.peek || ses.me.alive && (ui.tab !== 'foe' || model(stage.camera))) return false
+  if (ui.tab !== 'foe' && ui.tab !== 'hold') return false
+  const c = chars.find((q, i) => !q.dead && ses.state.players[i + 1]?.alive); if (!c) return false
+  const was = poser, grey = stage.dead; poser = c; stage.dead = 0; hurt.lens.visible = false; body.root.visible = false
+  stage.render(time, { ...menuScene(dt, over.hand, true), ...over }); poser = was; stage.dead = grey; return true
+}
 function battle(dt, over) {
+  const real = dt, foe = over.peek && ui.tab === 'foe'
   const playing = game.state === 'play', mv = playing ? aim() : { dx: 0, dy: 0 }, cam = stage.camera
   let t = 1, me = ses.me
   if (game.state !== 'pause') { t = ses.advance(dt, command, settle); if (ses.me.ads > 0.6 && !camS.scoped && gunOf(ses.me).scope) audio.play('scope', { gain: 0.5 }); camS.scoped = ses.me.ads > 0.6; for (const e of ses.drain()) react(e) }
@@ -403,9 +423,11 @@ function battle(dt, over) {
   body.root.visible = me.alive || body.dead; if (body.dead) casters.push(body.root)
   if (me.alive) { body.update({ ...m, yaw: gaze.yaw, pitch: gaze.pitch, pos: [m.pos[0] + Math.sin(gaze.yaw) * back, m.pos[1] + camS.step, m.pos[2] + Math.cos(gaze.yaw) * back] }, dt, time); casters.push(body.root) }
   // 敌人
+  const show = foe && model(cam)
   ses.state.players.forEach((p, i) => {
     if (!i) return
-    const c = chars[i - 1]; if (five.on) { const h = p === me && p.alive; if (!c.dead || h) c.root.visible = !h } c.rimU.value.set(...(five.on && five.rim(p) || RIM[opt.rim]), c.rimU.value.w); c.update(p.use?.k === 'defuse' || huddle(p, ses.state.players) ? { ...mid(p, t), low: 1 } : mid(p, t), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); const far = c.root.position.distanceTo(cam.position); c.detail(far * cam.fov / baseFov(), far < 3 || V3.copy(c.root.position).sub(cam.position).dot(cam.getWorldDirection(FACE)) > far * 0.3); if (c.root.visible) casters.push(c.root)
+    const c = chars[i - 1]; if (show?.i === i) { c.update(show.s, real, time); c.rimU.value.w = opt.rim === 'off' ? 0 : 0.5; c.detail(3); c.root.visible = true; casters.push(c.root); return }
+    if (five.on) { const h = p === me && p.alive; if (!c.dead || h) c.root.visible = !h } c.rimU.value.set(...(five.on && five.rim(p) || RIM[opt.rim]), c.rimU.value.w); c.update(p.use?.k === 'defuse' || huddle(p, ses.state.players) ? { ...mid(p, t), low: 1 } : mid(p, t), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); const far = c.root.position.distanceTo(cam.position); c.detail(far * cam.fov / baseFov(), far < 3 || V3.copy(c.root.position).sub(cam.position).dot(cam.getWorldDirection(FACE)) > far * 0.3); if (c.root.visible) casters.push(c.root)
   })
   contacts(casters.map((r) => (r === body.root ? body : chars.find((c) => c.root === r))), cam.position); if (five.on) casters.push(...five.shadows())
   fx.update(dt, me.alive ? vm.muzzle(cam, stage.vcam, MUZZLE) : null); audio.listener(cam); audio.space(openness(cam.position), dt); if (dt) audio.life(dt, cam.position)
@@ -420,7 +442,7 @@ function battle(dt, over) {
   ui.board(keys.on('board'), ses.state, ses.me, five); if (five.on) five.frame(dt, cam, game.state === 'play')
   const scoped = gunOf(me).scope && m.ads > 0.72, ahead = cam.getWorldDirection(new THREE.Vector3()).setY(0).normalize()
   alive.update(dt); stage.look(probes, dt)
-  stage.render(time, { showView: me.alive && !scoped && !over.veil, casters, near: new THREE.Vector3(m.pos[0], m.pos[1] + 0.6, m.pos[2]), far: new THREE.Vector3(m.pos[0], m.pos[1] + 1, m.pos[2]).addScaledVector(ahead, 9), ...over })
+  stage.render(time, { showView: me.alive && !scoped && !over.veil && !foe, casters, near: new THREE.Vector3(m.pos[0], m.pos[1] + 0.6, m.pos[2]), far: new THREE.Vector3(m.pos[0], m.pos[1] + 1, m.pos[2]).addScaledVector(ahead, 9), ...over })
 }
 const IDLE = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, crouch: 0, ads: 0, ground: true, reloadT: 0 }
 /* 主菜单的镜头：人物胯部以上占满右半边，侧身抱枪、看着镜头；机位和站位每张地图单独选（core/maps 的 menu），左边要留出干净的背景放标题。
@@ -447,18 +469,18 @@ function frame(now) {
 /* 面板打开时世界虚化；选枪页在面板留出的空位里展示真实的枪 */
 let veil = 0
 function overlay(dt) {
-  const v = ui.view, on = v === 'arsenal' || v === 'settings' || v === 'credits' || v === 'end', peek = v === 'settings' && (ui.tab === 'video' || ui.tab === 'show' || ui.tab === 'foe')      // 这几页要看着画面调
-  document.body.classList.toggle('open', on); document.body.classList.toggle('hudon', v === 'settings' && ui.tab === 'show')      // 面板打开时收起战斗界面，只有调界面大小时留着看
+  const v = ui.view, on = v === 'pause' || v === 'arsenal' || v === 'settings' || v === 'credits' || v === 'end', peek = ui.peeks()
+  document.body.classList.toggle('open', on); document.body.classList.toggle('hudon', v === 'settings' && ui.tab === 'general')      // 面板打开时收起战斗界面，只有调界面大小时留着看
   // 调持枪位置时把枪挪到面板右边，别被选项挡住
-  if (peek && ui.tab === 'show' && innerWidth > innerHeight) stage.vcam.setViewOffset(innerWidth, innerHeight, -innerWidth * (opt.side === 'left' ? 0.5 : 0.1), 0, innerWidth, innerHeight); else if (stage.vcam.view?.enabled) stage.vcam.clearViewOffset()
-  veil = on && !peek ? Math.min(1, veil + dt * 6) : Math.max(0, veil - dt * 7); if (v !== 'arsenal') return { veil, peek, hand: peek && ui.tab === 'show' }
+  if (peek && ui.tab === 'hold' && innerWidth > innerHeight) stage.vcam.setViewOffset(innerWidth, innerHeight, -innerWidth * (opt.side === 'left' ? 0.5 : 0.1), 0, innerWidth, innerHeight); else if (stage.vcam.view?.enabled) stage.vcam.clearViewOffset()
+  veil = on && !peek ? Math.min(1, veil + dt * 6) : Math.max(0, veil - dt * 7); if (v !== 'arsenal') return { veil, peek, hand: peek && ui.tab === 'hold' }
   const r = ui.stand(); const w = innerWidth, h = innerHeight; return { veil, spot: [(r.left + r.width / 2) / w, 1 - (r.top + r.height * 0.5) / h, h / w, Math.min(1, veil)], show: (cam) => vm.show(ui.shown, r, ui.spin, cam, SUN_DIR, studio(), dt) }
 }
 /* 展示台的环境光取地图里人物站位的那一份 */
 const studio = () => { const o = Array.from({ length: 6 }, () => new THREE.Vector3()); probes.sample(IDLE.pos[0], IDLE.pos[2], o, IDLE.pos[1]); for (const v of o) v.multiplyScalar(1.7); return o }
 function step(dt, ms = 16) {
   time += dt; touch.update(); const over = overlay(dt)
-  if (game.state === 'menu') stage.render(time, { ...menuScene(dt, over.hand, over.peek), ...over }); else battle(dt, over)
+  if (game.state === 'menu') stage.render(time, { ...menuScene(dt, over.hand, over.peek), ...over }); else if (!studied(dt, over)) battle(dt, over)
   input.endFrame(); keys.end(); ui.demo(time); if (inMatch()) keep.tick(dt, record)
   fpsN++; fpsT += ms; if (fpsT > 500) { ui.fps(Math.round(fpsN * 1000 / fpsT)); fpsN = fpsT = 0 }
   if (ms < 250) stage.adapt(ms)
