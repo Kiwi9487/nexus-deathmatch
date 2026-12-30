@@ -10,7 +10,7 @@ const MAX = 260, HOLES = PHONE ? 160 : 480, STAY = PHONE ? 45 : 75, TRACERS = 48
 
 const DUST = {
   stone: { c: [0.62, 0.56, 0.48], n: 9, sparks: 3 }, brick: { c: [0.58, 0.44, 0.34], n: 9, sparks: 2 }, plaster: { c: [0.78, 0.72, 0.62], n: 11, sparks: 1 },
-  concrete: { c: [0.56, 0.54, 0.50], n: 9, sparks: 3 }, metal: { c: [0.35, 0.33, 0.31], n: 3, sparks: 14 }, wood: { c: [0.42, 0.28, 0.17], n: 8, sparks: 0 }, cloth: { c: [0.35, 0.34, 0.32], n: 7, sparks: 0 }, awning: { c: [0.5, 0.45, 0.38], n: 5, sparks: 0 },
+  concrete: { c: [0.56, 0.54, 0.50], n: 9, sparks: 3 }, metal: { c: [0.35, 0.33, 0.31], n: 3, sparks: 14 }, wood: { c: [0.42, 0.28, 0.17], n: 8, sparks: 0 }, cloth: { c: [0.35, 0.34, 0.32], n: 7, sparks: 0 }, snow: { c: [0.62, 0.66, 0.72], n: 13, sparks: 0 }, ice: { c: [0.55, 0.68, 0.76], n: 6, sparks: 0 }, rock: { c: [0.44, 0.44, 0.45], n: 9, sparks: 3 }, awning: { c: [0.5, 0.45, 0.38], n: 5, sparks: 0 },
 }
 
 /* 弹孔图集里的第几行（tools/art/holes.py），和崩开以后露出来的颜色 */
@@ -136,7 +136,21 @@ export class Effects {
     const row = ROW[mat] || 0, y = D.clone().addScaledVector(N, -D.dot(N)), skim = y.length(), any = mat === 'wood' ? rnd(-0.1, 0.1) : rnd(0, 6.28); if (mat === 'wood') y.set(N.z, 0, -N.x); else if (skim < 0.72) y.set(0, 1, 0).addScaledVector(N, -N.y); if (y.lengthSq() < 1e-3) y.set(1, 0, 0); y.normalize(); if (mat === 'wood' || skim < 0.72) y.applyAxisAngle(N, any)
     const s = (mat === 'metal' ? rnd(0.11, 0.14) : mat === 'wood' ? rnd(0.15, 0.19) : row === 4 ? rnd(0.11, 0.14) : row === 5 ? rnd(0.15, 0.22) : row === 6 ? rnd(0.17, 0.26) : row === 1 ? rnd(0.10, 0.155) : rnd(0.13, 0.20)) * size, long = skim < 0.72 || mat === 'wood' ? 1 : Math.min(2, 1 / Math.max(0.4, Math.sqrt(1 - skim * skim)) * 0.8), x = V().crossVectors(y, N), i = this.hi
     this.holes.setMatrixAt(i, new THREE.Matrix4().makeBasis(x.multiplyScalar(s), y.multiplyScalar(s * long), N).setPosition(P.addScaledVector(N, -0.004)))
-    this.aH.setXYZW(i, ...light, row * 4 + (Math.random() * 4 | 0)); this.aF.setXYZW(i, ...(FRESH[mat] || FRESH.stone), this.now); this.aH.needsUpdate = this.aF.needsUpdate = true; this.hi = (i + 1) % HOLES
+    this._mark(i, light, row * 4 + (Math.random() * 4 | 0), mat)
+  }
+  /* 刀划在墙上：一道口子，铁上带一溜火星；k 为 1 是捅，口子短而深 */
+  scratch(w, at, n, mat, dir, amb, k, light = [0.5, 0.5, 0.5]) {
+    const m = DUST[mat] || DUST.stone, N = V(...n), P = V(...at).addScaledVector(N, 0.006), D = V(...dir), L = (amb || 0.5) * 1.6, along = D.clone().addScaledVector(N, -D.dot(N)); if (along.lengthSq() < 0.01) along.set(N.y, N.z, N.x).addScaledVector(N, -(N.x * N.y + N.y * N.z + N.z * N.x)); along.normalize()
+    // 墙角、窗边放不下整道口子：往里收，不让刀痕悬在空中
+    const on = (t) => w.raycast(P.clone().addScaledVector(along, t).addScaledVector(N, 0.05).toArray(), n.map((v) => -v), 0.09).n, reach = (d) => { let t = 0; while (t < 0.16 && on((t + 0.02) * d)) t += 0.02; return t }, r1 = k ? 0.045 : reach(1), r0 = k ? 0.045 : reach(-1), len = Math.min(k ? rnd(0.07, 0.09) : rnd(0.24, 0.32), r0 + r1); P.addScaledVector(along, clamp(0, len / 2 - r0, r1 - len / 2)); if (len < 0.03) return
+    const soft = mat === 'cloth' || mat === 'awning'
+    for (let i = 0; i < (soft ? 2 : 5); i++) this._add({ p: P.clone().addScaledVector(along, rnd(-0.4, 0.4) * len), v: N.clone().multiplyScalar(rnd(0.4, 1.4)).addScaledVector(along, rnd(0, 1.2)), drag: 5, g: 1, s: rnd(0.012, 0.03), grow: rnd(0.1, 0.25), c: m.c.map((x) => x * L), a: rnd(0.2, 0.4), life: rnd(0.3, 0.6), t: 0, r: rnd(0, 6.28), rv: rnd(-1, 1) })
+    if (mat === 'metal') for (let i = 0; i < 14; i++) this._add({ p: P.clone().addScaledVector(along, rnd(-0.4, 0.5) * len), v: along.clone().multiplyScalar(rnd(1.5, 5)).addScaledVector(N, rnd(0.4, 2)).add(V(rnd(-0.8, 0.8), rnd(-0.5, 1.4), rnd(-0.8, 0.8))), drag: 1.5, g: 9, s: rnd(0.002, 0.004), c: [9, 5, 1.8], a: 1, life: rnd(0.1, 0.3), t: 0, spark: 1 })
+    const i = this.hi; P.addScaledVector(N, -0.003)
+    this.holes.setMatrixAt(i, new THREE.Matrix4().makeBasis(along.clone().multiplyScalar(len), V().crossVectors(N, along).multiplyScalar(k ? 0.09 : rnd(0.10, 0.14)), N).setPosition(P)); this._mark(i, light, SLASH * 4 + (Math.random() * 4 | 0), mat)
+  }
+  _mark(i, light, cell, mat) {
+    this.aH.setXYZW(i, ...light, cell); this.aF.setXYZW(i, ...(FRESH[mat] || FRESH.stone), this.now); this.aH.needsUpdate = this.aF.needsUpdate = true; this.hi = (i + 1) % HOLES
     this.holes.count = Math.max(this.holes.count, i + 1); this.holes.instanceMatrix.needsUpdate = true; this.holed = this.now
   }
   /* 水花：一圈向上溅开的细水珠，加一小团水雾 */

@@ -1,4 +1,4 @@
-"""标题字体：从得意黑里只留界面会用到的字，几十 KB 就够。改了 strings.js 的中文后重跑一遍，否则新字会退回系统字体。
+"""标题字体：从得意黑里只留界面会用到的字，几十 KB 就够。改了 strings.js、bomb-text.js 的中文后重跑一遍，否则新字会退回系统字体。
 用法：pip install fonttools brotli；npm pack @fontsource/smiley-sans 解压后
       python next/tools/title-font.py <解压目录>/package/files"""
 import pathlib, sys
@@ -6,7 +6,7 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 
 src, root = pathlib.Path(sys.argv[1]), pathlib.Path(__file__).resolve().parents[1]
-text = (root / 'client/strings.js').read_text('utf8') + '一二三四五六七八九十'
+text = ''.join((root / 'client' / f).read_text('utf8') for f in ('strings.js', 'bomb-text.js')) + '一二三四五六七八九十'
 want = {ord(c) for c in text if ord(c) > 0x2E7F}
 latin = set(range(0x20, 0x7F)) | set(range(0xA0, 0x180)) | {0x2013, 0x2014, 0x2019, 0x2026}
 

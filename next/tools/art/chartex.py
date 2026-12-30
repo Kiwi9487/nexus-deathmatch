@@ -55,5 +55,10 @@ tw=np.sin((x+y)*2*np.pi/7); rip=((x%56)<3)|((y%56)<3); hgt=tw*.5+rip*1.2; gx=np.
 rs=np.random.RandomState(5); pore=blur(np.repeat(rs.rand(H,W,1).astype(np.float32),3,2),1.2)[...,:1]
 ac=ac*(1+fab*(.09*tw[...,None]+.08*rip[...,None]))*(1+sk*(pore-.5)*.5); ac=ac*(1-sk)+sk*ac*np.array((.93,.86,.82))
 an[...,0:1]+=-gx[...,None]*.10*fab; an[...,1:2]+=gy[...,None]*.10*fab
-save(ac,'arms_col'); save(an,'arms_nrm',q=94); save(np.dstack([np.ones((H,W)),np.clip(ar[...,0]*(1-sk[...,0])+sk[...,0]*.52,0,1),np.zeros((H,W))]),'arms_orm')
+# 上臂口袋原本是亮橙色，检视时手臂前伸会露出来：换成袖子的颜色，保留明暗
+def pocket(a):
+    r,g,b=a[...,0],a[...,1],a[...,2]; yy,xx=y/H,x/W; box=(yy>.13)&(yy<.30)&(((xx>.17)&(xx<.32))|((xx>.675)&(xx<.825)))
+    m=np.clip(((r-b)/np.maximum(r,.004)-.36)/.12,0,1)*(r>.235)*box; ref=a[int(H*.30):int(H*.34),int(W*.2):int(W*.3)].reshape(-1,3).mean(0); L=(r+g)/2
+    return a*(1-m[...,None])+ref*.92*np.clip(L/np.median(L[m>.5]),.35,1.5)[...,None]*m[...,None]
+ac=pocket(ac); save(ac,'arms_col'); save(an,'arms_nrm',q=94); save(np.dstack([np.ones((H,W)),np.clip(ar[...,0]*(1-sk[...,0])+sk[...,0]*.52,0,1),np.zeros((H,W))]),'arms_orm')
 o=Image.new('RGB',(1500,750)); o.paste(Image.open(O+'body_col.jpg').resize((750,750)),(0,0)); o.paste(Image.open(O+'arms_col.jpg').resize((750,750)),(750,0)); o.save('/home/user/art/shots/ct.jpg')

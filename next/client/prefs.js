@@ -1,12 +1,18 @@
 /* 设置：起点沿用原版的存档（灵敏度、语言、音量…），但只写自己的键，不影响线上原版 */
 import { loadSettings, settings } from '../../src/config.js'
 import { DEFAULT_MAP, MAPS } from '../core/maps/index.js'
+import { BOMB_MAPS } from '../core/maps/bomb.js'
 import { binds, loadBinds, loadOptions, opt, set } from './options.js'
 import { DEFAULT_LOADOUT, validLoadout } from '../core/weapons.js'
 import { keep } from './keep.js'
 const KEY = 'nexus-next-settings'
 const FIELDS = ['lang', 'touchSens', 'sens', 'fov', 'volume', 'volSfx', 'volUI', 'volMusic', 'crossColor', 'showCross', 'invertY', 'showFps']
-export const prefs = { level: 'normal', quality: 'auto', map: DEFAULT_MAP, crowd: {}, loadout: [...DEFAULT_LOADOUT] }
+export const prefs = { mode: 'dm', long: false, level: 'normal', quality: 'auto', map: DEFAULT_MAP, crowd: {}, loadout: [...DEFAULT_LOADOUT] }
+/* 试玩文件可以只带一种模式，见 tools/standalone.mjs */
+export const ONLY = globalThis.__nxOnly || ''
+/* 现在要玩的地图：5v5 用自己的一套 */
+export const place = () => (prefs.mode === 'bomb' ? Object.keys(BOMB_MAPS)[0] : prefs.map)
+export const layoutOf = (id) => MAPS[id] || BOMB_MAPS[id]
 /* 每张地图各记各的敌人数量 */
 export const enemies = () => { const m = MAPS[prefs.map], n = prefs.crowd[prefs.map]; return m.enemies.includes(n) ? n : m.crowd }
 
@@ -25,7 +31,9 @@ export function loadPrefs() {
     if (!validLoadout(prefs.loadout)) prefs.loadout = [...DEFAULT_LOADOUT]
     if (!['easy', 'normal', 'hard', 'elite'].includes(prefs.level)) prefs.level = 'normal'
     if (!MAPS[prefs.map]) prefs.map = DEFAULT_MAP
+    if (prefs.mode !== 'bomb') prefs.mode = 'dm'
   } catch { /* 存档损坏时用默认值 */ }
+  if (ONLY) prefs.mode = ONLY
 }
 export function savePrefs() {
   try { localStorage.setItem(KEY, JSON.stringify({ ...Object.fromEntries(FIELDS.map((k) => [k, settings[k]])), ...prefs, opt, binds })) } catch { /* 隐私模式 */ }

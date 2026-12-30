@@ -5,6 +5,8 @@ import { opt } from './options.js'
 import { lineScale } from './outline.js'
 import { SUN_DIR, Shadows, U } from './shading.js'
 import { Ocean, canOcean } from './water.js'
+import { lookDown } from './snow.js'
+import { Primer, tick, visible } from './perf.js'
 
 const LINES = { thin: 1.3, normal: 2, thick: 3 }        // 描边在 1080p 下的像素粗细
 
@@ -26,7 +28,7 @@ export class Stage {
       const sun = new THREE.DirectionalLight(0xffffff, 9); this.suns = [...(this.suns || []), sun]; s.add(sun, sun.target)
     }
     this.shadows = new Shadows(this.r, this.q.shadow)
-    this.eye = 1; this.scale = 1; this.hurt = null; this.dead = 0
+    this.eye = 1; this.scale = 1; this.hurt = null; this.dead = 0; this.primer = new Primer(this)
   }
   /* 换上一张地图：几何、天空、阳光、反射环境和静态阴影一起换，旧的释放显存 */
   setMap(m) {
@@ -38,16 +40,18 @@ export class Stage {
     for (const l of this.suns) { l.color.setRGB(...sun.slice(1)); l.intensity = sun[0]; l.position.copy(SUN_DIR) }
     // 反射环境：离线在地图中央拍好的全景（重拍方法见 next/tools/README.md），这里只做预滤波
     const pm = new THREE.PMREMGenerator(this.r), old = this.env
-    this.env = pm.fromEquirectangular(m.env); pm.dispose(); m.env.dispose(); old?.dispose()
+    this.env = pm.fromEquirectangular(m.env); this.rooms?.forEach((t) => t.dispose()); this.rooms = []
+    const envs = m.map.userData.snow?.envs; if (envs) for (const k in envs) { const t = pm.fromEquirectangular(envs[k]); envs[k].dispose(); this.rooms.push(t); m.map.traverse((o) => { if (o.isMesh && (k === 'cave' ? /^ice_(wall|floor)/ : /^floor_/).test(o.material.name)) o.material.envMap = t.texture }) }
+    pm.dispose(); m.env.dispose(); old?.dispose()
     this.scene.environment = this.view.environment = this.env.texture
-    this.shadows.fit(m.size)
+    this.shadows.fit(m.size, m.view.tall); this.top?.dispose(); this.top = m.map.userData.snow ? lookDown(this.r, m.map, m.size) : null; this.mirror = wet > 0 || !!m.map.userData.snow
     this.shadows.renderDynamic([new THREE.Group()], SUN_DIR, SUN_DIR); U.nxDynOn.value = 0
     this.shadows.renderStatic(m.map)
   }
   /* 并行编译全部着色器，避免进场时长时间卡住 */
   async warm() {
     this.r.setRenderTarget(this.post ? this.post.main : null)
-    const jobs = [this.r.compileAsync(this.scene, this.camera), this.r.compileAsync(this.view, this.vcam)]
+    const jobs = [this.r.compileAsync(this.scene, this.camera), this.r.compileAsync(this.view, this.vcam), ...(this.post?.warm() || [])]
     this.r.setRenderTarget(null)
     await Promise.all(jobs)
   }
@@ -61,20 +65,25 @@ export class Stage {
   }
   render(time, { showView = true, casters = [], near = null, far = null, veil = 0, show = null, spot = null, focus = null } = {}) {
     const r = this.r
-    r.info.reset()
+    r.info.reset(); tick.n++; if (this.todo) { this.todo = false; this.resize(this.w, this.h, this.res) }
     U.nxTime.value = time
-    this.camera.updateMatrixWorld()
-    this.shadows.renderDynamic(casters, near, far || near)
+    this.camera.updateMatrixWorld(); this.map?.userData.cull?.(this.camera); this.scene.updateMatrixWorld()      // 位置只在这里推算一次，后面画影子和画面都不再重算
+    this.shadows.renderDynamic(casters, near, far || near, true)
     if (this.post && (show || showView)) {
       const c = show ? this.vcam : this.camera; show?.(c); c.updateMatrixWorld(); const f = c.getWorldDirection(this._s ||= new THREE.Vector3())
-      this.shadows.renderSelf(this.view, f.multiplyScalar(show ? 2.2 : 0.42).add(c.position).addScaledVector(c.up, show ? 0 : -0.1), show ? 0.75 : 0.5)
+      this.shadows.renderSelf(this.view, f.multiplyScalar(show ? 2.2 : 0.42).add(c.position).addScaledVector(c.up, show ? 0 : -0.1), show ? 0.75 : 0.5); this.view.matrixWorldAutoUpdate = false
     }
     if (this.post) this.post.fm.uniforms.eye.value = this.eye * opt.bright; else r.toneMappingExposure = this.eye * opt.bright
     this.ocean?.update(r, time, this.camera); { const v = r.getDrawingBufferSize(this._b ||= new THREE.Vector2()); lineScale(v.x, v.y, LINES[opt.rimW], 1 / (this.eye * opt.bright)) }
-    r.setRenderTarget(this.post ? this.post.main : null)
+    const mirror = this.q.ssr && U.nxWet.value > 0; this.post?.depth(!!focus || mirror)
+    r.setRenderTarget(this.post ? this.post.main : null); this.primer.run()
     r.clear()
-    if (focus) focus(); else r.render(this.scene, this.camera)
-    if (this.q.ssr && U.nxWet.value > 0) { this.post.keep(this.camera); r.setRenderTarget(this.post.main) }
+    if (focus) focus(); else {
+      const near = new Set(visible(casters, this.camera)), off = casters.filter((c) => c.visible && !near.has(c)); for (const c of off) c.visible = false      // 镜头外的人只投影子
+      this.scene.matrixWorldAutoUpdate = false; r.render(this.scene, this.camera); this.scene.matrixWorldAutoUpdate = true; for (const c of off) c.visible = true
+    }
+    if (mirror) { this.post.keep(this.camera); r.setRenderTarget(this.post.main) }
+    this.post?.depth(false)                           // 后面画的武器和面板都不再需要世界的深度
     if (veil > 0.01) this._veil(veil, spot)
     if (show) {                                       // 选枪展示：独立机位，放在屋顶上方，保证有阳光
       if (!this.post) { show(this.vcam); this.vcam.updateMatrixWorld() } r.clearDepth(); r.render(this.view, this.vcam)
@@ -83,6 +92,7 @@ export class Stage {
       r.clearDepth()
       r.render(this.view, this.vcam)
     }
+    this.view.matrixWorldAutoUpdate = true
     if (this.post) {
       const f = SUN_DIR.dot(this.camera.getWorldDirection(this._f ||= new THREE.Vector3())), p = (this._p ||= new THREE.Vector3()).copy(SUN_DIR).multiplyScalar(100).add(this.camera.position).project(this.camera)
       this.post.finish(time, veil < 0.5 && this.hurt ? this.hurt.dull : 0, this.dead, p.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, Math.min(1, Math.max(0, (f - 0.25) / 0.35))), this.rayC)
@@ -100,14 +110,22 @@ export class Stage {
     const p = this.camera.position, f = this.camera.getWorldDirection(this._l ||= new THREE.Vector3()), l = probes.level(p.x, p.z, p.y - 1.6) * 0.6 + probes.level(p.x + f.x * 4, p.z + f.z * 4, p.y - 1.6) * 0.4
     const to = Math.min(1.45, Math.max(0.92, Math.max(l, 0.02) ** -0.3)); this.eye += (to - this.eye) * (1 - Math.exp(-dt * (to > this.eye ? 1.6 : 3.2)))
   }
-  /* 掉帧时先降内部分辨率，再提示降档 */
+  /* 动态分辨率：掉帧时降，跟得上就升回来。屏幕有 60 也有 180 赫兹，“跟得上”以见过的最短帧间隔为准。
+   * 降到底也没变快，说明慢的不是像素（处理器忙、系统限帧），画面白白变糊，就恢复原样 */
   adapt(ms) {
-    if (!opt.adapt) { if (this.scale !== 1) { this.scale = 1; this.resize(this.w, this.h, this.res) } return }
-    this.acc = (this.acc || 0) * 0.97 + ms * 0.03
-    this.wait = (this.wait || 0) + 1
-    if (this.wait < (this.acc > 28 ? 40 : 120)) return
-    const s = this.acc > 20 ? Math.max(0.6, this.scale - 0.1) : this.acc < 11.5 ? Math.min(1, this.scale + 0.05) : this.scale
-    if (s !== this.scale) { this.scale = s; this.resize(this.w, this.h, this.res) }
-    this.wait = 0
+    if (!opt.adapt) { if (this.scale !== 1) this._scale(1); return }
+    const a = this.ad ||= { avg: 0, n: 0, lap: 0, k: 0, best: 50, hold: 0, step: 4, up: -99, from: 0, t: 0 }
+    a.avg = a.avg * 0.97 + ms * 0.03; a.n++; a.t += ms / 1000; a.lap += ms
+    if (++a.k === 30) { a.best = Math.min(a.best, Math.max(4, a.lap / 30)); a.k = a.lap = 0 }
+    if (a.n < (a.avg > 28 ? 40 : 120)) return
+    a.n = 0
+    if (a.avg > 20 && a.t > a.hold) {
+      if (this.scale === 1) a.from = a.avg
+      if (a.t - a.up < 5) a.step = Math.min(60, a.step * 2)                 // 刚升上去就掉帧：下次隔久一点再试
+      if (this.scale > 0.6) this._scale(Math.max(0.6, this.scale - 0.1)); else if (a.avg > a.from * 0.93) { a.hold = a.t + (a.rest = Math.min(900, (a.rest || 30) * 2)); this._scale(1) }
+      a.wait = a.t + a.step
+    } else if (this.scale < 1 && a.avg < Math.max(11.5, a.best * 1.12) && a.t > (a.wait || 0)) { a.up = a.t; this._scale(Math.min(1, this.scale + 0.05)) }
   }
+  /* 换尺寸会清空画布，画完再换就会黑一帧：留到下一帧开画之前 */
+  _scale(s) { this.scale = Math.round(s * 100) / 100; this.todo = true }
 }

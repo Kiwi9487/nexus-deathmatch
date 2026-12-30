@@ -13,6 +13,8 @@ export const keys = {
   safe: MAC, guard(on) { this.safe = MAC || on },
   on: (a) => touch.on(a) || match(held, a) || match(fresh, a),
   hit: (a) => touch.hit(a) || match(fresh, a),
+  /* 滚轮这一帧往哪边转；一帧里转了也只算一格 */
+  wheel: () => (fresh.has('WheelUp') ? -1 : fresh.has('WheelDown') ? 1 : 0),
   end() { fresh.clear(); touch.end() },
   clear() { held.clear(); fresh.clear() },
 }

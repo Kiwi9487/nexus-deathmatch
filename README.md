@@ -14,7 +14,7 @@ Gratis, sin instalar nada, en ordenador y móvil.
 
 ![Combate en la Plaza vieja: el jugador dispara el NX-4 junto a los puestos del mercado, con la fuente y la iglesia al fondo](screenshots/hero.jpg)
 
-Tú contra hasta nueve rivales controlados por IA, todos contra todos. Gana quien llegue primero a **40 bajas**, o quien vaya por delante a los **8 minutos**. Vuelves a la partida en unos segundos, y cada baja te devuelve la vida, el blindaje y la munición.
+Tú contra hasta nueve rivales controlados por IA, todos contra todos. Gana quien llegue primero a **30 bajas**, o quien vaya por delante a los **5 minutos**. Vuelves a la partida en unos segundos, y cada baja te devuelve la vida, el blindaje y la munición.
 
 ## De la primera versión a hoy
 
@@ -38,7 +38,7 @@ La primera versión [sigue abierta](https://kiwi9487.github.io/nexus-deathmatch/
 - **24 armas** con daño, cadencia y retroceso propios: fusiles, subfusiles, escopetas, francotiradores, ametralladoras y pistolas. Cámbialas con `B` en plena partida o al caer.
 - **Movimiento ágil**: corre, esprinta, deslízate, encadena el deslizamiento con un salto y trepa a contenedores y muros.
 - **Precisión que se entrena**: el retroceso sigue un patrón fijo, el primer disparo va donde miras si apuntas quieto y la tecla contraria te frena en seco.
-- **Rivales con cuatro niveles**, de Fácil a Élite. Te oyen, se cubren, te rodean, suben a la planta alta cuando les conviene y también luchan entre ellos.
+- **Rivales de todos los niveles**, de novatos a expertos, mezclados al azar en cada partida. Te oyen, se cubren, te rodean, suben a la planta alta cuando les conviene y también luchan entre ellos.
 - **Acabado realista**: materiales escaneados, luz precalculada, sombras en tiempo real, charcos y agua.
 - **Sonido a partir de grabaciones reales**, con efectos de baja que crecen con la racha y un remate especial a la quinta.
 - **Ajustes a fondo**: teclas, sensibilidad, mira con código para compartir, imagen, sonido e interfaz.
@@ -67,7 +67,7 @@ Controles táctiles en el móvil
 | `C` | Agacharse; al correr, deslizarse (`Ctrl` también, en pantalla completa) |
 | `Espacio` | Saltar; junto a un borde, trepar |
 | `Alt` | Caminar sin hacer ruido |
-| `1` `2`, `Q` o rueda | Cambiar de arma |
+| `1` `2` `3`, `Q` o rueda | Arma principal, pistola, cuchillo. Con el cuchillo: clic izquierdo, tajo; derecho, estocada. Por la espalda, doble daño |
 | `B` | Elegir armas |
 | `R` | Recargar |
 | `Y` | Inspeccionar el arma |
@@ -126,19 +126,19 @@ Los recursos de terceros conservan su propia licencia: entornos de [Poly Haven](
 
 **[▶ Play now](https://kiwi9487.github.io/nexus-deathmatch/)** · [First version, to compare](https://kiwi9487.github.io/nexus-deathmatch/classic/)
 
-It is a free-for-all against up to nine AI enemies. The first to **40 kills** wins, or whoever leads after **8 minutes**. You are back in the fight within seconds, and every kill refills your health, armour and ammo.
+It is a free-for-all against up to nine AI enemies. The first to **30 kills** wins, or whoever leads after **5 minutes**. You are back in the fight within seconds, and every kill refills your health, armour and ammo.
 
 - **3 maps**: Freight Harbor and Old Town Square, both with upper floors and up to 9 enemies, and the small, fast Factory Yard with up to 4.
 - **24 weapons**, each with its own damage, fire rate and recoil: rifles, SMGs, shotguns, snipers, machine guns and sidearms. Swap them with `B` mid-match or when you go down.
 - **Fluid movement**: run, sprint, slide, jump out of a slide, and climb containers and walls.
 - **Aim you can practise**: recoil follows a fixed pattern, the first shot lands where you look when you aim standing still, and tapping the opposite key stops you dead.
-- **Four enemy skill levels**, from Easy to Elite. Enemies hear you, take cover, flank, head upstairs when it helps them, and fight each other too.
+- **Enemies of every skill level**, from rookies to pros, mixed at random in each match. They hear you, take cover, flank, head upstairs when it helps them, and fight each other too.
 - **A realistic look**: scanned materials, baked light, real-time shadows, puddles and water.
 - **Sound built from real recordings**, with kill effects that grow with your streak and a special finish on the fifth.
 - **Deep settings**: key bindings, sensitivity, a crosshair you can share as a code, video, audio and interface.
 - **Computer and phone**, with mouse and keyboard or touch controls, in Spanish, English and Chinese.
 
-**Controls:** `WASD` move · left / right click fire / aim · `Shift` run, double-tap to sprint · `C` crouch, or slide while running (`Ctrl` also works in full screen) · `Space` jump or climb · `Alt` walk quietly · `1` `2` switch weapon · `B` choose weapons · `R` reload · `Y` inspect · `Tab` scoreboard · `Esc` pause
+**Controls:** `WASD` move · left / right click fire / aim · `Shift` run, double-tap to sprint · `C` crouch, or slide while running (`Ctrl` also works in full screen) · `Space` jump or climb · `Alt` walk quietly · `1` `2` `3` main weapon, pistol, knife (left click slashes, right click stabs, double damage from behind) · `B` choose weapons · `R` reload · `Y` inspect · `Tab` scoreboard · `Esc` pause
 
 **Run it locally:** `npm install`, then `npm run dev`, and open `http://localhost:5173/`.
 
@@ -152,19 +152,19 @@ Licensed under **CC BY-NC-SA 4.0** (see [LICENSE](LICENSE)). Third-party assets 
 
 **[▶ 立即开始](https://kiwi9487.github.io/nexus-deathmatch/)** · [最初版本，用来对比](https://kiwi9487.github.io/nexus-deathmatch/classic/)
 
-你和最多九名 AI 敌人各自为战，先拿到 **40 次击杀**者获胜，满 **8 分钟**则由领先者获胜。阵亡后几秒就能重生，每次击杀都会补满生命、护甲和弹药。
+你和最多九名 AI 敌人各自为战，先拿到 **30 次击杀**者获胜，满 **5 分钟**则由领先者获胜。阵亡后几秒就能重生，每次击杀都会补满生命、护甲和弹药。
 
 - **3 张地图**：货运港口和老城广场都有二层，最多 9 名敌人；旧厂院小而快，最多 4 名。
 - **24 把武器**，伤害、射速和后坐力各不相同，包括步枪、冲锋枪、霰弹枪、狙击枪、机枪和手枪。对局中按 `B` 或阵亡后都能更换。
 - **灵活的移动**：奔跑、冲刺、滑铲，滑铲中可以接跳跃，还能攀上集装箱和矮墙。
 - **枪法可以练**：后坐力有固定轨迹，站稳开镜时首发精准，按反方向键可以急停。
-- **敌人分四档水平**，从入门到顶尖。他们会听声辨位、找掩体、绕后，觉得有利时会上楼，也会互相交火。
+- **敌人水平各不相同**，每局从菜鸟到高手随机混合。他们会听声辨位、找掩体、绕后，觉得有利时会上楼，也会互相交火。
 - **写实的画面**：扫描材质、烘焙光照、实时阴影、积水和水面。
 - **音效由真实录音制作**，击杀音效随连杀递进，五杀有专属音效。
 - **设置很细**：按键、灵敏度、可用代码分享的准星、画面、声音和界面都能调。
 - **电脑和手机都能玩**，支持键鼠和触屏操作，有西班牙语、英语和中文。
 
-**操作：** `WASD` 移动 · 左键射击，右键开镜 · `Shift` 奔跑，连按两下冲刺 · `C` 下蹲，奔跑时滑铲（全屏时也可以用 `Ctrl`） · `空格` 跳跃或攀爬 · `Alt` 静步 · `1` `2` 换枪 · `B` 选择武器 · `R` 换弹 · `Y` 检视 · `Tab` 计分板 · `Esc` 暂停
+**操作：** `WASD` 移动 · 左键射击，右键开镜 · `Shift` 奔跑，连按两下冲刺 · `C` 下蹲，奔跑时滑铲（全屏时也可以用 `Ctrl`） · `空格` 跳跃或攀爬 · `Alt` 静步 · `1` `2` `3` 主武器、手枪、刀 · 拿刀时左键轻击、右键重击，从背后伤害翻倍 · `B` 选择武器 · `R` 换弹 · `Y` 检视武器（手机点弹药数字） · `Tab` 计分板 · `Esc` 暂停
 
 **本地运行：** 先执行 `npm install`，再执行 `npm run dev`，然后打开 `http://localhost:5173/`。
 

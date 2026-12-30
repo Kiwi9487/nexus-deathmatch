@@ -14,7 +14,7 @@ const PHONE = globalThis.matchMedia?.('(pointer: coarse)').matches
 export const MARKS = PHONE ? 240 : 1200, POOLS = PHONE ? 6 : 16, DROPS = PHONE ? 70 : 240, SPRAYS = 32
 const STAY = PHONE ? 45 : 75, DRY = PHONE ? 30 : 45, G = 9.8                       // 血迹留多少秒；尸体不在以后血泊再留多少秒
 /* 不同材质上的样子：soak 渗进去多少（干得快、不反光），run 往下流得多远 */
-const SKIN = { metal: [0, 1], wood: [0.55, 0.45], cloth: [1, 0.15], plaster: [0.3, 0.85], stone: [0.25, 0.7], brick: [0.45, 0.6], concrete: [0.35, 0.75] }
+const SKIN = { metal: [0, 1], wood: [0.55, 0.45], cloth: [1, 0.15], plaster: [0.3, 0.85], stone: [0.25, 0.7], brick: [0.45, 0.6], concrete: [0.35, 0.75], snow: [1, 0.1], ice: [0, 0.9], rock: [0.35, 0.65] }
 
 const ALL = GORE_ROWS + N * Math.ceil(POOLS / 8)      // 血泊每行放 8 块
 const THICK = 2.6                         // 几毫米算「厚」

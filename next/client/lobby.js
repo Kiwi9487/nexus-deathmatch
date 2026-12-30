@@ -45,7 +45,7 @@ export class Lobby {
   render(who, dist, cam) {
     const s = this.stage, r = s.r, scene = s.scene, L = this.L, all = scene.children.filter((o) => !o.isLight && o.visible)
     who.visible = false; r.render(scene, cam)
-    const w = who.position, p = (this._v ||= new THREE.Vector3()).set(w.x, 1.45, w.z).project(cam); this.grade.at.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, cam.aspect, 1)
+    const w = who.position, p = (this._v ||= new THREE.Vector3()).set(w.x, w.y + 1.45, w.z).project(cam); this.grade.at.value.set(p.x * 0.5 + 0.5, p.y * 0.5 + 0.5, cam.aspect, 1)
     if (s.post) { s.post.focus(cam, dist, this.grade, GRADE); r.setRenderTarget(s.post.main) } else this._soft(r)
     for (const o of all) o.visible = false
     who.visible = true; if (!this.motes.parent) scene.add(this.motes); this.motes.visible = true; this.mu.h.value = r.getDrawingBufferSize(this._s ||= new THREE.Vector2()).y
