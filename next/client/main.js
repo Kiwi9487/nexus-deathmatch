@@ -424,7 +424,7 @@ function battle(dt, over) {
   if (camS.heat > 0 && dt) {
     if (!gunOf(me).mag) camS.heat = 0; camS.cool += dt; if (camS.cool > 0.18) { if (camS.heat > 4 && me.alive && !over.show && m.ads < 0.5 && (camS.puff = (camS.puff || 0) - dt) <= 0) { camS.puff = 0.045; const q = new THREE.Vector3(); vm.muzzle(cam, stage.vcam, q); fx.wisp(q, amb(m.pos), Math.min(1, (camS.heat - 4) / 3)) } camS.heat -= dt * 3.5 }
   }
-  for (const k of vm.cues.splice(0)) { const [n, g, r = 1] = CUE[k]; audio.part(n, gunOf(ses.me).id, { gain: g, rate: r }) }
+  for (const c of vm.cues.splice(0)) { const [k, v = 1, w = 1] = Array.isArray(c) ? c : [c], [n, g, r = 1] = CUE[k] || CUE.cloth; audio.part(n, gunOf(ses.me).id, { gain: g * v, rate: r * w }) }
   // 自己的身体：低头能看见腿，影子投在地上。身体略微后移，不挡视线
   const feet = clamp(-cam.rotation.x, 0, 1.4), back = 0.17 + feet * 0.12, casters = []
   body.root.visible = me.alive || body.dead; if (body.dead) casters.push(body.root)

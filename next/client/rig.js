@@ -125,7 +125,7 @@ POSES.guard = { p: [0, 0, 0], f: [0.42, 0.50, -0.76], n: [0.72, -0.62, 0.05], fi
 export const supportPose = (L) => ({ ...POSES[L.sup.kind || 'support'], ...(L.sup.p ? { p: L.sup.p } : {}) })
 export function mixPose(a, b, t) {
   const l = (x, y) => x.map((v, i) => Array.isArray(v) ? l(v, y[i]) : v + (y[i] - v) * t)
-  return { p: l(a.p, b.p), f: l(a.f, b.f), n: l(a.n, b.n), fingers: l(a.fingers, b.fingers), thumb: l(a.thumb, b.thumb), spread: l(a.spread || NO, b.spread || NO) }
+  return { p: l(a.p, b.p), f: l(a.f, b.f), n: l(a.n, b.n), fingers: l(a.fingers, b.fingers), thumb: l(a.thumb, b.thumb), spread: l(a.spread || NO, b.spread || NO), pole: (a.pole || 0) + ((b.pole || 0) - (a.pole || 0)) * t }
 }
 const NO = [0, 0, 0, 0]
 /* 从一个手型走到另一个，中途向外绕开（out 是枪本地坐标的最大偏移），手指顺势张开，不从枪身里穿过去 */
