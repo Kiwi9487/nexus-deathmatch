@@ -54,7 +54,7 @@ export class Shop {
       const bar = (name, v, max, txt) => `<li><span>${name}</span><b>${txt}</b><i style="--v:${Math.round(Math.min(1, v / max) * 100)}%"></i></li>`, st = s('st'), mul = w.pellets > 1 ? `<small>×${w.pellets}</small>` : ''
       E.innerHTML = `${this.o.gun(id)}<h2>${w.name}</h2><small>${s(w.cls)}<em>${PRICE[id] ? cash(PRICE[id]) : b('free')}</em></small>
         <ul>${bar(b('rate'), 1 / w.interval, 16, (1 / w.interval).toFixed(1))}${bar(b('magSize'), w.mag, 60, w.mag)}${bar(b('speed'), w.speed - 4, 2, w.speed.toFixed(1))}</ul>
-        <table><tr><th>${b('range')}</th><th>${b('zHead')}</th><th>${b('zBody')}</th><th>${b('zLegs')}</th></tr>${w.dmg.map((d, i) => `<tr><td>${d[0]}${w.dmg[i + 1] ? '–' + w.dmg[i + 1][0] : '+'} m</td><td>${d[1]}${mul}</td><td>${d[2]}</td><td>${d[3]}</td></tr>`).join('')}</table>`; void st
+        <table><tr><th>${b('range')}</th><th>${b('zHead')}</th><th>${b('zBody')}</th><th>${b('zLegs')}</th></tr>${w.dmg.map((d, i) => `<tr><td>${d[0]}${w.dmg[i + 1] ? '–' + w.dmg[i + 1][0] : '+'} m</td><td>${d[1]}${mul}</td><td>${d[2]}</td><td>${d[3]}</td></tr>`).join('')}</table>${w.alt ? `<p>${s('gun')[id]}</p>` : ''}`; void st
     })
   }
   /* 鼠标还锁着：画一个自己的光标 */
