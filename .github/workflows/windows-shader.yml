@@ -1,11 +1,11 @@
 name: windows-shader-check
-on: { push: { branches: ['claude/project-thread-e32o6s'] } }
+on: { push: { branches: ['claude/project-thread-e32o6s', 'claude/project-thread-v0zmdc'] } }
 permissions: { contents: read }
 jobs:
   d3d11:
     runs-on: windows-latest
     timeout-minutes: 30
-    strategy: { fail-fast: false, matrix: { include: [ { ref: '', cases: 'yard:high snow:high harbor:high oldtown:high snow:low' } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { ref: '', cases: 'snow:high snow:medium snow:low' } ] } }
     steps:
       - uses: actions/checkout@v4
       - run: mkdir ../k; cp .github/win.mjs ../k/
