@@ -47,6 +47,9 @@ def put(kit,part,M,mat=None,dens=1.0,raw=True):
             me2=me.copy(); me2.name=key
             for i,m in enumerate(me2.materials): 
                 if m and m.name in MATMAP.get(mat,{}): me2.materials[i]=MATMAP[mat][m.name]
+            if mat=='wash' and part=='wall_window_tall_large_04':      # 砖亭内外两层墙背靠背：里层拱洞的侧壁收浅，只和外层刚好接上，不再叠在同一个面上烘黑
+                for v in me2.vertices:
+                    if v.co.y>.06: v.co.y=.06+(v.co.y-.06)*.225
         me=bpy.data.meshes[key]
     o=bpy.data.objects.new(part,me); S.collection.objects.link(o)
     # 套件零件的网格原点已归位，忽略展示用的摆放位置；单体道具保留自身层级
@@ -287,7 +290,7 @@ for (cx,cy,hx,hy) in ((X1-.2,12,.2,3),(X0+.2,12,.2,3),(15,Y1-.2,3,.2)): box(cx,c
 def lowwall(x,y,hx,hy,h,mat=None):
     cube('teal',x,y,h/2,hx,hy,h/2,mat or TEAL,dens=1,uv=2.4); cube('cap',x,y,h+.05,hx+.05,hy+.05,.05,CON,dens=.6,uv=2,bev=.015); box(x,y,(h+.1)/2,hx,hy,(h+.1)/2,0,'plaster')
     cube('foot',x,y,.09,hx+.03,hy+.03,.09,CON,dens=.6,uv=2,bev=.012)
-lowwall(8.2,5.55,3.8,.16,2.5); lowwall(12.0,4.55,.16,1.16,2.5)
+lowwall(8.28,5.55,3.88,.16,2.5); lowwall(12.0,4.33,.16,1.05,2.496)      # 两段墙的面错开几毫米到几厘米：叠在同一平面上会烘出一条黑缝
 # 单挑模式的隔墙：西边一队用青绿，东边一队用土黄，一眼知道自己在哪头。两道长墙挡住出生点，其余三道截断贯穿全场的视线（test/duel.mjs 量）
 lowwall(4.9,12.1,.16,3.2,2.5); lowwall(25.1,12.1,.16,3.2,2.5,PLW)
 lowwall(14.8,7.0,.16,1.98,2.5); lowwall(20.4,16.2,.16,1.2,2.5,PLW); lowwall(18.2,2.4,.16,2.4,2.3,PLW)
