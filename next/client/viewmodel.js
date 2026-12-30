@@ -240,7 +240,7 @@ export class ViewModel {
     if (hit(0.42) && L.cycle && L.cycle.kind !== 'bolt' && s.mag > 0) { this.cyc = w.work[0]; this.ejected = true; this.cues.push('pump') }
     if (hit(0.6)) { this._jolt(0.08, 0.3, 0.6); this.cues.push('tap') }
     this.slug = this.six = null
-    const GR = this.grip, pose = { r: GR, l: this.support }, P = this.parts, FT = FIT[this.id] || {}, way = (k, d) => FT['load>' + k] || d; let mag = 0, magVisible = true, rack = 0; this.magP.set(0, 0, 0); this.magQ.identity()
+    const GR = this.grip, pose = { r: GR, l: this.support }, P = this.parts, FT = FIT[this.id] || {}, way = (k, d) => FT['load>' + k] || d; let yank = 0, mag = 0, magVisible = true, rack = 0; this.magP.set(0, 0, 0); this.magQ.identity()
     if (s.reloadT > 0 && w.shell) {                                       // 逐发压弹
       const tot = this.shellBack ? w.shell.each : w.shell.start + w.shell.each, u = clamp((tot - s.reloadT - (this.shellBack ? 0 : w.shell.start)) / w.shell.each, 0, 1), up = this.tilt = damp(this.tilt || 0, 1, 11, dt)
       // 枪身翻过来露出装弹口：手从下面摸一发，对准，用拇指推进弹仓
@@ -299,7 +299,7 @@ export class ViewModel {
         else if (E && R && t > 1.66) {                                  // 空仓：再拉一下拉机柄（手枪按空仓释放）
           const reach = seg(t, 1.66, 1.88), pull = out3(lin(t, 1.88, 1.98)) * (1 - lin(t, 2.00, 2.03)), home = seg(t, 2.02, 2.35); rack = pull * R.travel
           if (R.right) {                                                // 拉机柄在右侧：右手松开握把去拉，左手回护木
-            const h = along({ ...POSES.hook, p: R.at, ...(FT['r:bolt'] || FT['r:rack']) }, ID, V(0, 0, pull * R.travel)); pose.l = arcPose(held, this.support, seg(t, 1.66, 2.02), way('fore', OUT)); pose.r = home > 0 ? arcPose(h, GR, home, way('grip', RIGHT)) : arcPose(GR, h, reach, way('bolt', RIGHT))
+            const h = along({ ...POSES.hook, p: R.at, ...(FT['r:bolt'] || FT['r:rack']) }, ID, V(0, 0, pull * R.travel)); pose.l = arcPose(held, this.support, seg(t, 1.66, 2.02), way('fore', OUT)); yank = reach * (1 - home); pose.r = home > 0 ? arcPose(h, GR, home, way('grip', RIGHT)) : arcPose(GR, h, reach, way('bolt', RIGHT))
           } else {
             const hit = FT['l:slap'], h = R.travel ? along({ ...POSES.rack, p: R.at, ...FT['l:lrack'] }, ID, V(0, 0, pull * R.travel + 0.02 * lin(t, 2, 2.05))) : along({ ...POSES.mag, p: R.at, ...hit }, ID, V(-0.03 * (1 - lin(t, 1.93, 2.0)), 0, 0)); pose.l = home > 0 ? arcPose(h, this.support, home, way('home', OUT)) : arcPose(held, h, reach, way('rack', OUT))
           }
@@ -312,7 +312,7 @@ export class ViewModel {
       }
     }
     // 换弹时肘和肩让开枪托、弹匣
-    if (s.reloadT > 0 && FT['load:arm']) { const T = w.shell ? 1 : w.reload, k = w.shell ? this.tilt || 0 : seg(T - s.reloadT, 0, 0.3) * seg(s.reloadT, 0, 0.3), [lp, ls, rp, rs] = FT['load:arm']; for (const [h, a, b] of [['l', lp, ls], ['r', rp, rs]]) pose[h] = { ...pose[h], pole: lerp(pose[h].pole || 0, a, k), shrug: lerp(pose[h].shrug || 0, b, k) } }
+    if (s.reloadT > 0 && FT['load:arm']) { const T = w.shell ? 1 : w.reload, k = w.shell ? this.tilt || 0 : seg(T - s.reloadT, 0, 0.3) * seg(s.reloadT, 0, 0.3), [lp, ls, a0, b0] = FT['load:arm'], Y = FT['load:pull'] || [a0, b0], rp = lerp(a0, Y[0], yank), rs = lerp(b0, Y[1], yank); for (const [h, a, b] of [['l', lp, ls], ['r', rp, rs]]) pose[h] = { ...pose[h], pole: lerp(pose[h].pole || 0, a, k), shrug: lerp(pose[h].shrug || 0, b, k) } }
     // 举枪时左手的动作
     if (u < 1 && !this.sw) {
       const far = { ...this.support, p: [this.support.p[0] - 0.10, this.support.p[1] - 0.26, this.support.p[2] + 0.14] }

@@ -124,7 +124,9 @@ window.EYE.hands = (() => {
   function now(id, t) {
     const vm = n.vm, V = n.stage.camera.position.constructor, q = new V(), r = new V(), best = new V(); vm.root.updateMatrixWorld(true)
     const parts = Object.entries(vm.parts).filter(([k, p]) => !/glass|trigger/.test(k) && p.visible && p.parent?.visible !== false).map(([k, p]) => [k, solid(p, id + k), p.matrixWorld.clone().invert()]).filter((e) => e[1])
-    for (const p of points()) { p.o.getVertexPosition(p.i, q); q.applyMatrix4(p.o.matrixWorld); let d = 0, on = ''; for (const [k, v, m] of parts) { const e = deep(v, r.copy(q).applyMatrix4(m)); if (e > d) { d = e; on = k; best.copy(r) } }
+    const vc = n.stage.vcam; vc.position.copy(n.stage.camera.position); vc.quaternion.copy(n.stage.camera.quaternion); vc.updateMatrixWorld()
+    const vp = vc.projectionMatrix.clone().multiply(vc.matrixWorldInverse), out = (w) => { const e = vp.elements, W = e[3] * w.x + e[7] * w.y + e[11] * w.z + e[15]; if (W <= 0.01) return true; const X = (e[0] * w.x + e[4] * w.y + e[8] * w.z + e[12]) / W, Y = (e[1] * w.x + e[5] * w.y + e[9] * w.z + e[13]) / W; return Math.abs(X) > 1.05 || Math.abs(Y) > 1.05 }      // 画面外的肩膀、上臂玩家看不见，不算
+    for (const p of points()) { p.o.getVertexPosition(p.i, q); q.applyMatrix4(p.o.matrixWorld); if (out(q)) { p.on = ''; p.run = 0; continue } let d = 0, on = ''; for (const [k, v, m] of parts) { const e = deep(v, r.copy(q).applyMatrix4(m)); if (e > d) { d = e; on = k; best.copy(r) } }
       if (d > 5 && on === p.on) { const l = Math.hypot(best.x - p.x, best.y - p.y, best.z - p.z) * 1000; p.run += l; if (p.run > p.cut) { p.cut = p.run; p.t = t; p.part = on } p.d = Math.max(p.d, d) } else p.run = 0
       p.on = d > 5 ? on : ''; p.x = best.x; p.y = best.y; p.z = best.z }
   }
