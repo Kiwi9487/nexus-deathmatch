@@ -42,7 +42,7 @@ export class Shop {
       E.wall.innerHTML = COLS.map((c, i) => `<section class="c${i}">${c.map(guns).join('')}</section>`).join('') + `<section class="c4"><h3>${b('armor')}</h3>${armor}</section>`; this._hot(true)
     })
     this._set('mates', [mates.map((p) => [p.money, p.load, p.armor, p.ask, p.ask && me.money >= PRICE[p.ask]]), lang].join('|'), () => {
-      E.foot.innerHTML = mates.map((p) => `<div class="mate${p.ask ? ' wants' : ''}"><b>${esc(p.name)}</b><small>${cash(p.money)}</small><p>${this.o.gun(p.load[0] || p.load[1] || 'p9')}<i class="plate${p.armor ? '' : ' no'}">${this.o.plate[p.armor > ARMOR.light ? 'heavy' : 'light']}</i></p>${p.ask ? `<button data-do="shop:give.${p.id}.${p.ask}" class="${me.money >= PRICE[p.ask] ? '' : 'poor'}">${b('buyFor', { n: WEAPONS[p.ask]?.name || b(p.ask) })}<span>${cash(PRICE[p.ask])}</span></button>` : ''}</div>`).join('') + `<p class="help">${touchy() ? b('shopTipT') : `<span><kbd>${b('rmb')}</kbd>${b('refund')}</span><span>${this.o.key('use')}${b('askTip')}</span>`}</p>`
+      E.foot.innerHTML = mates.map((p) => `<div class="mate${p.ask ? ' wants' : ''}"><b>${esc(p.name)}</b><small>${cash(p.money)}</small><p>${this.o.gun(p.load[0] || p.load[1] || 'k9')}<i class="plate${p.armor ? '' : ' no'}">${this.o.plate[p.armor > ARMOR.light ? 'heavy' : 'light']}</i></p>${p.ask ? `<button data-do="shop:give.${p.id}.${p.ask}" class="${me.money >= PRICE[p.ask] ? '' : 'poor'}">${b('buyFor', { n: WEAPONS[p.ask]?.name || b(p.ask) })}<span>${cash(PRICE[p.ask])}</span></button>` : ''}</div>`).join('') + `<p class="help">${touchy() ? b('shopTipT') : `<span><kbd>${b('rmb')}</kbd>${b('refund')}</span><span>${this.o.key('use')}${b('askTip')}</span>`}</p>`
     })
     this._detail(me)
   }
@@ -54,7 +54,7 @@ export class Shop {
       const bar = (name, v, max, txt) => `<li><span>${name}</span><b>${txt}</b><i style="--v:${Math.round(Math.min(1, v / max) * 100)}%"></i></li>`, st = s('st'), mul = w.pellets > 1 ? `<small>×${w.pellets}</small>` : ''
       E.innerHTML = `${this.o.gun(id)}<h2>${w.name}</h2><small>${s(w.cls)}<em>${PRICE[id] ? cash(PRICE[id]) : b('free')}</em></small>
         <ul>${bar(b('rate'), 1 / w.interval, 16, (1 / w.interval).toFixed(1))}${bar(b('magSize'), w.mag, 60, w.mag)}${bar(b('speed'), w.speed - 4, 2, w.speed.toFixed(1))}</ul>
-        <table><tr><th>${b('range')}</th><th>${b('zHead')}</th><th>${b('zBody')}</th><th>${b('zLegs')}</th></tr>${w.dmg.map((d, i) => `<tr><td>${d[0]}${w.dmg[i + 1] ? '–' + w.dmg[i + 1][0] : '+'} m</td><td>${d[1]}${mul}</td><td>${d[2]}</td><td>${d[3]}</td></tr>`).join('')}</table>`; void st
+        <table><tr><th>${b('range')}</th><th>${b('zHead')}</th><th>${b('zBody')}</th><th>${b('zLegs')}</th></tr>${w.dmg.map((d, i) => `<tr><td>${d[0]}${w.dmg[i + 1] ? '–' + w.dmg[i + 1][0] : '+'} m</td><td>${d[1]}${mul}</td><td>${d[2]}</td><td>${d[3]}</td></tr>`).join('')}</table>${w.alt ? `<p>${s('gun')[id]}</p>` : ''}`; void st
     })
   }
   /* 鼠标还锁着：画一个自己的光标 */

@@ -379,7 +379,7 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   }
 
   /* ---------- 买枪 ---------- */
-  const GUN = { easy: ['nx4', 'p90', 's9', 'b5', 'kv7', 'a12', 'h2', 'f7', 'm91', 'h6'], normal: ['nx4', 'kv7', 'f7', 'kv7', 'nx4', 'g5', 'b5', 'p90'], hard: ['kv7', 'nx4', 'kv7', 'nx4', 'g5'], elite: ['kv7', 'kv7', 'nx4', 'kv7', 'nx4'] }[level], CHEAP = ['f7', 'b5', 's9', 'u45', 'm11', 'h2', 'g12'], SIDE = ['r44', 'm8', 'f18', 'e50', 's2']
+  const GUN = { easy: ['nx4', 'p90', 's9', 'b5', 'kv7', 'a12', 'h2', 'f7', 'm91', 'h6'], normal: ['nx4', 'kv7', 'f7', 'kv7', 'nx4', 'g5', 'b5', 'p90'], hard: ['kv7', 'nx4', 'kv7', 'nx4', 'g5'], elite: ['kv7', 'kv7', 'nx4', 'kv7', 'nx4'] }[level], CHEAP = ['f7', 'b5', 's9', 'u45', 'm11', 'h2', 'g12'], SIDE = ['r44', 'm8', 'f18', 'p9', 's2']
   // fav：每个人有自己顺手的枪，不会全队买一样的
   /* 返回要买的东西，一次一样；没什么可买就是 null */
   /* 每回合先看全队是什么局（economy.js），再按自己的水平去买。

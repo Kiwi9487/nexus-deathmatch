@@ -29,7 +29,7 @@ const carry = (g, id = 1) => { Object.assign(g.rd.bomb, { st: 'held', id, fresh:
 
 test('开局：双方在自己的出生区，手枪和 800 块，炸弹在进攻方脚边的地上', () => {
   const g = fresh(); assert.equal(g.state.phase, 'buy'); assert.equal(g.rd.n, 1)
-  for (const p of g.state.players) { assert.equal(p.money, 800); assert.deepEqual([...p.load], [null, 'p9', 'knife']); assert.ok(p.team === 0 ? p.pos[0] < -45 : p.pos[0] > 45) }
+  for (const p of g.state.players) { assert.equal(p.money, 800); assert.deepEqual([...p.load], [null, 'k9', 'knife']); assert.ok(p.team === 0 ? p.pos[0] < -45 : p.pos[0] > 45) }
   assert.equal(g.rd.bomb.st, 'loose'); assert.ok(Math.hypot(g.rd.bomb.pos[0] - g.P(1).pos[0], g.rd.bomb.pos[2] - g.P(1).pos[2]) < 8)
 })
 test('开局的炸弹：走上去就拿起，对手和没得到安排的 AI 拿不了；丢下以后要先走开才会再捡', () => {

@@ -246,8 +246,8 @@ let down = {}, hands = 0                                        // hands：手�
 function sense() {
   const me = ses.me, h = me.reloadT > 0 ? 1 : me.equipT > 0 ? 2 : 0; if (!me.alive) tog.aim = tog.crouch = tog.walk = false
   if (h && h !== hands) tog.aim = false; hands = h      // 开始换弹或换枪时退出瞄准；中途再按一次会记着，手一空就举枪
-  const blade = !!gunOf(me).light; if (blade) { tog.aim = false; if (keys.hit('aim')) latch |= BTN.ADS }      // 拿刀时瞄准键是重击：按一下捅一下，不走点按切换
-  down = { blade, aim: blade ? keys.on('aim') : held('aim', touch.enabled ? opt.adsTouch : opt.adsMode), crouch: held('crouch', touch.enabled ? 'tap' : opt.crouchMode), walk: held('walk', opt.walkMode) || touch.enabled && touch.push > 0 && touch.push < touch.RUN }; sprint(me); touch.light(down)
+  const g = gunOf(me), blade = !!g.light, both = !!g.alt, tap = blade || both; if (tap) { tog.aim = false; if (keys.hit('aim')) latch |= BTN.ADS }      // 拿刀时瞄准键是重击、拿标配手枪时是三连发：按一下打一下，不走点按切换
+  down = { blade, both, aim: tap ? keys.on('aim') : held('aim', touch.enabled ? opt.adsTouch : opt.adsMode), crouch: held('crouch', touch.enabled ? 'tap' : opt.crouchMode), walk: held('walk', opt.walkMode) || touch.enabled && touch.push > 0 && touch.push < touch.RUN }; sprint(me); touch.light(down)
   if (keys.hit('jump')) { tog.crouch = false; latch |= BTN.JUMP }
 }
 /* 奔跑（使命召唤的按法）：按一下跑起来，连按两下冲刺；开火、开镜或松开前进就停。滑铲时按一下立刻起身 */
@@ -341,12 +341,12 @@ function react(e) {
     strafe(e)
     const from = new THREE.Vector3(), w = WEAPONS[e.gun], quiet = w.loud < 20
     if (mine) {
-      vm.fire(e.i); vm.muzzle(stage.camera, stage.vcam, from); audio.shot(e.gun); fx.light(from, quiet ? 0.4 : 1.5); body.fire(); fx.smoke(from, V(e.dir), quiet ? 0.45 : w.pellets > 1 || vm.L.kick > 2 ? 2.2 : 1, amb(e.from), me.ads, camS.heat, new THREE.Vector3(opt.side === 'left' ? -1 : 1, 0.3, 0).applyQuaternion(stage.camera.quaternion)); camS.heat = Math.min(9, (camS.heat || 0) + (w.interval > 0.4 ? 3 : 1)); camS.cool = 0
+      vm.fire(e.i); vm.muzzle(stage.camera, stage.vcam, from); audio.shot(e.gun); fx.light(from, quiet ? 0.4 : 1.5); body.fire(); if (e.both) { vm.fire(e.i); audio.play('shot_' + e.gun, { gain: 0.6, rate: 0.9, delay: 0.014 }) } fx.smoke(from, V(e.dir), quiet ? 0.45 : e.both || w.pellets > 1 || vm.L.kick > 2 ? 2.2 : 1, amb(e.from), me.ads, camS.heat, new THREE.Vector3(opt.side === 'left' ? -1 : 1, 0.3, 0).applyQuaternion(stage.camera.quaternion)); camS.heat = Math.min(9, (camS.heat || 0) + (w.interval > 0.4 ? 3 : 1)); camS.cool = 0
       if (me.mag < w.mag * 0.25 && me.mag > 0) audio.play('low', { gain: 0.5, rate: 1.25 - me.mag / w.mag })
       const cy = vm.L.cycle; if (cy && cy.kind !== 'bolt' && me.mag > 0) audio.play(cy.kind, { gain: 0.6, delay: Math.max(0, w.work[0] - 0.05), rate: cy.kind === 'lever' ? 1.15 : 1 })      // 栓动枪的几声由手部动作触发，见 CUE
       if (vm.L.eject) audio.play(vm.L.hull ? 'hull' : 'casing', { gain: 0.16, delay: (cy ? lerp(...w.work, 0.4) : 0) + 0.42 + Math.random() * 0.15 })
     } else {
-      c.fire(); c.root.updateMatrixWorld(true); c.muzzle(from); fx.enemyFlash(from, quiet ? 0.35 : 1); fx.smoke(from, V(e.dir), quiet ? 0.45 : 1, amb(e.from), 0.8); audio.shot(e.gun, at(e.from))
+      c.fire(); c.root.updateMatrixWorld(true); c.muzzle(from); fx.enemyFlash(from, quiet ? 0.35 : 1); fx.smoke(from, V(e.dir), quiet ? 0.45 : 1, amb(e.from), 0.8); audio.shot(e.gun, at(e.from)); if (e.both) audio.play('shot_' + e.gun, at(e.from, { gain: 0.8, rate: 0.9, delay: 0.014 }))
       const o = stage.camera.position, d = V(e.dir), k = new THREE.Vector3().subVectors(o, from), al = k.dot(d); if (al > 1 && k.addScaledVector(d, -al).length() < 1.2 && me.alive) audio.play('whiz', { gain: 0.35 })
     }
     const q = tracerOf(w), line = { own: mine, bright: !mine || e.i % q.every === 0 }; fx.tracer(from, V(e.to), q, line)

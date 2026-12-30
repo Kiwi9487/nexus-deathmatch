@@ -40,13 +40,13 @@ export function suggest(state, p, kind = state.rd.kind?.[p.team] || kindOf(state
     case 'pistol': buy(o.side || 'm8') || shield(); if (o.side === 'light') buy('s2'); return out
     case 'full':
       if (gun < KEEP) buy(under([rifle, 'nx4', 'b5', ...cheap], m >= PRICE[rifle] + PRICE.light ? m : m - PRICE.light))
-      shield(); if (p.load[1] === 'p9' && m >= FULL) buy('m8'); return out
+      shield(); if (p.load[1] === 'k9' && m >= FULL) buy('m8'); return out
     case 'force':
-      if (gun < 1000) buy(under([rifle, 'nx4', 'b5', ...cheap], m - PRICE.light) || under(['e50', 'm8'], m))
+      if (gun < 1000) buy(under([rifle, 'nx4', 'b5', ...cheap], m - PRICE.light) || under(['r44', 'm8'], m))
       shield(); return out
     case 'bonus': m = Math.max(PRICE.light, budget(state, p)); m = Math.min(m, p.money); if (!gun) buy(under(cheap, m - PRICE.light)); shield(); return out
     default: {                                                 // 半起、省钱：只动用不影响下回合的那部分
-      m = budget(state, p); if (!gun && kind === 'half') buy(under(cheap, m - PRICE.light)); if (gun || out.length) shield(); else if (p.load[1] === 'p9') buy(under(['r44', 'e50', 'm8', 's2'], m)); return out
+      m = budget(state, p); if (!gun && kind === 'half') buy(under(cheap, m - PRICE.light)); if (gun || out.length) shield(); else if (p.load[1] === 'k9') buy(under(['r44', 'm8', 's2'], m)); return out
     }
   }
 }

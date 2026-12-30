@@ -9,9 +9,9 @@ const lerp1 = (a, b, k) => a + (b - a) * k
 const rnd = (a, b) => a + Math.random() * (b - a)
 const SUP = { s9: 1, p9: 1, m11: 1 }                                    // 带消音器的枪：没有户外回声
 /* 没有单独录音的枪，借口径和枪管长短最接近的那一把，再调音高和响度：[借谁, 快慢, 响度] */
-const AKIN = { m8: ['r44', 1.24, 0.72], e50: ['r44', 0.86, 1.08], f18: ['b5', 1.34, 0.7], s2: ['g12', 0.9, 1.05], m11: ['s9', 1.14, 1.15], u45: ['d8', 1.26, 0.72], p90: ['nx4', 1.24, 0.78], g5: ['b5', 0.92, 1], f7: ['kv7', 1.1, 0.92], m91: ['l7', 0.84, 1.1], s20: ['d8', 0.84, 1.05], h2: ['h6', 1.1, 0.95] }
+const AKIN = { m8: ['r44', 1.24, 0.72], f18: ['b5', 1.34, 0.7], s2: ['g12', 0.9, 1.05], m11: ['s9', 1.14, 1.15], u45: ['d8', 1.26, 0.72], p90: ['nx4', 1.24, 0.78], g5: ['b5', 0.92, 1], f7: ['kv7', 1.1, 0.92], m91: ['l7', 0.84, 1.1], s20: ['d8', 0.84, 1.05], h2: ['h6', 1.1, 0.95] }
 /* 机械声按供弹方式分：没写的用通用的一套 */
-const KIT = { kv7: 'ak', f7: 'ak', h6: 'big', x50: 'big', h2: 'big', s20: 'big', p9: 'pistol', r44: 'pistol', m8: 'pistol', e50: 'pistol', f18: 'pistol', m11: 'pistol', a12: 'auto' }
+const KIT = { kv7: 'ak', f7: 'ak', h6: 'big', x50: 'big', h2: 'big', s20: 'big', p9: 'pistol', r44: 'pistol', m8: 'pistol', k9: 'pistol', f18: 'pistol', m11: 'pistol', a12: 'auto' }
 const BEDS = { alpine: 1, cave: 1.5, hum: 1.1, wind: 0.9, birds: 0.8, sea: 1.3, surf: 0.8, fountain: 1.1, city: 0.8 }, REF = { sea: 9, fountain: 2.4, cave: 7, hum: 3 }
 const STREAK = 6
 /* 同时发声的上限：交火最密时每秒有上百个声音，手机的音频线程算不过来就会断断续续 */
@@ -93,13 +93,13 @@ export class Audio {
   async _bank() {
     if (this.ok || this.busy) return
     this.busy = true
-    try { await Promise.all([this._load('core'), this._load('wide'), this._load('knife'), this._load('feel'), this._load('inspect')]); this.ok = true; this._track(); this._steps() } catch (e) { console.warn('音效载入失败', e); this.files = null }
+    try { await Promise.all([this._load('core'), this._load('wide'), this._load('knife'), this._load('feel'), this._load('pistol'), this._load('inspect')]); this.ok = true; this._track(); this._steps() } catch (e) { console.warn('音效载入失败', e); this.files = null }
     if (!this.ok) this.busy = false; else Promise.all([this._load('amb'), this._load('far')]).then(() => { this.bedsOk = true; this._ambience() }).catch((e) => console.warn('环境声载入失败', e)).finally(() => { this.busy = false })
   }
   /* 各种地面的脚步；载入失败就先用 core 里的旧录音 */
   async _steps() { try { await this._load('steps', await fetchAsset('snd/steps.json', 'json')) } catch (e) { console.warn('脚步音轨载入失败', e); if (this.files) this.files.steps = null } }
   /* 提前把文件取回来，点开始时只剩解码 */
-  prefetch() { this.files ||= { index: fetchAsset('snd/index.json', 'json') }; for (const k of ['core', 'wide', 'knife', 'feel', 'inspect', 'steps', 'amb', 'far']) (this.files[k] ||= fetchAsset('snd/' + k + '.mp3')).catch(() => {}); this.files.index.catch(() => {}); return this.files }
+  prefetch() { this.files ||= { index: fetchAsset('snd/index.json', 'json') }; for (const k of ['core', 'wide', 'knife', 'feel', 'pistol', 'inspect', 'steps', 'amb', 'far']) (this.files[k] ||= fetchAsset('snd/' + k + '.mp3')).catch(() => {}); this.files.index.catch(() => {}); return this.files }
   /* 解码一条音轨并按索引切开。各浏览器解 mp3 时开头补的空白不一样长，用音轨开头的定位脉冲对齐 */
   async _load(name, own = null) {
     const F = this.prefetch(), [idx, bytes] = await Promise.all([own ? { [name]: own } : F.index, F[name]]), c = this.ctx, all = await new Promise((ok, no) => { const p = c.decodeAudioData(bytes.slice(0), ok, no); p?.catch?.(no) })

@@ -8,7 +8,8 @@ import { weave } from '../next/core/crowd.js'
 import { createBot } from '../next/core/bot.js'
 import { addPlayer, createSim, createState, eyeHeight, restore, snapshot, spreadDeg } from '../next/core/sim.js'
 import { AIM, BTN, DT, MATCH, MOVE } from '../next/core/constants.js'
-import { WEAPONS, damageAt, validLoadout } from '../next/core/weapons.js'
+import { DEFAULT_LOADOUT, WEAPONS, damageAt, validLoadout } from '../next/core/weapons.js'
+import { NAKED, PRICE } from '../next/core/rounds.js'
 import { RAD } from '../next/core/math.js'
 import { heard, noiseOf, tell } from '../next/core/noise.js'
 import { LocalSession } from '../next/client/session.js'
@@ -83,7 +84,7 @@ test('霰弹枪贴脸一枪倒，十五米外不行；重狙打身体一枪倒',
 })
 test('换枪、重选武器：弹药各自保留，重选立即生效，非法组合被忽略', () => {
   const { sim, a, b } = fresh(); place(b, 13, -10); a.mag = 11
-  run(sim, 1, () => ({ 1: { seq: 1, buttons: 0, yaw: 0, pitch: 0, slot: 1 } })); assert.equal(a.gun, 'p9'); assert.equal(a.mag, WEAPONS.p9.mag); assert.ok(a.equipT > 0)
+  run(sim, 1, () => ({ 1: { seq: 1, buttons: 0, yaw: 0, pitch: 0, slot: 1 } })); assert.equal(a.gun, 'k9'); assert.equal(a.mag, WEAPONS.k9.mag); assert.ok(a.equipT > 0)
   run(sim, 1, () => ({ 1: { seq: 2, buttons: 0, yaw: 0, pitch: 0, slot: 0 } })); assert.equal(a.gun, 'nx4'); assert.equal(a.mag, 11)
   const ev = run(sim, 1, () => ({ 1: { seq: 3, buttons: 0, yaw: 0, pitch: 0, load: ['x50', 'p9'] } })); assert.equal(a.gun, 'x50'); assert.equal(a.mag, 5); assert.equal(ev.filter((e) => e.t === 'draw').length, 1)
   run(sim, 1, () => ({ 1: { seq: 4, buttons: 0, yaw: 0, pitch: 0, load: ['p9', 'nx4'] } })); assert.equal(a.gun, 'x50'); assert.ok(!validLoadout(['p9', 'nx4']) && !validLoadout(['nope', 'p9']))
@@ -139,13 +140,24 @@ test('连射散布：前三发紧，之后逐发变大到上限；轻机枪相�
   const stand = spray('h6', { n: 30 }).cone, low = spray('h6', { n: 30, btn: BTN.CROUCH }).cone
   assert.ok(stand[29] < stand[0] - 0.2 && low[29] < stand[29] * 0.6, `轻机枪 ${stand[0].toFixed(2)} 到 ${stand[29].toFixed(2)}，蹲下 ${low[29].toFixed(2)}`)
 })
-test('新枪各有定位：重型手枪和带镜步枪爆头必杀；双管贴脸一枪倒；连狙和老式栓狙身体两枪；弹鼓机枪越打越准', () => {
+test('新枪各有定位：带镜步枪多远都爆头必杀，左轮三十米内爆头必杀；双管贴脸一枪倒；连狙和老式栓狙身体两枪；弹鼓机枪越打越准', () => {
   const HP = 150, W = WEAPONS, body = (id, d) => Math.ceil(HP / damageAt(W[id], d, 'body'))
-  for (const id of ['e50', 'g5', 'kv7']) assert.ok(damageAt(W[id], 60, 'head') >= HP, id)
+  for (const [id, d] of [['r44', 29], ['g5', 60], ['kv7', 60]]) assert.ok(damageAt(W[id], d, 'head') >= HP, id)
   assert.ok(damageAt(W.s2, 2, 'body') * W.s2.pellets >= HP && damageAt(W.s2, 15, 'body') * W.s2.pellets < HP / 2); for (const id of ['m91', 's20', 'l7']) assert.equal(body(id, 60), 2, id)
   const c = spray('h2', { n: 30 }).cone; assert.ok(c[29] < c[0] - 0.2, `${c[0]} 到 ${c[29]}`)
   // 同类枪站定打身体的耗时要接近，没有一把全面压过别的
   const ttk = (id, d) => (body(id, d) - 1) * W[id].interval; for (const [l, d] of [[['s9', 'm11', 'u45', 'p90'], 6], [['nx4', 'kv7', 'f7', 'g5'], 12]]) { const t = l.map((id) => ttk(id, d)); assert.ok(Math.max(...t) < Math.min(...t) * 1.45, `${l} ${t.map((x) => x.toFixed(2))}`) }
+})
+test('标配手枪：总共 24 把枪，只有它不要钱、开局就拿着；瞄准键按一下打出一次三连发，按住不会连着打，也不会举枪', () => {
+  const guns = Object.values(WEAPONS).filter((w) => w.slot < 2), k = WEAPONS.k9
+  assert.equal(guns.length, 24); assert.deepEqual(guns.filter((w) => !PRICE[w.id]).map((w) => w.id), ['k9']); assert.equal(DEFAULT_LOADOUT[1], 'k9'); assert.equal(NAKED[1], 'k9')
+  const go = (f, { mag = 12, d = 3, equip = 0, secs = 1.5 } = {}) => { const { sim, a, b } = fresh(); place(a, 5, 9.5, 0); place(b, 5, 9.5 - d, Math.PI); a.load = ['nx4', 'k9', 'knife']; a.cur = 1; a.gun = 'k9'; a.mag = mag; a.mags = [30, mag, 0]; a.equipT = equip; let ads = 0; const ev = run(sim, secs * 64, (i) => { ads = Math.max(ads, a.ads); b.vel = [0, 0, 0]; return { 1: { seq: i + 1, buttons: f(i), yaw: 0, pitch: Math.atan2(-0.42, d) } } }); return { a, ads, shots: ev.filter((e) => e.t === 'shot'), dmg: ev.filter((e) => e.t === 'hit').reduce((x, e) => x + e.dmg, 0) } }
+  const one = go((i) => (i === 5 ? BTN.ADS : 0)), hold = go((i) => (i >= 5 ? BTN.ADS : 0)); for (const r of [one, hold]) { assert.equal(r.shots.length, 1); assert.equal(r.shots[0].more.length, 2); assert.ok(r.shots[0].both); assert.equal(r.a.mag, 9); assert.equal(r.ads, 0) }
+  assert.ok(one.dmg >= k.dmg[0][3] * 2, `三米外三连发 ${one.dmg}`)
+  assert.equal(go((i) => (i % 2 ? BTN.ADS : 0)).shots.length, Math.floor((1.5 - DT) / k.alt.every) + 1, '点得再快也有间隔')      // 0、0.45、0.9、1.35 秒
+  assert.equal(go((i) => (i === 5 ? BTN.ADS : 0), { mag: 2, secs: 0.2 }).shots[0].more.length, 1, '只剩两发就打两发')
+  assert.equal(go((i) => (i % 14 === 5 ? BTN.FIRE : 0)).shots.every((e) => !e.more && !e.both), true)
+  const r = go(() => BTN.ADS, { equip: 0.5 }); assert.ok(r.shots.length <= 1); const { sim, a, b } = fresh(); place(b, 13, -10); const ev = run(sim, 80, (i) => ({ 1: { seq: i + 1, buttons: BTN.ADS, yaw: 0, pitch: 0, slot: i === 20 ? 1 : undefined } })); assert.equal(a.gun, 'k9'); assert.equal(ev.filter((e) => e.t === 'shot').length, 0, '举着步枪切过来，不松手不会走火')
 })
 /* 全速跑 secs 秒，返回最高速度 */
 const top = (gun, buttons, secs = 1.2) => { const { sim, a, b } = fresh(); place(b, 13, -10); place(a, -13, 3.2, -Math.PI / 2); a.load = [WEAPONS[gun].slot ? 'nx4' : gun, WEAPONS[gun].slot === 1 ? gun : 'p9', 'knife']; a.cur = WEAPONS[gun].slot; a.gun = gun; a.mag = WEAPONS[gun].mag; let v = 0; const ev = []; for (let i = 0; i < secs * 64; i++) { ev.push(...sim.step({ 1: { seq: i + 1, buttons, yaw: -Math.PI / 2, pitch: 0 } })); v = Math.max(v, Math.hypot(a.vel[0], a.vel[2])) } return { v, ev, a } }
