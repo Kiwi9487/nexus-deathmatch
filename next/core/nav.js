@@ -100,7 +100,22 @@ export function createNav(world, cell = 0.5) {
     hk[i] = k; hv[i] = v; return out
   }
 
-  function path(from, goal) {
+  /* 贴着墙的格子：人不会蹭着墙走 */
+  const wall = new Int8Array(N)
+  const tight = (i) => { if (!wall[i]) { const u = at[i] % W, v = Math.floor(at[i] / W); wall[i] = DIR.some(([a, b]) => to(i, u + a, v + b) < 0) ? 1 : -1 } return wall[i] > 0 }
+  /* taste(x, z)：0 到 1，这个人不爱走的地方；每个人不一样，同一段路就不会人人踩同一条线 */
+  /* 从每个地方走到 goal 有多远（米），一次算好反复查 */
+  function field(goal) {
+    const g = nearest(goal[0], goal[2], goal[1]), D = new Float32Array(N).fill(Infinity); if (g < 0) return () => Infinity
+    n = 0; D[g] = 0; push(0, g)
+    while (n) {
+      const d = hk[0], i = pop(); if (d > D[i] + 1e-3) continue
+      const u = at[i] % W, v = Math.floor(at[i] / W)
+      for (const [a, b] of DIR) { const j = to(i, u + a, v + b); if (j < 0 || (a && b && (to(i, u + a, v) < 0 || to(i, u, v + b) < 0))) continue; const e = Math.fround(D[i] + (a && b ? 1.414 : 1) * cell); if (e < D[j]) { D[j] = e; push(e, j) } }
+    }
+    return (p) => { const i = nearest(p[0], p[2], p[1]); return i < 0 ? Infinity : D[i] }
+  }
+  function path(from, goal, taste) {
     const s = nearest(from[0], from[2], from[1]), g = nearest(goal[0], goal[2], goal[1])
     if (s < 0 || g < 0) return []
     run++; n = 0; cost[s] = 0; seenAt[s] = run; prev[s] = -1; push(0, s)
@@ -109,7 +124,7 @@ export function createNav(world, cell = 0.5) {
     function relax(i, j, w) {
       if (done[j] === run) return
       const c = Math.fround(cost[i] + w)                       // 和数组同精度，否则舍入误差会让同一个点反复入堆，直到卡死
-      if (seenAt[j] !== run || c < cost[j]) { seenAt[j] = run; cost[j] = c; prev[j] = i; push(c + Math.hypot(X(j) - gx, Z(j) - gz) / cell, j) }
+      if (seenAt[j] !== run || c < cost[j]) { seenAt[j] = run; cost[j] = c; prev[j] = i; push(c + Math.hypot(X(j) - gx, Z(j) - gz) / cell * (taste ? 1.35 : 1), j) }
     }
     while (n) {
       const i = pop()
@@ -120,7 +135,7 @@ export function createNav(world, cell = 0.5) {
       for (const [dx, dz] of DIR) {
         const u = cu + dx, v = cv + dz, j = to(i, u, v)
         if (j < 0 || (dx && dz && (to(i, u, cv) < 0 || to(i, cu, v) < 0))) continue
-        relax(i, j, dx && dz ? 1.414 : 1)
+        relax(i, j, (dx && dz ? 1.414 : 1) * (taste ? 1 + taste(X(j), Z(j)) + (tight(j) ? 0.5 : 0) : 1))
       }
       for (let d = 0; d < 4; d++) { const a = up[i * 4 + d], b = down[i * 4 + d]; if (a >= 0 && seen[a]) relax(i, a, 5 + (h[a] - h[i]) * 2.5); if (b >= 0 && seen[b]) relax(i, b, 3); const o = over[i * 4 + d]; if (o >= 0 && seen[o]) relax(i, o, 6) }
     }
@@ -149,5 +164,5 @@ export function createNav(world, cell = 0.5) {
     }
     return Math.abs(h[last] - b[1]) < 0.01
   }
-  return { path, nearest, free, X, Z, h, W, H, cell, up, down, over }
+  return { path, field, nearest, free, X, Z, h, W, H, cell, up, down, over }
 }

@@ -88,6 +88,16 @@ export class Rig {
     const bend = Q().setFromAxisAngle(h.n, -t2 * (s === 'R' ? 1 : -1))
     this.setD(s + 'Finger01', Q().copy(base).multiply(bend)); this.setD(s + 'Finger02', Q().copy(base).multiply(bend).multiply(bend))
   }
+  /* 食指指尖相对腕点的位置（手型自己的坐标）：伸手去按、去捏某一点时，倒推手腕该在哪 */
+  tip(s, pose) {
+    const h = this.hands[s], D = basisQuat(V(...pose.f), V(...pose.n)).multiply(h.q0i), g = (n) => this.by[s + n].p0, at = g('Finger1').clone().sub(g('Hand')).applyQuaternion(D), a = pose.fingers[0]; let t = 0, seg = V()
+    for (let j = 0; j < 3; j++) { t += a[j]; const q = Q().copy(D).multiply(Q().setFromAxisAngle(h.flex, t)); seg = j < 2 ? g('Finger1' + (j + 1)).clone().sub(g('Finger1' + (j || ''))) : h.f.clone().multiplyScalar(0.024); at.add(seg.applyQuaternion(q)) }
+    return at
+  }
+  /* 把手型挪到食指指尖正好碰到 at 的地方 */
+  poke(s, pose, at) { return { ...pose, p: V(at.x, at.y, at.z).sub(this.tip(s, pose)).toArray() } }
+  /* 这只手现在的样子（模型坐标），用来从当前动作过渡到别的手型 */
+  held(s, pose) { const b = this.by[s + 'Hand'], h = this.hands[s]; return { ...pose, p: b.p.toArray(), f: h.f.clone().applyQuaternion(b.D).toArray(), n: h.n.clone().applyQuaternion(b.D).toArray() } }
   write() {
     this.fk()
     for (const b of this.bones) {
@@ -113,9 +123,15 @@ export const POSES = {
   rack: { p: [-0.03, 0.05, 0.12], f: [0.46, -0.42, -0.78], n: [0.30, -0.80, 0.52], fingers: [[0.55, 1.05, 0.55], [0.65, 1.15, 0.6], [0.85, 1.2, 0.7], [0.95, 1.2, 0.7]], thumb: [0.35, 0.45, 0.2, 0.35] },
   mag: { p: [-0.045, -0.235, 0.03], f: [0.35, 0.35, -0.85], n: [0.9, 0.2, 0.4], fingers: [[0.6, 0.9, 0.5], [0.65, 0.95, 0.5], [0.7, 0.95, 0.5], [0.75, 0.95, 0.5]], thumb: [0.2, 0.3, 0.3, 0.2] },
 }
+/* 左手托着炸弹的左侧 */
+POSES.carry = { p: [-0.158, -0.050, 0.105], f: [0.22, 0.10, -0.97], n: [0.72, 0.68, 0.10], fingers: [[0.35, 0.55, 0.35], [0.42, 0.62, 0.4], [0.5, 0.7, 0.4], [0.55, 0.75, 0.45]], thumb: [0.15, 0.35, 0.35, 0.15] }
 /* 空手的姿势：冲刺时摆动的拳头、攀爬时撑在边沿上的手掌（手指张开） */
 POSES.fist = { p: [0, 0, 0], f: [0.25, 0.35, -0.9], n: [0.95, -0.1, 0.2], fingers: [[0.9, 1.2, 0.7], [1.0, 1.25, 0.75], [1.05, 1.3, 0.8], [1.1, 1.3, 0.85]], thumb: [0.55, 0.35, 0.4, 0.5] }
 POSES.palm = { p: [0, 0, 0], f: [0.18, 0.12, -0.97], n: [0, -1, -0.12], fingers: [[0.12, 0.28, 0.2], [0.14, 0.30, 0.2], [0.18, 0.32, 0.22], [0.22, 0.34, 0.25]], spread: [0.16, 0.04, -0.07, -0.18], thumb: [0.1, -0.35, 0.2, 0.1] }
+/* 握刀：刀柄斜着穿过手掌，拇指压在护手后面；松开是抛刀时张着的手；guard 是空着的左手，半握着护在身前 */
+POSES.saber = { p: [0.024, 0.034, 0.120], f: [-0.10, -0.62, -0.78], n: [-0.97, -0.10, 0.20], fingers: [[0.95, 1.15, 0.6], [1.05, 1.25, 0.7], [1.1, 1.3, 0.75], [1.1, 1.3, 0.8]], spread: [0.02, 0, 0, 0], thumb: [0.85, 0.80, 1.2, 0.55] }
+POSES.loose = { ...POSES.saber, fingers: [[0.35, 0.45, 0.3], [0.42, 0.5, 0.3], [0.5, 0.55, 0.35], [0.55, 0.6, 0.4]], spread: [0.10, 0.03, -0.05, -0.12], thumb: [0.55, 0.0, 0.8, 0.2] }
+POSES.guard = { p: [0, 0, 0], f: [0.42, 0.50, -0.76], n: [0.72, -0.62, 0.05], fingers: [[0.55, 0.75, 0.45], [0.65, 0.85, 0.5], [0.75, 0.95, 0.55], [0.85, 1.0, 0.6]], spread: [0.06, 0.02, -0.03, -0.06], thumb: [0.35, 0.10, 0.4, 0.3] }
 /* 某把枪的支撑手 */
 export const supportPose = (L) => ({ ...POSES[L.sup.kind || 'support'], ...(L.sup.p ? { p: L.sup.p } : {}) })
 export function mixPose(a, b, t) {

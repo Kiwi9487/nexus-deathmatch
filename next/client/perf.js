@@ -18,7 +18,7 @@ export function shareBones(root) {
 /* 人物连枪在内的范围：站着时以腰为中心；倒下后枪会掉到别处，一起算进去 */
 const S = new THREE.Sphere(), F = new THREE.Frustum(), M = new THREE.Matrix4()
 function reach(c) {
-  if (c.dead) { S.center.copy(c.P.pel.p); S.radius = Math.max(2.2, c.gunP.distanceTo(S.center) + 1.4) } else { S.center.copy(c.root.position); S.center.y += 0.95; S.radius = 2.2 }
+  if (c.dead) { S.center.copy(c.root.position); S.center.y += 0.3; S.radius = Math.max(2.6, (c.gunP ? c.gunP.distanceTo(S.center) : 0) + 1.6) } else { S.center.copy(c.root.position); S.center.y += 0.95; S.radius = 2.2 }
   return S
 }
 const seen = (cam) => F.setFromProjectionMatrix(M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse))
@@ -54,7 +54,7 @@ export class Primer {
   /* 载入画面里用：整个场景一次传完，之后转身看到新的一角也不用现传 */
   all() {
     const { r, scene, camera } = this.stage, main = this.stage.post?.main, was = []
-    scene.traverse((o) => { if (o.isLight) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false })
+    const walk = (o) => { if (o.isLight || o.userData.idle) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; o.children.forEach(walk) }; walk(scene)      // idle：这张地图用不到的（雪山以外的飘雪），贴图可能已经释放
     if (main) main.viewport.set(0, 0, 1, 1); else r.setViewport(0, 0, 1, 1)
     r.setRenderTarget(main || null); r.render(scene, camera); r.setRenderTarget(null)
     if (main) main.viewport.set(0, 0, main.width, main.height); else r.setViewport(0, 0, this.stage.w, this.stage.h)

@@ -108,7 +108,7 @@ varying vec3 nxIrrV;
 varying vec2 nxLm; uniform sampler2D nxLmMap;
 #endif
 #ifdef NX_PROBE
-uniform vec3 nxProbe[6]; uniform vec4 nxStage[3]; uniform vec3 nxStageC[3];
+uniform vec3 nxProbe[6]; uniform vec4 nxProbeAt; uniform vec3 nxProbeG; uniform vec4 nxStage[3]; uniform vec3 nxStageC[3];
 #endif
 #ifdef NX_AO
 varying float nxAo;
@@ -162,18 +162,30 @@ float nxSunVis(vec3 n, float ndl){
   #endif
   return v;
 }
+#ifdef NX_PROBE
+/* 六个方向的环境光。同一个人身上也有明暗：朝门口、朝亮墙那一侧亮（nxProbeG 是明暗每米变多少），贴近地面朝下的面被自己挡住 */
+vec3 nxCube(vec3 n){
+  vec3 q = n * n;
+  vec3 e = q.x * (n.x > 0.0 ? nxProbe[0] : nxProbe[1]) + q.y * (n.y > 0.0 ? nxProbe[2] : nxProbe[3]) + q.z * (n.z > 0.0 ? nxProbe[4] : nxProbe[5]);
+  vec3 d = nxP - nxProbeAt.xyz; return e * mix(1.0, clamp(1.0 + dot(d, nxProbeG), 0.45, 1.7) * (1.0 - 0.55 * smoothstep(-0.55, -1.0, d.y) * smoothstep(0.35, -0.6, n.y)), nxProbeAt.w);
+}
+#endif
 vec3 nxAmbient(vec3 n){
   #if defined(NX_LIGHTMAP)
   vec3 e = texture2D(nxLmMap, nxLm).rgb; e *= e * ${IRR_SCALE.toFixed(1)};
   #elif defined(NX_VERTEX_IRR)
   vec3 e = max(nxIrrV, vec3(0.0));
   #elif defined(NX_PROBE)
-  vec3 q = n * n;
-  vec3 e = q.x * (n.x > 0.0 ? nxProbe[0] : nxProbe[1]) + q.y * (n.y > 0.0 ? nxProbe[2] : nxProbe[3]) + q.z * (n.z > 0.0 ? nxProbe[4] : nxProbe[5]);
+  vec3 e = nxCube(n);
   #else
   vec3 e = vec3(0.4);
   #endif
-  return e * nxAmb;
+  #ifdef NX_PROBE
+  const float up = 1.2;      // 人多补一点：站在拱廊、门洞里也要看得出五官和装备，不是一团黑
+  #else
+  const float up = 0.5;
+  #endif
+  return e * nxAmb * (1.0 + up * exp(-9.0 * dot(e, vec3(0.3, 0.55, 0.15))));      // 烘焙只算了有限几次反弹，最暗的角落补回后面那些次
 }
 #ifndef NX_PROBE
 float nxContact(){
@@ -301,13 +313,17 @@ vec3 nxRoom = vec3(0.0);
 const DIR = THREE.ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
   `getDirectionalLightInfo( directionalLight, directLight );
-   directLight.color *= nxSunVis(nxGN, dot(nxGN, nxSunW));`)
+   directLight.color *= nxSunVis(nxGN, dot(nxGN, nxSunW));
+   #ifdef NX_SURF      // 阳光擦着墙照过来时，砖缝和石头的坑洼里照不进光
+   { float o = clamp(dot(nxWN, nxGN), 0.0, 1.0); directLight.color *= clamp(max(dot(nxWN, nxSunW), 0.0) * 1.15 + 2.0 * o * o - 1.0, 0.0, 1.0); }
+   #endif`)
 
 const MAPS = `
 #if defined( RE_IndirectDiffuse )
   vec3 nxE = nxAmbient(nxWN);
   #ifdef NX_AO      // 多重采样时，三角形边缘的插值会跑到范围外；负数开方在显卡上是无效值，远处的人会冒白点
-  nxE *= mix(vec3(1.0), vec3(pow(clamp(nxAo, 0.004, 1.0), NX_AOK)), 0.92);
+  float nxO = mix(1.0, pow(clamp(nxAo, 0.004, 1.0), NX_AOK), 0.92);
+  { vec3 a = material.diffuseColor; nxE *= max(vec3(nxO), ((nxO * (2.0404 * a - 0.3324) + (0.6417 - 4.7951 * a)) * nxO + (2.7552 * a + 0.6903)) * nxO); }      // 光在褶皱里来回反弹：浅色衣服和皮肤的缝里不会死黑，还带着自己的颜色
   #endif
   #ifndef NX_PROBE
   // 烘焙只存了几何法线的结果，用细节法线把凹凸感补回来
@@ -318,12 +334,27 @@ const MAPS = `
 #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
   float nxOcc = clamp(dot(nxE, vec3(0.3, 0.5, 0.2)) * NX_SPEC, 0.02, 1.0);
   vec3 nxR = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );
+  #ifdef NX_PROBE
+  { // 越粗糙的面越该反射身边的环境，不是全景图里的天空：按反射方向取这里的环境光，屋里的人和枪才不会泛着室外的天光
+    vec3 l = nxCube(inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix)) * nxAmb; float o = 1.0;
+    #ifdef NX_AO
+    o = nxO;
+    #endif
+    nxOcc = clamp(dot(mix(nxE, l * o, 0.6), vec3(0.3, 0.5, 0.2)) * NX_SPEC, 0.02, 1.0); nxR = mix(nxR, l * o * 1.2 / nxOcc, 0.75 * smoothstep(0.3, 0.85, material.roughness));
+  }
+  #endif
+  #ifdef NX_SURF      // 粗糙的面映出的是身边的墙和地，不是远处的天，背阴处才不会整片发蓝
+  nxR = mix(nxR, nxE * 1.2 / nxOcc, 0.6 * smoothstep(0.4, 0.85, material.roughness));
+  #endif
   #ifdef NX_GORE
   nxR = mix(nxR, vec3(dot(nxR, vec3(0.3, 0.55, 0.15))) * vec3(1.0, 0.93, 0.92), nxGoreK * 0.85);      // 血面上映出的天光不带蓝，否则整滩发紫
   #endif
   #ifdef NX_WET
   nxR = mix(nxR, vec3(dot(nxR, vec3(0.3, 0.55, 0.15))) * vec3(0.92, 0.98, 1.06), nxPool * 0.75);      // 全景只在一处拍，水洼里别映出不在场的颜色
   #ifdef NX_SSR
+  #ifdef NX_GORE
+  nxPool = max(nxPool, nxGoreP);      // 一滩血和水洼一样，映得出旁边的东西
+  #endif
   if (nxPool > 0.02) { vec3 r = reflect(normalize(nxP - cameraPosition), nxWN); r.y = max(r.y, 0.02); vec3 y = vec3(0.0, 0.0022, 0.0), q = nxP + vec3(0.0, 0.01, 0.0); vec4 m = nxMirror(q, normalize(r + y), 0.35), n = nxMirror(q, normalize(r - y), 0.75); m = vec4((m.rgb * m.a + n.rgb * n.a) / max(m.a + n.a, 1e-3), (m.a + n.a) * 0.5); nxR = mix(nxR, m.rgb, m.a * nxPool); nxOcc = mix(nxOcc, 1.0, m.a * nxPool); }
   #endif
   #endif
@@ -389,40 +420,55 @@ const BODY_END = `
 
 /* 墙和地面上的血。按位置查出这里有哪几块血迹，把厚度叠起来，再当成一层液体改掉材质：
  * 薄的地方透出底下的颜色（红光透得过，蓝绿光被吸掉），厚的地方近黑；湿的光滑反光并填平细小的凹凸，干了变哑发褐 */
+/* 查找表的排法：先是每格 12 个编号（世界按一米一格，每 32 米、高 4 米循环一次），再是每块血迹 4 个数，最后并排放着几块血泊的厚度 */
+export const GORE_W = 1024, GORE_PER = 12, GORE_CELLS = 32 * 32 * 4, GORE_BASE = GORE_CELLS * GORE_PER / 4, GORE_ROWS = 20
 const GORE_PARS = `
 #define NX_GORE
-uniform sampler2D nxGore; uniform highp sampler2D nxGoreD; uniform float nxGoreT; float nxGoreK = 0.0;
-vec4 nxGoreAt(int i){ return texelFetch(nxGoreD, ivec2(i & 127, i >> 7), 0); }
-float nxGoreH(vec2 u, vec2 cell, vec2 gx, vec2 gy, float front, float pool){
-  vec2 t = textureGrad(nxGore, (cell + clamp(u, 0.004, 0.996)) * 0.25, gx, gy).rg; float e = front - t.g;
-  return t.r * mix(smoothstep(0.0, 0.04, e), smoothstep(0.0, 0.03, e) * (0.42 + 0.58 * smoothstep(0.0, 0.30, e)), pool);
-}`
+uniform sampler2D nxGore; uniform highp sampler2D nxGoreD; uniform float nxGoreT; float nxGoreK = 0.0, nxGoreP = 0.0;
+vec4 nxGoreAt(int i){ return texelFetch(nxGoreD, ivec2(i & ${GORE_W - 1}, i / ${GORE_W}), 0); }
+float nxGoreN(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(rand(i), rand(i + vec2(1, 0)), f.x), mix(rand(i + vec2(0, 1)), rand(i + vec2(1, 1)), f.x), f.y) - 0.5; }
+float nxGoreH(vec2 u, vec2 cell, vec2 gx, vec2 gy, float front){ vec2 t = textureGrad(nxGore, (cell + clamp(u, 0.004, 0.996)) * 0.25, gx, gy).rg; return t.r * smoothstep(0.0, 0.04, front - t.g); }
+// 血泊的厚度：每个点存了相邻四格，读一次就能插值
+float nxGoreF(vec2 u, int slot){ vec2 p = clamp(u * 128.0 - 0.5, 0.0, 126.0), i = floor(p), f = p - i; vec4 t = texelFetch(nxGoreD, ivec2((slot & 7) * 128 + int(i.x), ${GORE_ROWS} + (slot >> 3) * 128 + int(i.y)), 0); return mix(mix(t.x, t.y, f.x), mix(t.z, t.w, f.x), f.y); }`
 const GORE = `
-{ vec3 gX = dFdx(nxP), gY = dFdy(nxP); ivec3 c = ivec3(floor(nxP)); int b = ((c.x & 31) + (c.z & 31) * 32 + (c.y & 3) * 1024) * 2; vec4 i0 = nxGoreAt(b);
-  if (i0.x > 0.5) {
-    vec4 i1 = i0.w > 0.5 ? nxGoreAt(b + 1) : vec4(0.0); vec3 gn = inverseTransformDirection(nonPerturbedNormal, viewMatrix), S = vec3(0.0); float H = 0.0, old = 0.0, gap = 0.0;
+{ vec3 gX = dFdx(nxP), gY = dFdy(nxP); ivec3 c = ivec3(floor(nxP)); int b = ((c.x & 31) + (c.z & 31) * 32 + (c.y & 3) * 1024) * ${GORE_PER / 4}; vec4 w = nxGoreAt(b);
+  if (w.x > 0.5) {
+    vec3 gn = inverseTransformDirection(nonPerturbedNormal, viewMatrix), S = vec3(0.0); float H = 0.0, F = 0.0, wick = 0.0, old = 0.0, gap = 0.0, near = 1.0 - smoothstep(4.0, 9.0, length(vViewPosition));
     #ifdef USE_ROUGHNESSMAP
     gap = clamp((0.86 - texelRoughness.r) * 2.2, 0.0, 1.0);      // 砖缝、石缝
     #endif
-    for (int i = 0; i < 8; i++) {
-      vec4 w = i < 4 ? i0 : i1; float id = w[i & 3]; if (id < 0.5) break;
-      int k = ${32 * 32 * 4 * 2} + (int(id + 0.5) - 1) * 4; vec4 P = nxGoreAt(k), X = nxGoreAt(k + 1), Y = nxGoreAt(k + 2), M = nxGoreAt(k + 3); float age = nxGoreT - P.w; if (age < 0.0 || age > X.w) continue;
-      vec3 d = nxP - P.xyz, x = normalize(X.xyz), y = normalize(Y.xyz), n = cross(x, y); vec2 q = vec2(dot(d, X.xyz), dot(d, Y.xyz)); n *= sign(dot(n, gn)); if (max(abs(q.x), abs(q.y)) > 0.5 || abs(dot(d, n)) > 0.13) continue;
-      vec2 u = vec2(q.x + 0.5, 0.5 - q.y), cell = vec2(mod(M.x + 0.5, 4.0) - 0.5, floor((M.x + 0.5) * 0.25)), gx = vec2(dot(gX, X.xyz), -dot(gX, Y.xyz)) * 0.25, gy = vec2(dot(gY, X.xyz), -dot(gY, Y.xyz)) * 0.25;
-      float pool = step(11.5, M.x), front = M.y > 0.0 ? min((1.0 - exp(-age / M.y)) * 1.08, M.w) + pool * (gap * 0.16 - 0.05) : 1.0, a = Y.w * smoothstep(0.35, 0.65, dot(gn, n)) * (1.0 - smoothstep(X.w * 0.8, X.w, age)) * min(1.0, age * 24.0 + 0.2); cell = floor(cell + 0.5);
-      float h = nxGoreH(u, cell, gx, gy, front, pool); if (h * a < 0.002) continue;
-      vec2 e = vec2(0.0035, 0.0); S += (x * (nxGoreH(u + e.xy, cell, gx, gy, front, pool) - h) + y * (nxGoreH(u - e.yx, cell, gx, gy, front, pool) - h)) * a; H += h * a; old += h * a * (age * (1.0 + 1.6 * M.z) + 5.0 * M.z);
+    for (int i = 0; i < ${GORE_PER}; i++) {
+      if (i > 0 && (i & 3) == 0) w = nxGoreAt(b + i / 4);
+      float id = w[i & 3]; if (id < 0.5) break;
+      int k = ${GORE_BASE} + (int(id + 0.5) - 1) * 4; vec4 P = nxGoreAt(k), X = nxGoreAt(k + 1), Y = nxGoreAt(k + 2), M = nxGoreAt(k + 3); float age = nxGoreT - P.w; if (age < 0.0 || age > X.w) continue;
+      vec3 d = nxP - P.xyz, x = normalize(X.xyz), y = normalize(Y.xyz), n = cross(x, y); vec2 q = vec2(dot(d, X.xyz), dot(d, Y.xyz)); n *= sign(dot(n, gn)); bool pool = M.x > 15.5; if (max(abs(q.x), abs(q.y)) > 0.5 || (pool ? d.y > (M.w > 0.5 ? 0.35 : 0.13) || d.y < -0.8 : abs(dot(d, n)) > 0.13)) continue;
+      vec2 u = vec2(q.x + 0.5, 0.5 - q.y), e = vec2(0.0035, 0.0), g; float h, a = Y.w * (pool ? (smoothstep(0.35, 0.65, gn.y) + (1.0 - smoothstep(0.35, 0.65, abs(gn.y))) * smoothstep(-0.02, -0.05, d.y)) * smoothstep(0.5, 0.44, max(abs(q.x), abs(q.y))) : smoothstep(0.35, 0.65, dot(gn, n))), gone = smoothstep(max(X.w - 16.0, X.w * 0.4), X.w, age), dryT = age, run = nxGoreN(q / vec2(length(X.xyz), length(Y.xyz)) * 26.0);
+      if (pool) {
+        // 台阶的立面：看上面那一级的边上有没有血，有就分成几道往下淌
+        float lip = 1.0 - smoothstep(0.35, 0.65, abs(gn.y)); u -= gn.xz * lip * 0.028 * length(X.xyz);
+        int s = int(M.x + 0.5) - 16; vec2 o = vec2(1.0 / 128.0, 0.0); h = nxGoreF(u, s); if (h < 0.004) continue;
+        if (lip > 0.5) { float t = dot(nxP, vec3(gn.z, 0.0, -gn.x)); h = min(h, 0.5) * smoothstep(0.08, 0.30, nxGoreN(vec2(t * 24.0 + 0.25 * nxGoreN(vec2(nxP.y * 21.0, t * 9.0)), nxP.y * 0.8)) + 0.45 * nxGoreN(vec2(t * 47.0, nxP.y * 2.0)) + 0.35 * nxGoreN(vec2(t * 5.0, 7.0))); if (h < 0.004) continue; } g = vec2(nxGoreF(u + o.xy, s) - nxGoreF(u - o.xy, s), nxGoreF(u - o.yx, s) - nxGoreF(u + o.yx, s));
+        vec2 m = q / vec2(length(X.xyz), length(Y.xyz)); float r = run * 0.5 + (nxGoreN(m * 95.0) * 0.35 + nxGoreN(m * 260.0) * 0.25) * near, edge = smoothstep(0.035, 0.105, h + r * 0.05 + gap * 0.09 * step(0.012, h));      // 边缘是一道清楚的界线，会渗进缝里
+        if (M.w > 0.5) { edge = smoothstep(0.03, 0.85, h * 1.25 + r * 0.5); h = (0.10 * smoothstep(0.0, 0.25, edge) + 0.40 * edge * edge) * a; dryT = max(0.0, nxGoreT - M.y) * 0.4; H += h * (1.0 - gone); old += h * dryT; wick = max(wick, edge * a); continue; }      // 雪：血渗进去，边缘洇开，不反光
+        S += (x * g.x + y * g.y) * (1.0 - lip) * a * edge * (1.0 + 1.6 * smoothstep(0.55, 0.12, h)) * 0.55; h *= edge; dryT = max(0.0, nxGoreT - M.y); nxGoreP = max(nxGoreP, smoothstep(0.10, 0.28, h) * a); F = max(F, edge * a);
+      } else {
+        vec2 cell = vec2(mod(M.x + 0.5, 4.0) - 0.5, floor((M.x + 0.5) * 0.25)), gx = vec2(dot(gX, X.xyz), -dot(gX, Y.xyz)) * 0.25, gy = vec2(dot(gY, X.xyz), -dot(gY, Y.xyz)) * 0.25; cell = floor(cell + 0.5);
+        float front = M.y > 0.0 ? min((1.0 - exp(-age / M.y)) * 1.08, M.w) : 1.0; a *= min(1.0, age * 24.0 + 0.2);
+        h = nxGoreH(u, cell, gx, gy, front); if (h * a < 0.002) continue; S += (x * (nxGoreH(u + e.xy, cell, gx, gy, front) - h) + y * (nxGoreH(u - e.yx, cell, gx, gy, front) - h)) * a;
+      }
+      h = max(0.0, h * (1.0 - gone * 0.7) - gone * (0.62 + run * 0.7)) * a; H += h; old += h * (dryT * (1.0 + 1.2 * M.z) + 4.0 * M.z + gone * 40.0);      // 到时间后从薄的地方开始一点点退掉
     }
     if (H > 0.002) {
       old /= H;
       H *= 1.0 + 0.7 * gap;                            // 缝里积得更厚
-      float full = smoothstep(0.30, 0.75, H), dry = smoothstep(3.0, 26.0, old) * (1.0 - 0.7 * full), cov = 1.0 - exp(-H * 9.0);
-      diffuseColor.rgb = diffuseColor.rgb * exp(-H * mix(vec3(2.4, 17.0, 19.0), vec3(4.5, 14.0, 16.0), dry)) + mix(vec3(0.068, 0.0012, 0.0010), vec3(0.046, 0.0050, 0.0032), dry) * cov * (1.0 - 0.74 * full);
-      roughnessFactor = mix(roughnessFactor, mix(mix(0.26, 0.15, full), 0.62, dry), cov); metalnessFactor *= 1.0 - cov;
-      nxGoreK = cov; normal = normalize(mix(normal, nonPerturbedNormal, full * mix(0.60, 0.25, gap) * (1.0 - 0.5 * dry)) - (viewMatrix * vec4(S, 0.0)).xyz * 2.6 * (1.0 - 0.65 * dry));
+      float full = smoothstep(0.28, 0.80, H), dry = smoothstep(6.0, 42.0, old) * (1.0 - 0.75 * full), cov = 1.0 - exp(-H * 9.0);
+      diffuseColor.rgb = diffuseColor.rgb * exp(-H * mix(vec3(mix(2.9, 6.5, F), 17.0, 19.0), vec3(5.5, 14.0, 16.0), dry)) + mix(vec3(mix(0.058, 0.040, F), 0.0011, 0.0009), vec3(0.034, 0.0042, 0.0028), dry) * cov * (1.0 - 0.80 * full);
+      roughnessFactor = mix(roughnessFactor, mix(mix(0.26, 0.09, full), 0.62, dry), cov); metalnessFactor *= 1.0 - cov; roughnessFactor = mix(roughnessFactor, 0.72, wick); nxGoreP *= 1.0 - dry;
+      nxGoreK = cov; normal = normalize(mix(normal, nonPerturbedNormal, full * mix(0.75, 0.35, gap) * (1.0 - 0.5 * dry)) - (viewMatrix * vec4(S, 0.0)).xyz * 2.6 * (1.0 - 0.65 * dry));
     }
   } }
-#include <lights_physical_fragment>`
+#include <lights_physical_fragment>
+material.specularColor = mix(material.specularColor, vec3(0.026), nxGoreK);`
 
 /* 衣服上的血：子弹在绑定姿势里穿过身体的那条线，前后各留一处。先是布料被浸湿变深，再叠上溅开的血点和往下淌的几道 */
 export const WOUNDS = 5
@@ -471,10 +517,12 @@ export const HAZE = `
 `
 
 /* 给标准材质装上样板的光照。mode: 'lightmap' | 'vertex' | 'probe' */
-export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, rimK = 1, spec = 2.4, solo = false, surface = false, wet = false, glass = false, sway = false, ssr = 0, ao = 0, body = '', slab = -1, bay = false, wound = null, gore = false } = {}) {
+const NOAT = { value: new THREE.Vector4() }, NOGRAD = { value: new THREE.Vector3() }
+export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, rimK = 1, spec = 2.4, solo = false, surface = false, wet = false, glass = false, sway = false, ssr = 0, ao = 0, body = '', slab = -1, bay = false, wound = null, gore = false, gone = null, extra = null } = {}) {
   mat.defines = { ...mat.defines, NX_TAPS: taps, NX_SPEC: spec.toFixed(2), [{ lightmap: 'NX_LIGHTMAP', vertex: 'NX_VERTEX_IRR', probe: 'NX_PROBE' }[mode]]: '' }
   if (rim) mat.defines.NX_RIM = ''
   if (wet) mat.defines.NX_WET = ''
+  if (surface && mode !== 'probe') mat.defines.NX_SURF = ''
   if (slab >= 0) mat.defines.NX_SLAB = slab
   if (bay) mat.defines.NX_BAY = ''
   if (wet && ssr) mat.defines.NX_SSR = ''
@@ -482,25 +530,26 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
   if (body) { mat.defines.NX_BODY = ''; if (body === 'skin') mat.defines.NX_SKIN = ''; if (body === 'arms') mat.defines.NX_ARMS = ''; if (body === 'bare' || body === 'street') mat.defines.NX_BARE = ''; if (body === 'gear' || body === 'wrap') mat.defines.NX_GEAR = body === 'gear' ? '3.0' : '0.13'; mat.defines.NX_FOLD = body === 'street' ? '0.25' : '1.0'; if (body === 'gun') mat.defines.NX_GUN = '' }
   if (sway) mat.defines.NX_SWAY = ''
   if (taps >= 10) mat.defines.NX_PCSS = ''
-  if (surface || body || glass || wound) U.nxNoise.value ||= noiseTexture()
+  if (surface || body || glass || wound || extra) U.nxNoise.value ||= noiseTexture()
   if (solo === 2) mat.defines.NX_SELF = ''
   if (solo) mat.defines.NX_NODYN = ''                       // 第一人称模型不接收自己身体的影子
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U)
     if (lm) s.uniforms.nxLmMap = { value: lm }
-    if (probe) s.uniforms.nxProbe = probe
+    if (probe) { s.uniforms.nxProbe = probe; s.uniforms.nxProbeAt = probe.at || NOAT; s.uniforms.nxProbeG = probe.grad || NOGRAD }
     if (rim) s.uniforms.nxRim = rim
+    if (extra) Object.assign(s.uniforms, extra.uniforms)
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + PARS_V).replace('#include <project_vertex>', SWAY + '#include <project_vertex>' + MAIN_V)
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>' + PARS_F + (rim ? '\nuniform vec4 nxRim;' : '') + (body ? '\nuniform sampler2D nxNoise;' : '') + (surface ? '\nuniform sampler2D nxNoise; uniform float nxWet; float nxPool = 0.0;' : '') + (wet && ssr ? SSR(ssr) : '') + (glass ? '\nuniform sampler2D nxNoise;\n#define NX_GLASS\nuniform float nxLit; float nxHash(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }' : ''))
-      .replace('#include <normal_fragment_maps>', surface ? SURFACE : body ? BODY : glass ? WINDOW : '#include <normal_fragment_maps>')
+      .replace('#include <common>', '#include <common>' + PARS_F + (rim ? '\nuniform vec4 nxRim;' : '') + (body ? '\nuniform sampler2D nxNoise;' : '') + (surface ? '\nuniform sampler2D nxNoise; uniform float nxWet; float nxPool = 0.0;' : '') + (wet && ssr ? SSR(ssr) : '') + (glass ? '\nuniform sampler2D nxNoise;\n#define NX_GLASS\nuniform float nxLit; float nxHash(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }' : '') + (extra ? (surface ? '' : '\nuniform sampler2D nxNoise;') + extra.pars : ''))
+      .replace('#include <normal_fragment_maps>', (surface ? SURFACE : body ? BODY : glass ? WINDOW : '#include <normal_fragment_maps>') + (extra ? extra.normal : ''))
       .replace('#include <lights_fragment_begin>', `
         vec3 nxWN = inverseTransformDirection(normal, viewMatrix);
         vec3 nxGN = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
         ${DIR}`)
-      .replace('#include <lights_fragment_maps>', MAPS)
+      .replace('#include <lights_fragment_maps>', extra?.env ? MAPS.replace('  #ifdef NX_GLASS', extra.env + '\n  #ifdef NX_GLASS') : MAPS)
       .replace('#include <opaque_fragment>', (solo ? '' : HAZE) + 'if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) outgoingLight = vec3(0.0);\noutgoingLight = clamp(outgoingLight, vec3(0.0), vec3(' + (solo ? '6.0' : rim ? '12.0' : '40.0') + '));\n' + (mode === 'probe' ? 'if (nxStage[0].w > 0.0) outgoingLight *= min(1.0, 1.7 / max(max(outgoingLight.r, outgoingLight.g), max(outgoingLight.b, 0.001)));\n' : '') + '#include <opaque_fragment>')      // 棚灯下不留过亮的细边，否则抗锯齿后会断成一串亮点
-      .replace('#include <lights_fragment_end>', END + (rim ? `
+      .replace('#include <lights_fragment_end>', END + (extra ? extra.end : '') + (rim ? `
         { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * 0.6 * ${rimK.toFixed(2)} * f * clamp(dot(nxE, vec3(0.3, 0.5, 0.2)) * 2.2, 0.5, 1.0); }` : ''))      // 背光处描边跟着变弱，不然整个人泛红光
   }
   if (gore) {
@@ -515,7 +564,12 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + STAIN_PARS + (body ? '' : ' uniform sampler2D nxNoise;')).replace('#include <lights_physical_fragment>', STAIN)
     }
   }
-  mat.customProgramCacheKey = () => (wound ? 'x' : '') + (gore ? 'k' : '') + mode + taps + spec + (rim ? 'r' + rimK : '') + (solo ? 's' + solo : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '') + (ao ? 'o' : '') + body + 'b' + slab + bay
+  // 尸体淡出：按像素随机一点点漏掉，不用改成半透明，遮挡关系不会乱
+  if (gone) {
+    const f = mat.onBeforeCompile
+    mat.onBeforeCompile = (s) => { f(s); s.uniforms.nxGone = gone; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float nxGone;').replace('#include <clipping_planes_fragment>', 'if (nxGone > 0.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) < nxGone * 1.02) discard;\n#include <clipping_planes_fragment>') }
+  }
+  mat.customProgramCacheKey = () => (gone ? 'd' : '') + (wound ? 'x' : '') + (gore ? 'k' : '') + mode + taps + spec + (rim ? 'r' + rimK : '') + (solo ? 's' + solo : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '') + (ao ? 'o' : '') + body + 'b' + slab + bay + (extra ? extra.key : '')
   return mat
 }
 
@@ -546,11 +600,11 @@ export class Shadows {
     this.over = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false }); this.overBone = this.over.clone()      // 带骨骼的单独用一份：同一份材质在两种网格间来回换，每次都要重新查找着色器
   }
   /* 让静态阴影贴图刚好罩住整张地图（含四周建筑），阳光斜射时也不浪费精度 */
-  fit([sx, sz]) {
+  fit([sx, sz], [lo, hi] = [0, 10]) {
     const c = sunCamera(1, 1, 200), v = new THREE.Vector3(), x = sx / 2 + 1.5, z = sz / 2 + 1.5
     c.position.copy(SUN_DIR).multiplyScalar(100); c.lookAt(0, 0, 0); c.updateMatrixWorld()
     const b = new THREE.Box3()
-    for (const a of [-x, x]) for (const y of [0, 10]) for (const d of [-z, z]) b.expandByPoint(v.set(a, y, d).applyMatrix4(c.matrixWorldInverse))
+    for (const a of [-x, x]) for (const y of [lo, hi]) for (const d of [-z, z]) b.expandByPoint(v.set(a, y, d).applyMatrix4(c.matrixWorldInverse))
     Object.assign(c, { left: b.min.x, right: b.max.x, bottom: b.min.y, top: b.max.y }); c.updateProjectionMatrix()
     this.cam = c; U.nxSunMat.value.copy(viewProj(c))
     U.nxSunK.value.set(0.039 / (b.max.x - b.min.x), 0.039 / (b.max.y - b.min.y), 0.018 / 200)
@@ -561,7 +615,7 @@ export class Shadows {
       if (!o.isMesh) return
       swapped.push([o, o.material])
       const m = o.material
-      o.material = m.alphaTest ? new THREE.MeshBasicMaterial({ map: m.map, alphaTest: m.alphaTest, side: THREE.DoubleSide, colorWrite: false }) : this.over
+      o.material = m.alphaTest ? new THREE.MeshBasicMaterial({ map: m.map, alphaTest: m.alphaTest, side: THREE.DoubleSide, colorWrite: false }) : m.userData.plain ? this.push ||= new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 2 }) : this.over      // 大平面稍微往后推，斜照时不出现条纹
       if (m.transparent || o.userData.noCast) o.visible = false
     })
     this._draw(this.stat, scene, this.cam); if (this.blk) this._draw(this.blk, scene, this.cam)
@@ -607,15 +661,22 @@ export class Probes {
   level(x, z, y = 0) { const o = this.tmp ||= Array.from({ length: 6 }, () => new THREE.Vector3()); this.sample(x, z, o, y); let v = 0; for (const c of o) v += c.x * 0.3 + c.y * 0.55 + c.z * 0.15; return v / 6 / this.mid }
   /* 有二楼的地图存两层：楼下一层、楼上一层，split 是两层交界的高度 */
   set(bytes, [w, h], split = 0) {
-    this.w = w; this.h = h; this.split = split; this.up = bytes.length >= w * h * 36 ? w * h * 18 : 0
+    this.w = w; this.h = h; this.split = split; this.cut = Array.isArray(split) ? split : null; this.up = bytes.length >= w * h * 36 ? w * h * 18 : 0
     this.d = new Float32Array(bytes.length)
     for (let i = 0; i < bytes.length; i++) { const v = bytes[i] / 255; this.d[i] = v * v * IRR_SCALE }
     const l = []; for (let i = 0; i < this.d.length; i += 18) { let v = 0; for (let k = 0; k < 18; k += 3) v += this.d[i + k] * 0.3 + this.d[i + k + 1] * 0.55 + this.d[i + k + 2] * 0.15; if (v > 0.05) l.push(v / 6) }
+    this.lum = new Float32Array(this.d.length / 18); for (let i = 0; i < this.lum.length; i++) { let v = 0; for (let k = 0; k < 18; k += 3) v += this.d[i * 18 + k] * 0.3 + this.d[i * 18 + k + 1] * 0.55 + this.d[i * 18 + k + 2] * 0.15; this.lum[i] = v / 6 }
     this.mid = l.sort((a, b) => a - b)[l.length >> 1] || 1
+  }
+  /* 站在这里的人用的整套环境光：六个方向，加上明暗往哪边变 */
+  body(pos, u) {
+    this.sample(pos[0], pos[2], u.value, pos[1]); u.at.value.set(pos[0], pos[1] + 1, pos[2], 1)
+    const W = this.w, H = this.h, o = this.up && pos[1] > (this.cut ? 1e9 : this.split + 0.5) ? this.up / 18 : 0, L = this.lum, at = (x, z) => { const gx = Math.min(W - 1.001, Math.max(0, x + W / 2 - 0.5)), gy = Math.min(H - 1.001, Math.max(0, H / 2 - 0.5 - z)), a = gx | 0, b = gy | 0, f = gx - a, g = gy - b, i = o + b * W + a; return (L[i] * (1 - f) + L[i + 1] * f) * (1 - g) + (L[i + W] * (1 - f) + L[i + W + 1] * f) * g }
+    const x = pos[0], z = pos[2], l = at(x - 0.6, z), r = at(x + 0.6, z), n = at(x, z - 0.6), s = at(x, z + 0.6), m = Math.max(0.02, (l + r + n + s) / 4), k = (d) => Math.max(-0.9, Math.min(0.9, d / 1.2 / m)); u.grad.value.set(k(r - l), 0, k(s - n))
   }
   sample(x, z, out, y = 0) {
     const W = this.w, H = this.h, gx = Math.min(W - 1.001, Math.max(0, x + W / 2 - 0.5)), gy = Math.min(H - 1.001, Math.max(0, H / 2 - 0.5 - z))
-    const x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, D = this.d, row = W * 18, u = this.up ? Math.min(1, Math.max(0, (y - this.split) / 1.1)) : 0
+    const x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, D = this.d, row = W * 18, u = this.up ? Math.min(1, Math.max(0, (y - (this.cut ? this.cut[Math.round(gy) * W + Math.round(gx)] : this.split)) / 1.1)) : 0
     for (let f = 0; f < 6; f++) for (let c = 0; c < 3; c++) {
       const i = (y0 * W + x0) * 18 + f * 3 + c
       const at = (i) => (D[i] * (1 - fx) + D[i + 18] * fx) * (1 - fy) + (D[i + row] * (1 - fx) + D[i + row + 18] * fx) * fy
@@ -623,4 +684,4 @@ export class Probes {
     }
   }
 }
-export const probeUniform = () => ({ value: Array.from({ length: 6 }, () => new THREE.Vector3(0.4, 0.4, 0.4)) })
+export const probeUniform = () => ({ value: Array.from({ length: 6 }, () => new THREE.Vector3(0.4, 0.4, 0.4)), at: { value: new THREE.Vector4() }, grad: { value: new THREE.Vector3() } })

@@ -69,8 +69,19 @@ def dress(*objs):
             if hit.any():
                 g=bpy.data.materials.get(m) or bpy.data.materials.new(m); g.use_nodes=True; me.materials.append(g); mi[hit]=len(me.materials)-1; print('dress',ob.name,m,int(hit.sum()))
         me.polygons.foreach_set('material_index',mi); me.update()
+def fill(me,a):
+    """埋在别的东西里面的顶点烘出来是黑的，会顺着三角形洇到看得见的一边：用连着的亮顶点补上"""
+    e=np.empty(len(me.edges)*2,np.int64); me.edges.foreach_get('vertices',e); e=e.reshape(-1,2); l=a.mean(1); n=len(a)
+    sm=np.zeros(n); ct=np.zeros(n); np.add.at(sm,e[:,0],l[e[:,1]]); np.add.at(sm,e[:,1],l[e[:,0]]); np.add.at(ct,e.ravel(),1); hi=[i for i,m in enumerate(me.materials) if m.name.startswith('rock_hill')]; mi=np.empty(len(me.polygons),np.int32); me.polygons.foreach_get('material_index',mi); lt=np.empty(len(mi),np.int32); me.polygons.foreach_get('loop_total',lt); li=np.empty(len(me.loops),np.int32); me.loops.foreach_get('vertex_index',li); hill=np.zeros(n,bool); hill[li[np.isin(np.repeat(mi,lt),hi)]]=1      # 山体是露天的大三角形，暗一点就是被埋住了
+    bad=(l<np.where(hill,.05,.012))&(ct>0); a=a.copy(); todo=bad.copy()
+    for _ in range(6):
+        if not todo.any(): break
+        s=np.zeros((n,3)); c=np.zeros(n)
+        for i,j in ((0,1),(1,0)): k=~todo[e[:,i]]; np.add.at(s,e[k,j],a[e[k,i]]); np.add.at(c,e[k,j],1)
+        k=todo&(c>0); a[k]=s[k]/c[k][:,None]*.8; todo&=~k
+    print('补暗点',int(bad.sum()),'剩',int(todo.sum())); return a
 def mesh():
-    bpy.ops.wm.open_mainfile(filepath=f'{OUT}/{NAME}_uv.blend'); V=bpy.data.objects['VC']; L=bpy.data.objects['LM']; X=bpy.data.objects.get('SK'); d=np.load(f'{OUT}/{NAME}_vc.npz'); a=d['b_ind']+d['b_sky']; print('vc',a.max(),np.percentile(a,[50,99,99.9])); me=V.data
+    bpy.ops.wm.open_mainfile(filepath=f'{OUT}/{NAME}_uv.blend'); V=bpy.data.objects['VC']; L=bpy.data.objects['LM']; X=bpy.data.objects.get('SK'); G=bpy.data.objects.get('GR'); d=np.load(f'{OUT}/{NAME}_vc.npz'); a=d['b_ind']+d['b_sky']; print('vc',a.max(),np.percentile(a,[50,99,99.9])); me=V.data; a=fill(me,a)
     for k in [x.name for x in me.color_attributes]: me.color_attributes.remove(me.color_attributes[k])
     c=me.color_attributes.new('irr','FLOAT_COLOR','POINT'); q=np.ones((len(a),4),np.float32); q[:,:3]=np.sqrt(np.clip(a/SC,0,1)); c.data.foreach_set('color',q.ravel()); me.color_attributes.active_color=c; me.color_attributes.render_color_index=0
     for i,m in enumerate(L.data.materials):          # 船名贴花离开弧形船壳一点，免得被埋住
@@ -79,7 +90,9 @@ def mesh():
                 if p.material_index==i:
                     for k in p.vertices: L.data.vertices[k].co.y+=.32
     dress(L,V)
-    L.data.uv_layers.active_index=0; bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in (L,V,X) if o]
+    L.data.uv_layers.active_index=0
+    if G: G.data.uv_layers.active_index=0
+    bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in (L,V,X,G) if o]
     bpy.ops.export_scene.gltf(filepath=f'{OUT}/{NAME}_raw.glb',use_selection=True,export_format='GLB',export_yup=True,export_vertex_color='ACTIVE',export_all_vertex_colors=False,export_tangents=False,export_animations=False,export_image_format='AUTO',export_apply=False)
 for n,f in dict(layout=layout,sky=sky,probes=probes,light=light,mesh=mesh).items():
     if STEP in ('all',n): f(); print('done',n,flush=True)
