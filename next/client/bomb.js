@@ -129,7 +129,9 @@ export class Bomb {
       case 'ask': return true
       case 'sold': if (own(e.id)) ui('gear', { gain: 0.6 }); return true
       case 'deny': if (own(e.id)) ui('dry', { gain: 0.6 }); return true
-      case 'drop': case 'bombdrop': A.play('drop', at(e.pos, { gain: 1.1, delay: 0.2 })); return true
+      // 出手时只有衣料和背带的声音，落地的声音等它真的碰到东西那一刻
+      case 'drop': case 'bombdrop': if (e.id) { const mine = e.id === this.eyeId; A.play('cloth', mine ? { gain: 0.8 } : at(e.pos, { gain: 1.2 })); A.play('gear', mine ? { gain: 0.45 } : at(e.pos, { gain: 0.8 })) } return true
+      case 'thud': A.thud(e.item, e, at(e.pos)); return true
       case 'take': case 'bombtake': if (who) A.play('gear', own(e.id) ? { gain: 0.7 } : at(who.pos)); if (e.t === 'bombtake' && own(e.id)) ui('beep', { gain: 0.35, rate: 1.3 }); return true
       case 'planting': case 'defusing': {
         // 每一下按键、拧面板和剪线都有自己的声音，时刻和手上的动作是同一张表；中途停下就不再响

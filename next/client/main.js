@@ -328,7 +328,7 @@ function react(e) {
   // 5v5 里自己倒下后看的是队友：他开枪、换弹、中弹都当成第一视角来表现
   const self = ses.me, me = e.t !== 'kill' ? viewer() : self, mine = e.id === me.id, who = ses.state.players[e.id - 1], c = mine ? null : chars[e.id - 2], name = (id) => (id === self.id ? s('you') : ses.state.players.find((p) => p.id === id).name)
   const at = (p, o = {}) => ({ pos: p, muffle: covered(p) ? 1500 : 0, ...o })
-  if (mine && e.t !== 'step') { const n = noiseOf(e, ses.state, ses.world); if (n && (loud.t <= 0 || n.far >= loud.far)) { loud.far = n.far; loud.t = 0.7 } }
+  if (mine && e.t !== 'step' && e.t !== 'thud') { const n = noiseOf(e, ses.state, ses.world); if (n && (loud.t <= 0 || n.far >= loud.far)) { loud.far = n.far; loud.t = 0.7 } }
   if (five.on) {                                              // 东西离手：地上的那一件从手里的位置接着飞，手做出甩出去的动作
     const id = e.t === 'drop' ? e.gun : e.t === 'bombdrop' ? 'c4' : e.out ? five.gunAt(e.out) : null, soft = !!e.out
     if (id && e.id) { const him = chars[e.id - 2]?.release(id, soft) || null, own = mine ? vm.release(id, stage.camera, stage.vcam, soft) : null; if (e.id === self.id) body.release(id, soft); five.flung(e.uid || e.out || 'bag', own || him) }
@@ -470,6 +470,7 @@ function battle(dt, over) {
     camS.wide = damp(camS.wide || 0, !al ? 0 : me.slide ? 1.6 : [0, 0.8, 2.1][me.run], me.run === 2 ? 5 : 7, dt); camS.tilt = damp(camS.tilt || 0, al && me.slide ? 1 : 0, me.slide ? 10 : 7, dt); camS.jog = damp(camS.jog || 0, al ? Math.min(1, me.run) : 0, 8, dt); camS.rush = damp(camS.rush || 0, al && me.run === 2 ? 1 : 0, me.run === 2 ? 6 : 9, dt)
     if (!camS.dead || fly) { const h = headBob(vm.bob, camS.jog, camS.rush, B, vm.gait.breath, al ? vm.gait.wind * clamp(1 - m.ads, 0, 1) : 0); cam.rotation.y += h.ry; cam.rotation.z += camS.tilt * 0.052 * q + h.rz + Math.sin(cl * Math.PI) * 0.055 * opt.bob; cam.rotation.x += (Math.sin(cl * Math.PI * 2) * 0.05 - Math.sin(cl * Math.PI) * 0.20 * clamp(1 + gaze.pitch * 1.2, 0, 1)) * Math.min(1, opt.bob) + h.rx; cam.position.y += h.y } }
   corpses.update(dt, (c) => chars.includes(c))
+  for (const c of corpses.list) if (c.clack) { const p = c.gunP.toArray(); audio.thud(c.gunId, { v: c.clack, mat: ground(p) }, { pos: p, muffle: covered(p) ? 1500 : 0 }); c.clack = 0 }      // 倒下的人手里松开的枪落地
   if (camS.dead && camS.corpse) {
     camS.dead += dt; zoom = dcam.update(dt, cam, { alive: !!hunt, corpse: chars[camS.killer - 2] })
     if (dcam.out && !camS.out) { camS.out = true; hurt.wipe() }

@@ -424,7 +424,7 @@ export class Character {
   /* s 是死亡瞬间的玩家状态，dir 子弹方向，how 是 { gun, zone, at, dist, heavy } */
   die(world, s, dir, how) {
     if (this.dead) return
-    if (this.cast) { this.cast = null; this.gun.visible = true } this.out = false; this.root.updateMatrixWorld(true); this.dead = true; this.age = 0; this.how = how; this.gone = 0
+    if (this.cast) { this.cast = null; this.gun.visible = true } this.out = false; this.clack = this.clacks = this.fallV = 0; this.gunY = undefined; this.root.updateMatrixWorld(true); this.dead = true; this.age = 0; this.how = how; this.gone = 0
     const R = this.rig, m = this.root.matrixWorld, rq = this.root.quaternion.clone(), at = this.root.position, rest = this.skin.rest ||= Object.fromEntries(R.bones.map((b) => [b.name, b.p0.toArray()]))
     const pose = (n) => ({ p: R.by[n].p.clone().applyMatrix4(m).toArray(), q: rq.clone().multiply(R.by[n].D).toArray() })
     const D = this.D0 = {}; for (const b of R.bones) D[b.name] = b.D.clone()
@@ -436,7 +436,12 @@ export class Character {
     this.P = {}; for (const k in JOINTS) this.P[k] = { p: V(), r: 0.08 }; this.settled = false; void at; this._limp()
   }
   /* 每帧推进：停稳以后不再计算，只剩淡出 */
-  lie(dt) { this.age += dt; const live = this.rag.step(dt); if (live || !this.settled) { this._limp(); this.settled = !live; const p = this.root.position; this.probes.body([p.x, p.y, p.z], this.probe) } this._bleed(dt, false) }
+  lie(dt) { this.age += dt; const live = this.rag.step(dt); if (live || !this.settled) { this._limp(); this.settled = !live; const p = this.root.position; this.probes.body([p.x, p.y, p.z], this.probe) } this._clack(dt); this._bleed(dt, false) }
+  /* 手里松开的枪掉到地上：往下落的速度一下子没了，就是碰到了，记下撞得多快，main.js 去出声 */
+  _clack(dt) {
+    if (!dt || !this.gun.visible || this.clacks > 2) return; const y = this.gunP.y, v = (y - (this.gunY ?? y)) / dt, was = this.fallV || 0; this.gunY = y; this.fallV = v
+    if (was < -1.3 && v > was * 0.45) { this.clack = Math.min(6, -was); this.clacks++; this.fallV = 0 }
+  }
   poke(at, dir, k) { this.rag.poke(at, dir, k); this.settled = false }
   _limp() {
     const R = this.rig, g = this.rag, W = (k) => Q().fromArray(g.q(k)), at = V().fromArray(g.joint('pel')), k = clamp(this.age / 0.35, 0, 1), e = k * k * (3 - 2 * k), slack = 1 - Math.exp(-this.age * 2.2)
