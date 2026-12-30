@@ -62,10 +62,10 @@ roof('station',ceil=GRY,ice='SNE'); roof('gallery',ceil=GRY,ice='SN',r=(56,21,78
 for k,m in (('tunnel',CD),('glink',CD)): x0,y0,x1,y1=P.B[k]['r']; bx('roof_i',(x0+.3,y0+.3,x1-.3,y1-.3,P.B[k]['top']-.4,P.B[k]['top']-.3),m,skip=((0,0,1),),dens=.7)
 # ---------- 楼板 ----------
 def floor(x0,y0,x1,y1,z,mat,uv=2.4,dens=1.,name='floor'): bx(name,(x0,y0,x1,y1,z-.04,z),mat,skip=((0,0,-1),),dens=dens,uv=uv)
-floor(37.2,4.2,50.8,16.8,2.2,CF); floor(56.2,21.2,77.9,25.7,6.0,GRATE,1.2); floor(56.3,25.7,60.1,31,6.0,CF); floor(56.2,38.6,60.2,39.9,3.5,CF); floor(78.3,34.3,86.05,43.3,7.2,PLK); floor(59.8,58.2,73.8,70.8,3.5,CF); floor(74.2,66.2,102.2,90.8,0,CF)
+floor(37.2,4.2,50.8,16.8,2.2,CF); floor(56.2,21.2,77.9,25.7,6.0,GRATE,1.2); floor(56.3,25.7,60.1,31,6.0,CF); floor(56.2,38.6,60.2,39.9,3.5,CF); floor(78.3,34.3,86.05,41.0,7.2,PLK); floor(78.3,41.0,80.2,43.3,7.2,PLK); floor(59.8,58.2,73.8,70.8,3.5,CF); floor(74.2,66.2,102.2,90.8,0,CF)
 def indoor(x,y,x0,y0,x1,y1):
     """贴墙的一列顶点取往里半米处的高度：正好落在墙线上时，高度场给的是墙外雪坡的高度"""
-    return map_coordinates(H,[np.clip(y,y0+.5,y1-.5)/P.CELL,np.clip(x,x0+.5,x1-.5)/P.CELL],order=1)
+    return map_coordinates(H,[np.clip(y,y0+.5,y1-.5)/P.CELL,np.clip(x,x0+.5,x1-.5)/P.CELL],order=1)+.012      # 比墙脚的顶面高一点，免得两层叠在一起闪
 def hfloor(x0,y0,x1,y1,mat): # 跟着高度场走的地面：隧道、车库
     cx,cy=np.meshgrid((np.arange(P.NX-1)+.5)*P.CELL,(np.arange(P.NY-1)+.5)*P.CELL); V,F_=grid(H,(cx>x0)&(cx<x1)&(cy>y0)&(cy<y1),P.CELL); V[:,2]=indoor(V[:,0],V[:,1],x0,y0,x1,y1); o=obj('floor_h',V,F_,mat); o.data.uv_layers[0].data.foreach_set('uv',(V[F_.ravel()][:,:2]/2.4).astype(np.float32).ravel()); reduce(o,.12)
 hfloor(56.9,71,74.1,83,CF); hfloor(107.1,56,114.7,83,CF); hfloor(102.3,75.2,107.4,82.2,CF)

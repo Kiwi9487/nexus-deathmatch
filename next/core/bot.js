@@ -223,6 +223,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
   }
   function start(p, w, c, k) {
     if (k === 'none') return; camp = 0; soft = rand(r) < L.soft; const now = senses.now; plan = null
+    if (c.src === 'shot' && c.d < 24 && rand(r) < 0.45 + 0.5 * L.sense) gaze.snap(p, c.pos, R(0.35, 0.75))
     if (k === 'freeze') { listen = R(0.5, 1.9) * (brain ? 1 : 0.5); gaze.reset() }
     if (k === 'push') { plan = { k, who: c.who, pos: c.pos, until: now + R(3.5, 8) }; path = []; repath = 0; quick = !soft }
     if (k === 'hold') { const at = perch(p, c.pos); plan = { k, who: c.who, pos: c.pos, until: now + R(1.8, 6) * (brain ? 1 : 0.45), at, way: at ? nav.path(p.pos, at) : null } }

@@ -13,9 +13,9 @@ export const SCREEN = { w: 50 * RAD, h: 32 * RAD }
  * ear 听见一步算多少「确定」（到 1 才当回事）；angle 听声音方向的误差（度）；range 远近的误差（比例）
  * map 隔多久看一眼小地图；call 队友报点听进去的概率；num 同时记得住几处敌人；fade 记多久 */
 export const SENSE = {
-  easy: { react: [0.32, 0.5], edge: 1.9, small: 1.5, tunnel: 2.2, miss: 0.09, keep: 0.2, ear: 0.34, angle: 26, range: 0.5, map: [9, 22], call: 0.45, num: 1, fade: 5 },
-  normal: { react: [0.28, 0.42], edge: 1.8, small: 1.5, tunnel: 1.8, miss: 0.07, keep: 0.28, ear: 0.55, angle: 14, range: 0.33, map: [5, 11], call: 0.75, num: 2, fade: 8 },
-  hard: { react: [0.22, 0.34], edge: 1.45, small: 1.3, tunnel: 1.45, miss: 0.03, keep: 0.38, ear: 0.85, angle: 7, range: 0.2, map: [2.6, 6], call: 0.93, num: 3, fade: 12 },
+  easy: { react: [0.28, 0.44], edge: 1.6, small: 1.3, tunnel: 2.0, miss: 0.05, keep: 0.2, ear: 0.34, angle: 26, range: 0.5, map: [9, 22], call: 0.45, num: 1, fade: 5 },
+  normal: { react: [0.24, 0.37], edge: 1.45, small: 1.25, tunnel: 1.6, miss: 0.04, keep: 0.28, ear: 0.55, angle: 14, range: 0.33, map: [5, 11], call: 0.75, num: 2, fade: 8 },
+  hard: { react: [0.2, 0.31], edge: 1.3, small: 1.2, tunnel: 1.4, miss: 0.02, keep: 0.38, ear: 0.85, angle: 7, range: 0.2, map: [2.6, 6], call: 0.93, num: 3, fade: 12 },
   elite: { react: [0.17, 0.27], edge: 1.25, small: 1.18, tunnel: 1.25, miss: 0.01, keep: 0.45, ear: 1.1, angle: 4, range: 0.12, map: [1.6, 3.8], call: 1, num: 5, fade: 16 },
 }
 
