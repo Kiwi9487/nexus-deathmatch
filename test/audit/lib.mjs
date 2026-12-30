@@ -66,7 +66,8 @@ export async function open(b, url, { map, mode = 'dm', tier = 'low', view = { wi
     localStorage.setItem('nexus-next-settings', JSON.stringify({ map, mode, lang, opt: { res: 100, adapt: false, ...opt } }))
   }, [map, mode, lang, opt, seed])
   const t0 = Date.now(); await p.goto(url + '?q=' + tier)
-  try { await p.waitForFunction(() => ['menu', 'failed'].includes(window.__nx?.game.state), null, { timeout: WIN ? 420000 : 120000, polling: 100 }) } catch { bad.push('等了很久也没有进到主菜单') }
+  // 显卡进程已经报错就不用再等，它不会自己好
+  for (const end = Date.now() + (WIN ? 420000 : 120000); ;) { const st = await p.evaluate(() => window.__nx?.game.state).catch(() => null); if (st === 'menu' || st === 'failed' || b.gpuLog.some((l) => /error X/.test(l))) break; if (Date.now() > end) { bad.push('等了很久也没有进到主菜单'); break } await new Promise((r) => setTimeout(r, 150)) }
   p.ready = await p.evaluate(() => window.__nx?.game.state) === 'menu'; p.secs = (Date.now() - t0) / 1000
   if (p.ready) await p.evaluate(() => { __nx.frozen = true })
   return p

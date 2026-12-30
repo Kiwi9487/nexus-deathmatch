@@ -31,3 +31,17 @@ jobs:
       - run: npm ci
       - run: npm i --no-save playwright-core@1.49
       - run: npm run audit -- --time
+
+  # 临时：用旧的坏版本证明 Windows 检查抓得到，确认后删掉
+  prove:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: { ref: a00da92cc1ad9a214e537c2480ff1582ec7fd1b1, path: old }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && npm i --no-save playwright-core@1.49 && cd old && npm ci
+        shell: bash
+      - run: node test/audit/run.mjs --root old --time
