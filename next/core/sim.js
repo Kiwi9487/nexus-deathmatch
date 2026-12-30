@@ -15,7 +15,7 @@ export function addPlayer(state, id, name, isBot = false, load = DEFAULT_LOADOUT
   const p = {
     id, name, isBot, pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, ground: true, crouch: 0,
     hp: BODY.hp, armor: BODY.armor, alive: false, respawnT: 0, pickT: 0, free: false, invuln: 0,
-    load: withKnife(load), cur: load[0] ? 0 : 1, last: 2, gun: load[0] || load[1], mags: withKnife(load).map((g) => WEAPONS[g]?.mag || 0),   // 主武器、副武器、近战；last 是上一次拿的那一格
+    load: withKnife(load), cur: load[0] ? 0 : 1, last: 2, gun: load[0] || load[1], mags: withKnife(load).map((g) => WEAPONS[g]?.mag || 0), spare: withKnife(load).map((g) => WEAPONS[g]?.spare || 0),   // 主武器、副武器、近战：弹匣里剩几发、身上还带几发；last 是上一次拿的那一格
     mag: WEAPONS[load[0] || load[1]].mag, reloadT: 0, cool: 0, equipT: 0, ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, holdP: 0, holdY: 0, trig: false, want: 0, burst: 0,
     jumpHeld: false, stepD: 0, killer: null, swing: null, slash: 0, slashT: 0, slashB: 0,      // swing：正在挥的一刀 { k 0 轻 1 重, i 连击第几下, n 编号, t 过了多久, hit 刀到了没有 }
     run: 0, low: 0, dash: RUN.dashT, slide: 0, lie: 0, slideCd: 0, duckHeld: false, leap: false, climb: null,      // run：0 走 1 奔跑 2 冲刺；low：枪放低了多少
@@ -97,7 +97,7 @@ export function createSim(world, state) {
     })
     refill(p)
   }
-  function refill(p) { p.mags = p.load.map((g) => (g ? WEAPONS[g].mag : 0)); p.mag = p.mags[p.cur] || 0 }      // 5v5 里可能没有主武器
+  function refill(p) { p.kept = null; p.mags = p.load.map((g) => (g ? WEAPONS[g].mag : 0)); p.spare = p.load.map((g) => (g ? WEAPONS[g].spare : 0)); p.mag = p.mags[p.cur] || 0 }      // 5v5 里可能没有主武器
   function draw(p) { p.gun = gunAt(p, p.cur); p.mag = p.mags[p.cur] || 0; p.equipT = gunOf(p).equip; p.reloadT = 0; p.cool = 0; p.want = 0; p.burst = 0; p.shot = 0; p.bloom = 0; p.ads = 0; p.swing = null; p.slash = p.slashT = p.spin = p.rev = 0; p.work = false }
   /* 换到第 k 格。fresh：这一格刚换了东西，即使手里就是它也要重新拿出来 */
   function hold(p, k, fresh = false) { if (k === p.cur && !fresh) return; if (p.cur < 2 && k !== p.cur) p.mags[p.cur] = p.mag; if (k !== p.cur) p.last = p.cur; p.cur = k; draw(p) }
@@ -105,7 +105,9 @@ export function createSim(world, state) {
   function arm(p, c, ev) {
     if (!rules && c.load && validLoadout(c.load) && (c.load[0] !== p.load[0] || c.load[1] !== p.load[1])) {
       const k = p.cur < 2 && c.load[p.cur] !== p.load[p.cur] ? p.cur : c.load[0] !== p.load[0] ? 0 : 1
-      if (p.cur < 2) p.mags[p.cur] = p.mag; c.load.forEach((g, i) => { if (g !== p.load[i]) p.mags[i] = WEAPONS[g].mag }); p.load = withKnife(c.load); if (k !== p.cur) p.last = p.cur; p.cur = k; draw(p); ev.push({ t: 'draw', id: p.id, gun: p.gun })
+      if (p.cur < 2) p.mags[p.cur] = p.mag; const kept = p.kept ||= {}
+      c.load.forEach((g, i) => { if (g !== p.load[i]) { kept[p.load[i]] = [p.mags[i], p.spare[i]]; [p.mags[i], p.spare[i]] = kept[g] || [WEAPONS[g].mag, WEAPONS[g].spare] } })      // 换下去的枪记着剩几发，这条命里换回来不会变满
+      p.load = withKnife(c.load); if (k !== p.cur) p.last = p.cur; p.cur = k; draw(p); ev.push({ t: 'draw', id: p.id, gun: p.gun })
     } else if (c.slot !== p.cur && !p.use && (c.slot === 3 ? rules?.carries(p) : c.slot >= 0 && c.slot < 3 && p.load[c.slot])) { hold(p, c.slot); ev.push({ t: 'draw', id: p.id, gun: p.gun }) }
   }
 
@@ -385,18 +387,18 @@ export function createSim(world, state) {
       const was = p.reloadT; p.reloadT -= DT
       if (w.shell) {                                       // 逐发装填：随时可以打断开枪
         if (edge && p.mag > 0) p.reloadT = 0
-        else if (p.reloadT <= 0) { p.mag++; ev.push({ t: 'shell', id: p.id }); p.reloadT = p.mag < w.mag ? w.shell.each : 0; if (!p.reloadT) { p.cool = Math.max(p.cool, 0.3); ev.push({ t: 'magin', id: p.id }) } }
+        else if (p.reloadT <= 0) { p.mag++; p.spare[p.cur]--; ev.push({ t: 'shell', id: p.id }); p.reloadT = p.mag < w.mag && p.spare[p.cur] > 0 ? w.shell.each : 0; if (!p.reloadT) { p.cool = Math.max(p.cool, 0.3); ev.push({ t: 'magin', id: p.id }) } }
       } else {
         const mark = w.reload - w.reloadCommit
-        if (was > mark && p.reloadT <= mark) { p.mag = w.mag; ev.push({ t: 'magin', id: p.id }) }
+        if (was > mark && p.reloadT <= mark) { const n = Math.min(w.mag - p.mag, p.spare[p.cur]); p.mag += n; p.spare[p.cur] -= n; ev.push({ t: 'magin', id: p.id }) }      // 弹匣装好就算换好了，这时切枪也不会白换
         if (p.reloadT <= 0) p.reloadT = 0
       }
     }
-    const reloading = p.reloadT > (w.shell ? 0 : w.reload - w.reloadCommit), cycling = w.unscope && p.sinceShot > w.unscope && p.cool > w.adsTime + DT * 2   // 每打一发都要退镜上膛；按着开镜键的话，能开下一枪时镜已经开全
+    const reloading = p.reloadT > 0, cycling = w.unscope && p.sinceShot > w.unscope && p.cool > w.adsTime + DT * 2   // 每打一发都要退镜上膛；按着开镜键的话，能开下一枪时镜已经开全
     if (p.work && p.sinceShot >= w.work[0]) { p.work = false; if (!p.reloadT) ev.push({ t: 'bolt', id: p.id }) }
     p.ads = approach(p.ads, b & BTN.ADS && !p.reloadT && !p.equipT && !cycling && p.low < 0.5 ? 1 : 0, DT / (cycling ? Math.min(0.15, w.adsTime) : w.adsTime))
-    if ((b & BTN.RELOAD || (p.mag === 0 && (edge || p.sinceShot > Math.max(0.25, w.interval * 0.9)))) && !p.reloadT && !p.equipT && !p.climb && p.mag < w.mag) {
-      if (p.mag === 0 && edge) ev.push({ t: 'dry', id: p.id })
+    if (edge && p.mag === 0 && !p.reloadT && !p.equipT && !p.climb) ev.push({ t: 'dry', id: p.id })
+    if ((b & BTN.RELOAD || (p.mag === 0 && (edge || p.sinceShot > Math.max(0.25, w.interval * 0.9)))) && !p.reloadT && !p.equipT && !p.climb && p.mag < w.mag && p.spare[p.cur] > 0) {
       p.burst = p.spin = p.rev = 0; p.reloadT = w.shell ? w.shell.start + w.shell.each : w.reload; ev.push({ t: 'reload', id: p.id, empty: p.mag === 0 })
       return
     }

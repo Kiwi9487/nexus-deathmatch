@@ -2,7 +2,7 @@
  * 每回合按手里的枪、水平和自己的脾气挑一条路，一站一站往前推，每一站架一会儿；没碰上人就换路或者往对面最可能在的地方找；
  * 时间快到了往中间靠，占领区一开就去抢：该进去的进去站着，队友在里面的就在外面架枪。只知道这一方看见、听见的事。 */
 import { DT } from './constants.js'
-import { WEAPONS } from './weapons.js'
+import { WEAPONS, ammoOf } from './weapons.js'
 import { rand } from './math.js'
 
 const D2 = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2])
@@ -122,8 +122,7 @@ export function createPair(sim, nav, layout, team, level = 'normal', seed = 5) {
   const seen = (age) => Object.entries(intel).filter(([, i]) => now - i.t < age).map(([id, i]) => ({ id: +id, pos: i.pos, age: now - i.t }))
   const news = (p, f) => { for (const id in intel) { const i = intel[id]; if (i.said && now - i.said < 2 && i.by !== p.id && ears[p.id + ':' + id] !== i.said) { ears[p.id + ':' + id] = i.said; f({ id: +id, pos: i.pos, fell: i.fell }) } } }
   /* 地上的枪：大家的枪都一样，手里的快没子弹了才去捡，挑近的、还有子弹的 */
-  const total = (p, k) => (p.load[k] ? (k === p.cur ? p.mag : p.mags[k]) + (p.spare?.[k] ?? 99) : 0)
-  function worth(p, g) { const w = WEAPONS[g.gun], n = g.mag + (g.spare ?? 0); return p.load[w.slot] && total(p, w.slot) > w.mag * 0.4 || n <= total(p, w.slot) || (w.slot && total(p, 0) > 0) ? 0 : n / w.mag }
+  function worth(p, g) { const w = WEAPONS[g.gun], n = g.mag + g.spare; return p.load[w.slot] && ammoOf(p, w.slot) > w.mag * 0.4 || n <= ammoOf(p, w.slot) || (w.slot && ammoOf(p, 0) > 0) ? 0 : n / w.mag }
   function loot(p, skip) {
     if (state.phase !== 'live' || (rd.zone && sim.rules.inZone(p))) return null; let best = null, bs = 12
     for (const g of rd.drops) { const d = D2(g.pos, p.pos); if (d < bs && g.wait <= 0 && !g.off && !skip?.(g) && Math.abs(g.pos[1] - p.pos[1]) < 2.5 && worth(p, g) && !sim.rules.wanted(p, g)) { bs = d; best = g } }

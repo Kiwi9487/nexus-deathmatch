@@ -16,13 +16,13 @@ export function createLoot(world, state, hold, { lost = () => {} } = {}) {
   const rd = state.rd
   /* 从手里出去，之后每个 tick 由 toss.js 推进。how：force 是正常扔的几成，换下来的旧枪只是放到脚边；limp 是倒下时松手 */
   function leave(p, gun, mag, how) {
-    const k = WEAPONS[gun].slot, g = { uid: rd.uid++, gun, mag, spare: p.load[k] === gun ? p.spare?.[k] : undefined, from: p.id, wait: 0.7, age: 0, limp: !!how.limp }
+    const k = WEAPONS[gun].slot, g = { uid: rd.uid++, gun, mag, spare: p.load[k] === gun ? p.spare[k] : WEAPONS[gun].spare, from: p.id, wait: 0.7, age: 0, limp: !!how.limp }
     toss(g, gun, p, eyeOf(p), state, world, how); rd.drops.push(g); if (rd.drops.length > 24) rd.drops.shift(); return g
   }
   /* 把手里的枪顺着视线扔出去，抬头扔得高，低头就在脚边；刀丢不掉 */
   function drop(p, ev) {
     const k = p.cur; if (k > 1 || !p.load[k]) return null
-    lost(p, k); const g = leave(p, p.load[k], p.mag, { force: 1 }); p.load[k] = null; hold(p, best(p)); p.equipT += TOSS.hand; p.mags[k] = 0; if (p.spare) p.spare[k] = 0; ev.push({ t: 'drop', id: p.id, gun: g.gun, uid: g.uid, pos: g.pos }); return g
+    lost(p, k); const g = leave(p, p.load[k], p.mag, { force: 1 }); p.load[k] = null; hold(p, best(p)); p.equipT += TOSS.hand; p.mags[k] = p.spare[k] = 0; ev.push({ t: 'drop', id: p.id, gun: g.gun, uid: g.uid, pos: g.pos }); return g
   }
   /* 往前推进一个 tick；碰出声响时报一个事件 */
   function fly(g, id, from, ev) {
@@ -38,7 +38,7 @@ export function createLoot(world, state, hold, { lost = () => {} } = {}) {
       each?.(g)
     }
   }
-  function equip(p, item, mag = WEAPONS[item].mag, spare) { const k = WEAPONS[item].slot; p.load[k] = item; if (p.cur !== k) hold(p, k); p.mags[k] = mag; if (p.spare) p.spare[k] = spare ?? WEAPONS[item].spare; hold(p, k, true) }
+  function equip(p, item, mag = WEAPONS[item].mag, spare = WEAPONS[item].spare) { const k = WEAPONS[item].slot; p.load[k] = item; if (p.cur !== k) hold(p, k); p.mags[k] = mag; p.spare[k] = spare; hold(p, k, true) }
   function take(p, g, ev) {
     const k = WEAPONS[g.gun].slot, held = p.cur === k; let out = 0; lost(p, k)
     rd.drops.splice(rd.drops.indexOf(g), 1); if (p.load[k]) { const o = leave(p, p.load[k], held ? p.mag : p.mags[k], { force: 0.22 }); if (held) out = o.uid }      // out：换下来的那把刚才就拿在手里

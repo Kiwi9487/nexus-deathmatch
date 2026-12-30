@@ -6,7 +6,7 @@ import { weave } from './crowd.js'
 import { createGaze, flat, toward } from './gaze.js'
 import { createHand } from './hand.js'
 import { createSenses } from './senses.js'
-import { WEAPONS, gunOf } from './weapons.js'
+import { WEAPONS, ammoOf, gunOf } from './weapons.js'
 import { RAD, clamp, lerp, rand, wrap } from './math.js'
 import { eyeHeight, hitboxes } from './sim.js'
 import { RULES } from './rounds.js'
@@ -115,7 +115,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
     shopT = R(0.8, 7); shopped = false; toy = 0; toyT = R(0.5, 4); task = 0; act = 0; actT = R(0.5, 4); panic = false; hold = 0; hopT = R(1, 6); eyesT = R(0, 2); still = 0; stab = false; if (brain) { load = [...p.load]; load.slot = p.load[0] ? 0 : p.load[1] ? 1 : 2; return }
     const g = L.guns[Math.floor(rand(r) * L.guns.length)]
     load = WEAPONS[g].slot ? [p.load[0], g] : [g, SIDE[Math.floor(rand(r) * SIDE.length)]]
-    load.slot = WEAPONS[g].slot
+    load.slot = load.main = WEAPONS[g].slot
   }
   /* 想看世界里的一个点 */
   function view(p, q, more = {}) {
@@ -130,7 +130,8 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
     if (!wasAlive) { wasAlive = true; reset(p) }
     yaw = p.yaw; pitch = p.pitch                               // 压住的后坐力会并进视角，以模拟里的为准
     const w = gunOf(p), [rMin, rMax] = w.reach || REACH[w.cls], vy = yaw + p.recY * RAD, vp = pitch + p.recP * RAD
-    if (brain) load.slot = p.load[0] ? 0 : p.load[1] ? 1 : 2
+    // 手里该拿哪一把：主武器打光了用手枪，手枪也打光了只剩刀
+    { const has = (k) => p.load[k] && ammoOf(p, k) > 0, k = brain ? 0 : load.main; load.slot = has(k) ? k : has(1 - k) ? 1 - k : 2 }
     let b = 0, slot = load.slot; aim = null
     senses.tick(); if (s.phase !== 'live' && s.phase !== 'after') { senses.reset(); on = false; foe = null; last = null; lostT = 9; hide = null; plan = null; tip = null } else if ((seq + id) % 4 === 0) notice(p, w)      // 倒计时里不许预瞄，开战后双方同时开始反应
     hp = p.hp
@@ -148,7 +149,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
     } else {
       if (gone) { gone = false; hold = R(0.2, 0.55) + (1 - L.comp) * R(0, 0.3) }                              // 人刚躲到墙后：准星先留在那里，再想下一步
       burst = 0; tap = 0; if (lostT > 1.2) panic = false
-      if (p.cur === load.slot && !p.reloadT && w.mag && p.mag < w.mag * Math.min(0.97, L.greedy * self.greedy) && lostT > (p.mag < w.mag * 0.3 ? 0.3 : lerp(0.35, 1.5, L.comp))) b |= BTN.RELOAD
+      if (p.cur === load.slot && !p.reloadT && w.mag && p.spare[p.cur] > 0 && p.mag < w.mag * Math.min(0.97, L.greedy * self.greedy) && lostT > (p.mag < w.mag * 0.3 ? 0.3 : lerp(0.35, 1.5, L.comp))) b |= BTN.RELOAD
       const hunt = plan?.k === 'push' && !hide && !J?.use && !J?.stick; if (hunt && flat(plan.pos, p.pos) < 1.6) { senses.forget(plan.who); plan = null }
       repath -= DT; camp -= DT; slowT -= DT
       attend(p, J, hunt); if (hold > 0) hold -= DT
@@ -256,9 +257,9 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
     if (w.cls === 'shotgun' && dist > 5) b = (b & ~BTN.BACK) | BTN.FWD
     if (w.scope ? dist > 4 : dist > lerp(6 + self.ads * 12, 11, L.comp) && !(panic && dist < 20)) b |= BTN.ADS
     if (duck && burst > 0 && dist > 6) b |= BTN.CROUCH
-    if (p.mag === 0 && !w.shell && w.slot === 0 && p.load[1] && dist < 12 && L.comp > 0.4) slot = 1                                          // 打空就切手枪
+    if (p.mag === 0 && !w.shell && w.slot === 0 && p.load[1] && ammoOf(p, 1) && dist < 12 && L.comp > 0.4) slot = 1                                          // 打空就切手枪
     // 刀：摸到背后时有人会掏刀，贴脸又打空了也会；被发现就换回枪
-    { const back = (-Math.sin(foe.yaw) * dx - Math.cos(foe.yaw) * dz) / (dist || 1) > 0.5, dry = p.mag === 0 && p.cur !== 2 && (p.cur === 1 || !p.load[1] || (self.knife && dist < 3)) || (p.cur === 2 && !p.mags[0] && !p.mags[1])
+    { const back = (-Math.sin(foe.yaw) * dx - Math.cos(foe.yaw) * dz) / (dist || 1) > 0.5, dry = p.mag === 0 && p.cur !== 2 && (p.cur === 1 || !p.load[1] || (self.knife && dist < 3)) || (p.cur === 2 && !ammoOf(p, 0) && !ammoOf(p, 1))
       if (engaged <= DT * 1.5) stab = back && self.knife && dist < 8 && rand(r) < (p.cur === 2 ? 0.85 : 0.5); else if (stab && (!back && dist > 4.5 || dist > 9)) stab = false
       if (stab || (dry && dist < 4.5)) { slot = 2; if (p.cur === 2) { b = b & ~(BTN.BACK | BTN.ADS | BTN.FIRE | BTN.CROUCH) | (dist > 1.1 ? BTN.FWD : 0); if (dist < 1.8 && off < 0.5 && (tap <= 0 || p.swing)) { b |= p.cool > 0 ? 0 : back && L.comp > 0.5 ? BTN.ADS : BTN.FIRE; tap = R(0, 0.35) * (1 - L.comp) } } } }
     if (hide) b = (b & ~(BTN.FWD | BTN.BACK | BTN.LEFT | BTN.RIGHT | BTN.CROUCH)) | steer(p, yaw)

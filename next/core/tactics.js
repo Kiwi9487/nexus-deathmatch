@@ -4,7 +4,7 @@
 import { DT } from './constants.js'
 import { FULL, KEEP, suggest } from './economy.js'
 import { ARMOR, PRICE, RULES, isAtk } from './rounds.js'
-import { WEAPONS } from './weapons.js'
+import { WEAPONS, ammoOf } from './weapons.js'
 import { clamp, rand } from './math.js'
 
 const D2 = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), dist = (a, b) => D2(a, b) + Math.abs(a[1] - b[1]) * 2
@@ -350,10 +350,11 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   }
   /* 地上的枪值不值得换：没有主武器时什么都要；有的话，要明显更好，或者正好是自己顺手的那一把 */
   const value = (p, g) => (g ? PRICE[g] + (fav[p.id] === g ? 700 : 0) + ({ x50: -900, s20: -900 }[g] || 0) * (level === 'easy' ? 2 : 1) : 0)
-  function worth(p, g) { const w = WEAPONS[g.gun], d = value(p, g.gun) - value(p, p.load[w.slot]); return w.slot ? (p.load[0] ? 0 : p.load[1] && d < 250 ? 0 : 1 + d) : p.load[0] ? (d >= 500 ? d : 0) : 4000 + d }
+  const left = (gun, n) => clamp(n / WEAPONS[gun].mag, 0, 1)      // 子弹不到一匣的枪打折，打空的一文不值
+  function worth(p, g) { const w = WEAPONS[g.gun], own = p.load[w.slot], k = left(g.gun, g.mag + (g.spare ?? w.spare)); if (k < 0.3) return 0; const d = value(p, g.gun) * k - (own ? value(p, own) * left(own, ammoOf(p, w.slot)) : 0); return w.slot ? (p.load[0] && ammoOf(p, 0) ? 0 : p.load[1] && d < 250 ? 0 : 1 + d) : p.load[0] ? (d >= 500 ? d : 0) : 4000 + d }
   /* 附近最想要的那把。刚打死的人身边、路过的地方都会看一眼；离得越远越不值得绕路 */
   function loot(p, skip) {
-    if (state.phase === 'buy' || (rd.bomb.st === 'live' && !isAtk(state, p) && rd.bomb.t < 22) || (rd.bomb.id === p.id && state.timeLeft < 35)) return null; const far = state.phase === 'after' ? 22 : p.load[0] ? 9 : 14; let best = null, bs = 0
+    if (state.phase === 'buy' || (rd.bomb.st === 'live' && !isAtk(state, p) && rd.bomb.t < 22) || (rd.bomb.id === p.id && state.timeLeft < 35)) return null; const far = state.phase === 'after' ? 22 : p.load[0] && ammoOf(p, 0) ? 9 : 14; let best = null, bs = 0
     for (const g of rd.drops) { const d = D2(g.pos, p.pos); if (d > far || Math.abs(g.pos[1] - p.pos[1]) > 2.5 || g.wait > 0 || g.off || skip?.(g) || sim.rules.wanted(p, g)) continue; const v = worth(p, g); if (!v || v - d * 90 <= bs || (d > 4 && !sees(p.pos, g.pos, 1.5, 0.2))) continue; bs = v - d * 90; best = g }
     return best
   }

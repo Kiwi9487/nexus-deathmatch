@@ -44,7 +44,7 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
   const pay = (p, n, why) => { p.money = clamp(p.money + n, 0, RULES.cap); (p.earn ||= {})[why] = (p.earn[why] || 0) + n }
   const siteAt = (pos) => { for (const k in box) { const b = box[k]; if (pos[0] >= b[0] && pos[0] <= b[2] && pos[2] >= b[1] && pos[2] <= b[3]) return k } return null }
 
-  function strip(p) { p.load = withKnife(NAKED); p.mags = [0, WEAPONS.p9.mag, 0]; p.armor = 0; p.cur = 1 }
+  function strip(p) { p.load = withKnife(NAKED); p.mags = p.load.map((g) => WEAPONS[g]?.mag || 0); p.spare = p.load.map((g) => WEAPONS[g]?.spare || 0); p.armor = 0; p.cur = 1 }
   /* 手里那件没了以后换成什么：主武器、手枪、刀 */
   const carries = (p) => rd.bomb.st === 'held' && rd.bomb.id === p.id
 
@@ -113,7 +113,7 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
     const slot = WEAPONS[item].slot, had = p.load[slot], old = p.bag.find((b) => b.slot === slot)
     if (sell) {
       if (old?.item !== item) return
-      undo(p, (b) => b === old); p.load[slot] = old.old; p.mags[slot] = old.old ? WEAPONS[old.old].mag : 0
+      undo(p, (b) => b === old); p.load[slot] = old.old; p.mags[slot] = old.old ? WEAPONS[old.old].mag : 0; p.spare[slot] = old.old ? WEAPONS[old.old].spare : 0
       hold(p, best(p), true); return ev.push({ t: 'sold', id: p.id, item })
     }
     if (had === item) return
