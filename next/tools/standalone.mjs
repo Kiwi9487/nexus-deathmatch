@@ -5,7 +5,7 @@ import path from 'node:path'
 import { build } from 'vite'
 
 const root = path.resolve(import.meta.dirname, '../..'), pub = path.join(root, 'public/next'), out = process.argv[2] || 'nexus.html'
-const bomb = process.argv.includes('--bomb'), { MAPS } = await import('../core/maps/index.js'), skip = (k) => bomb && (Object.keys(MAPS).some((m) => k.startsWith(`map/${m}/`)) || /^map\/(hi|lo)\//.test(k))
+const bomb = process.argv.includes('--bomb'), { MAPS } = await import('../core/maps/index.js'), skip = (k) => bomb && (Object.keys(MAPS).some((m) => k.startsWith(`map/${m}/`)) || /^(map\/(hi|lo)|vista)\//.test(k))
 const res = await build({ root, configFile: false, base: './', logLevel: 'warn', publicDir: false, build: { write: false, target: 'esnext', assetsInlineLimit: 1e8, cssCodeSplit: false, modulePreload: false, rollupOptions: { input: path.join(root, 'index.html'), output: { inlineDynamicImports: true } } } })
 const files = res.output, js = files.find((f) => f.type === 'chunk').code, css = files.find((f) => f.fileName.endsWith('.css')).source
 const pack = {}

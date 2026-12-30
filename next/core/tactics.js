@@ -2,13 +2,14 @@
  * 只知道这一队看见和听见的事；单个 AI 怎么走路、怎么开枪仍然在 bot.js。
  * bot 每个 tick 问一次 job(p)，得到「去哪、朝哪看、到了做什么」。 */
 import { DT } from './constants.js'
-import { ARMOR, PRICE, RULES, isAtk, total } from './rounds.js'
+import { FULL, KEEP, suggest } from './economy.js'
+import { ARMOR, PRICE, RULES, isAtk } from './rounds.js'
 import { WEAPONS } from './weapons.js'
 import { clamp, rand } from './math.js'
 
 const D2 = (a, b) => Math.hypot(a[0] - b[0], a[2] - b[2]), dist = (a, b) => D2(a, b) + Math.abs(a[1] - b[1]) * 2
-/* 各档水平：plan 会不会配合（等人、分两路、回防），eye 报点记多久，save 会不会保枪，slow 听到呼叫到动身的秒数 */
-const SKILL = { easy: { plan: 0.4, eye: 3, save: 0, slow: 2.4 }, normal: { plan: 0.75, eye: 4.5, save: 0.5, slow: 1.5 }, hard: { plan: 0.92, eye: 6, save: 0.9, slow: 0.8 }, elite: { plan: 1, eye: 8, save: 1, slow: 0.4 } }
+/* 各档水平：plan 会不会配合（等人、分两路、回防），eye 报点记多久，save 会不会保枪，over 听到一点动静就一窝蜂跑过去的概率，slow 听到呼叫到动身的秒数 */
+const SKILL = { easy: { plan: 0.4, eye: 3, save: 0, over: 0.4, slow: 2.4 }, normal: { plan: 0.75, eye: 4.5, save: 0.5, over: 0.2, slow: 1.5 }, hard: { plan: 0.92, eye: 6, save: 0.9, over: 0.05, slow: 0.8 }, elite: { plan: 1, eye: 8, save: 1, over: 0, slow: 0.4 } }
 
 export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   const { state, world } = sim, rd = state.rd, tac = layout.tac, S = SKILL[level], r = { seed }, R = (a, b) => a + rand(r) * (b - a), pick = (l) => l[Math.floor(rand(r) * l.length)], [sx, sz] = layout.size
@@ -18,6 +19,8 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   const angle = (spot, from) => { let a = null; for (const q of [from, ...nav.path(from, spot)]) { if (a) { const n = Math.max(1, Math.ceil(D2(a, q) / 1.5)); for (let i = 1; i <= n; i++) { const m = a.map((v, k) => v + (q[k] - v) * i / n); if (D2(m, spot) > 2.5 && sees(spot, m)) return m } } else if (sees(spot, q)) return q; a = q } return from }
   const routes = Object.fromEntries(Object.entries(tac.routes).map(([k, v]) => [k, { site: v.site, via: v.via.map(W), wait: v.wait.map(W), in: v.in.map(W) }]))
   const LANES = { A: [], B: [] }; for (const k in tac.routes) LANES[tac.routes[k].site].push(k)      // 每个点有哪几条进攻路线，照地图写的分
+  /* 侧路和中路：出门以后和别人不同路的那条是侧路，几条线共用同一个口子的算中路。打法按这个分人，不会人人都挤中路 */
+  const SIDEWAY = {}, CENTER = {}; for (const s of ['A', 'B']) { const lone = (k) => Math.min(...Object.keys(tac.routes).filter((q) => tac.routes[q].site !== s).map((q) => D2(routes[k].via[0], routes[q].via[0]))), l = [...LANES[s]].sort((a, b) => lone(b) - lone(a)); SIDEWAY[s] = l.slice(0, 1); CENTER[s] = l.slice(1) }
   const holds = Object.fromEntries(Object.entries(tac.hold).map(([k, l]) => [k, l.map((h) => { const p = W(h.p), f = W(h.look); return { p, from: f, look: angle(p, f) } })]))
   const posts = Object.fromEntries(Object.entries(tac.post).map(([k, l]) => [k, l.map((h) => ({ p: W(h.p), from: W(h.look) }))])), plants = Object.fromEntries(Object.entries(tac.plant).map(([k, l]) => [k, l.map(W)])), back = Object.fromEntries(Object.entries(tac.retake).map(([k, l]) => [k, l.map(W)]))
   const heart = Object.fromEntries(Object.entries(layout.sites).map(([k, [a, b, c, d]]) => [k, W([(a + c) / 2, (b + d) / 2])])), other = (s) => (s === 'A' ? 'B' : 'A'), zoneOf = (p) => { const x = p[0] + sx / 2, y = sz / 2 - p[2]; let best = null; for (const z of layout.zones) if (x >= z.r[0] - 0.6 && x <= z.r[2] + 0.6 && y >= z.r[1] - 0.6 && y <= z.r[3] + 0.6 && (!best || Math.abs(z.z - p[1]) < Math.abs(best.z - p[1]))) best = z; return best?.id }
@@ -30,7 +33,7 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
 
   let round = 0, N = 0, now = 0, site = 'A', style = 'default', stage = 'go', since = 0, jobs = {}, intel = {}, wins = { A: 1, B: 1 }, quiet = 0, said = {}, seenBomb = null, noisy = 0, planAt = 0, decided = false, lost = 0, won = null, setup = '', calls = {}, porter = 0, porterAt = 0, begged = {}
   const mood = {}, fav = {}
-  let todo = [], tips = [], heard = {}, hush = false, thrift = 0
+  let todo = [], tips = [], heard = {}, hush = false, thrift = 0, mind = {}
   const talk = []
   const mates = () => state.players.filter((p) => p.team === team && p.alive), bots = () => mates().filter((p) => p.isBot), foes = () => state.players.filter((p) => p.team !== team && p.alive)
   const say = (p, k, v = {}, gap = 6) => { if (!p || now < quiet || now - (said[k + (v.at || '')] ?? -99) < gap) return; said[k + (v.at || '')] = now; quiet = now + 1.1; talk.push({ id: p.id, k, ...v }) }
@@ -50,30 +53,37 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   /* 按权重抽一个，上回合用过的少抽到 */
   const draw = (table, prev) => { const l = Object.entries(table).map(([k, v]) => [k, k === prev ? v * 0.25 : v]); let x = rand(r) * l.reduce((a, q) => a + q[1], 0); for (const [k, v] of l) if ((x -= v) <= 0) return k; return l[0][0] }
   /* 进攻的几种打法。每项是 [走哪条线, 任务]：main 主攻，fake 佯攻，lurk 单摸，info 先占地盘再定打哪边。
-   * 线路写 0、1、2 是主攻点的三条路，写 3、4、5 是另一个点的三条路，顺序每回合打乱 */
+   * 线路：S 主攻点的侧路，M 从中路去主攻点，T 从中路去主攻点的另一条，O 另一个点的侧路，N 从中路去另一个点。写在前面的先分人
+   * d212 两边各两人、中路一人的标准开局；d131 中路为主；d311 重兵压一侧控图；wrap 侧路中路夹击；pick 小队找机会先杀一个再打 */
   const PLAYS = {
-    spread: [[0, 'info'], [3, 'info'], [1, 'info'], [4, 'info'], [2, 'info']],
-    split: [[0, 'main'], [1, 'main'], [0, 'main'], [3, 'lurk'], [1, 'main']],
-    trio: [[0, 'main'], [2, 'main'], [0, 'main'], [4, 'lurk'], [1, 'main']],
-    fake: [[0, 'main'], [3, 'fake'], [1, 'main'], [4, 'fake'], [0, 'main']],
-    rush: [[0, 'main'], [0, 'main'], [1, 'main'], [0, 'main'], [3, 'lurk']],
-    loose: [[0, 'info'], [1, 'info'], [3, 'info'], [2, 'info'], [4, 'info']],
+    d212: [['S', 'info'], ['O', 'info'], ['M', 'info'], ['S', 'info'], ['O', 'info']],
+    d131: [['M', 'info'], ['S', 'info'], ['O', 'info'], ['N', 'info'], ['T', 'info']],
+    d311: [['S', 'info'], ['S', 'info'], ['M', 'info'], ['O', 'info'], ['S', 'info']],
+    wrap: [['S', 'main'], ['M', 'main'], ['S', 'main'], ['O', 'lurk'], ['T', 'main']],
+    flank: [['S', 'main'], ['S', 'main'], ['S', 'main'], ['N', 'lurk'], ['S', 'main']],
+    center: [['M', 'main'], ['T', 'main'], ['M', 'main'], ['O', 'lurk'], ['T', 'main']],
+    fake: [['S', 'main'], ['O', 'fake'], ['M', 'main'], ['N', 'fake'], ['S', 'main']],
+    rush: [['S', 'main'], ['S', 'main'], ['S', 'main'], ['S', 'main'], ['M', 'lurk']],
+    burst: [['M', 'main'], ['M', 'main'], ['T', 'main'], ['T', 'main'], ['S', 'lurk']],
+    loose: [['S', 'info'], ['O', 'info'], ['M', 'info'], ['N', 'info'], ['O', 'info']],
   }
+  const QUICK = ['rush', 'burst'], ROAM = ['d212', 'd131', 'd311', 'loose'], hurtAt = {}      // hurtAt：前几回合在哪条线上开局就倒人，下回合少走
   function attack() {
     const men = bots(); if (rd.bomb.st === 'loose' && rd.bomb.fresh && !porter && men.length && !human()) porter = pick(men).id      // 全是 AI 的队伍自己定谁带包；有真人就等真人
-    const bag = rd.bomb.st === 'held' ? rd.bomb.id : porter, poor = men.reduce((a, p) => a + p.money, 0) / Math.max(1, men.length) < 1500, forced = ['A', 'B'].includes(rd.order[team]?.k)
-    style = rand(r) > S.plan ? 'loose' : draw(forced ? { split: 4, trio: 3, rush: 2 } : poor ? { rush: 3, split: 3, spread: 3, fake: 1 } : { spread: 5, split: 3, trio: 2.5, fake: 2.5, rush: 1.2 }, style)
-    const lanes = [...shuffle(LANES[site]), ...shuffle(LANES[other(site)])]
+    const bag = rd.bomb.st === 'held' ? rd.bomb.id : porter, poor = ['eco', 'half'].includes(rd.kind?.[team]), forced = ['A', 'B'].includes(rd.order[team]?.k)
+    style = rand(r) > S.plan ? draw({ loose: 3, rush: 2.5, burst: 1.5, d212: 2 }, style) : draw(forced ? { wrap: 4, flank: 2.5, center: 1.5, rush: 1.5 } : poor ? { rush: 2, burst: 2, flank: 2.5, d212: 2, wrap: 1.5 } : { d212: 4.5, d311: 2.5, d131: 1.6, wrap: 2.6, flank: 1.6, center: 1.1, fake: 2.2, rush: 1, burst: 0.7 }, style)
+    const o = other(site), cool = (l) => [...shuffle(l)].sort((a, b) => (hurtAt[a] || 0) - (hurtAt[b] || 0)), [M, T] = cool(CENTER[site]), lanes = { S: SIDEWAY[site][0], M, T: T || M, O: SIDEWAY[o][0], N: cool(CENTER[o])[0] }
+    for (const k in hurtAt) hurtAt[k] *= 0.6
     // 爱单走的人去单摸；带包的人跟着主攻，不走最前面
     const order = shuffle(men).sort((a, b) => (bag === a.id ? 1 : 0) - (bag === b.id ? 1 : 0)), slots = PLAYS[style].slice(0, Math.max(order.length, 1)), used = {}
     const solo = slots.findIndex((q) => q[1] === 'lurk'); if (solo >= 0) { const k = order.reduce((a, p, i) => (bag !== p.id && mood[p.id].lone > mood[order[a].id].lone ? i : a), 0), p = order.splice(k, 1)[0]; order.splice(Math.min(solo, order.length), 0, p) }
     const c = order.findIndex((p) => p.id === bag); if (c >= 0 && slots[c] && ['lurk', 'fake'].includes(slots[c][1])) { const m = slots.findLastIndex((q) => q[1] === 'main'); if (m >= 0) [slots[c], slots[m]] = [slots[m], slots[c]] }
     order.forEach((p, i) => { const [l, part] = slots[i], name = lanes[l], n = used[name] = (used[name] ?? -1) + 1; route(p, name, n, part) })
-    planAt = { rush: 0, split: R(9, 26), trio: R(9, 24), fake: R(14, 26), spread: R(20, 42), loose: R(16, 34) }[style]
+    planAt = { rush: 0, burst: R(0, 4), wrap: R(12, 34), flank: R(8, 26), center: R(10, 28), fake: R(16, 30), d212: R(24, 52), d131: R(22, 46), d311: R(18, 44), loose: R(14, 34) }[style]
   }
   /* n 是这条路上的第几个人：后面的人隔开几步再走；via 每次都偏一点，路上可能停下来架一会儿 */
   function route(p, name, n, part = 'main', soon = false) {
-    const q = routes[name], fast = style === 'rush' && part === 'main', m = mood[p.id]
+    const q = routes[name], fast = QUICK.includes(style) && part === 'main', m = mood[p.id]
     set(p, 'route', q.wait[(n + (p.id % 2)) % q.wait.length], { name, i: n, part, via: q.via.map((v) => sway(v, 2)), lag: fast ? n * R(0.3, 0.8) : (soon ? 0 : R(0, 2.4)) + n * R(1.1, 2.6), stop: fast ? 0 : R(0.1, 0.55) + (part === 'lurk' ? 0.3 : 0) - m.nerve * 0.2, look: q.in[n % q.in.length], run: fast || part !== 'lurk', sneak: part === 'lurk' })
   }
   const sway = (v, l) => { for (let i = 0; i < 4; i++) { const n = nav.nearest(v[0] + R(-l, l), v[2] + R(-l, l), v[1]); if (n < 0) continue; const q = [nav.X(n), nav.h[n], nav.Z(n)]; if (Math.abs(q[1] - v[1]) < 0.7 && sees(v, q, 1.2, 1.2)) return q } return v }
@@ -210,9 +220,9 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
     if (carrier && !carrier.isBot) { const s = sim.rules.siteAt(carrier.pos); if (s && (s !== site || stage === 'go')) { site = s; hit(men) } }      // 玩家带着包进了点，大家陆续跟过去
     if (stage === 'go') {
       const heat = (s) => known(7).filter((i) => D2(i.pos, heart[s]) < 24).length, part = (k) => men.filter((p) => jobs[p.id]?.part === k)
-      if (!decided && (style === 'spread' || style === 'loose')) {
+      if (!decided && ROAM.includes(style)) {
         // 谁那边先开张就趁势打谁那边；否则到点了挑人少的一边
-        if (won && rand(r) < 0.5 * S.plan) { site = D2(won, heart.A) < D2(won, heart.B) ? 'A' : 'B'; settle(men); planAt = Math.min(planAt, t + R(2, 7)) } else if ((t > planAt * 0.7 && men.filter((p) => jobs[p.id]?.there).length >= men.length / 2) || t > planAt + 6 || left < 50) { const trip = (s) => men.reduce((v, p) => v + Math.min(...LANES[s].map((k) => walkTo[k](p.pos))), 0) / men.length / 22, held = state.players.find((p) => p.id === B.id)?.pos || men[0].pos, bag = (s) => Math.min(...LANES[s].map((k) => walkTo[k](held))) / 45, a = heat('A') + trip('A') + bag('A') + R(0, 1.6), b = heat('B') + trip('B') + bag('B') + R(0, 1.6); if (!['A', 'B'].includes(rd.order[team]?.k)) site = a < b ? 'A' : 'B'; settle(men) }
+        if (won && t > 7 && rand(r) < 0.5 * S.plan) { site = D2(won, heart.A) < D2(won, heart.B) ? 'A' : 'B'; settle(men); planAt = Math.min(planAt, t + R(2, 7)) } else if ((t > planAt * 0.7 && men.filter((p) => jobs[p.id]?.there).length >= men.length / 2) || t > planAt + 6 || left < 50) { const trip = (s) => men.reduce((v, p) => v + Math.min(...LANES[s].map((k) => walkTo[k](p.pos))), 0) / men.length / 22, held = state.players.find((p) => p.id === B.id)?.pos || men[0].pos, bag = (s) => Math.min(...LANES[s].map((k) => walkTo[k](held))) / 45, a = heat('A') + trip('A') + bag('A') + R(0, 1.6), b = heat('B') + trip('B') + bag('B') + R(0, 1.6); if (!['A', 'B'].includes(rd.order[team]?.k)) site = a < b ? 'A' : 'B'; settle(men) }
         won = null
       }
       // 佯攻的人先动手，主攻等对面调走
@@ -239,7 +249,7 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   function hit(men) {
     go('hit'); lost = 0; say(men[0], 'hit', { at: site }); let i = 0
     const c = rd.bomb.id, line = men.filter((p) => jobs[p.id]?.k === 'route').sort((a, b) => (a.id === c) - (b.id === c) || dist(a.pos, heart[site]) - dist(b.pos, heart[site]))
-    for (const p of line) { const j = jobs[p.id], fast = style === 'rush'; if (j.part === 'lurk') j.enter = now + R(5, 16); else if (routes[j.name].site === site || state.timeLeft < 45) j.enter = now + (i++) * (fast ? R(0.2, 0.7) : R(0.6, 1.9)); else { join(p, {}, R(0, 2)); jobs[p.id].enter = now + R(4, 9) } }
+    for (const p of line) { const j = jobs[p.id], fast = QUICK.includes(style); if (j.part === 'lurk') j.enter = now + R(5, 16); else if (routes[j.name].site === site || state.timeLeft < 45) j.enter = now + (i++) * (fast ? R(0.2, 0.7) : R(0.6, 1.9)); else { join(p, {}, R(0, 2)); jobs[p.id].enter = now + R(4, 9) } }
   }
   /* 进到点里后，每个人清不同的角落 */
   function into(p, s, lag = 0) {
@@ -273,9 +283,10 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   }
   function watch() {
     const men = loose(); if (!men.length) return
-    const load = { A: 0, B: 0 }; for (const i of known()) { const a = D2(i.pos, heart.A), b = D2(i.pos, heart.B); if (Math.min(a, b) < 34) load[a < b ? 'A' : 'B'] += i.bomb ? 2 : 1 }
+    const load = { A: 0, B: 0 }; for (const i of known()) { const a = D2(i.pos, heart.A), b = D2(i.pos, heart.B); if (Math.min(a, b) < 34) load[a < b ? 'A' : 'B'] += i.bomb ? 2 : i.soft ? 0.6 : 1 }
     for (const s of ['A', 'B']) {
-      const n = calls[s] || 0, gap = now - (said['go' + s] ?? -99); if (load[s] < 2 || load[other(s)] >= load[s] || gap < 5 || n >= (load[s] >= 4 ? 3 : load[s] >= 3 ? 2 : 1)) continue
+      const n = calls[s] || 0, gap = now - (said['go' + s] ?? -99); if (load[s] >= 1 && !said.over && stage === 'go') { said.over = now; if (rand(r) < S.over) { shift(s, 3); calls[s] = n + 3; continue } }      // 沉不住气的队伍：第一声动静就全跑过去
+      if (load[s] < 2 || load[other(s)] >= load[s] || gap < 5 || n >= (load[s] >= 4 ? 3 : load[s] >= 3 ? 2 : 1)) continue
       said['go' + s] = now; if (rand(r) > 0.35 + S.plan * 0.55) continue                                  // 有时候会判断错，不理会
       const keep = men.filter((p) => jobs[p.id]?.site === other(s)).length, m = shift(s, keep + men.filter((p) => jobs[p.id]?.site === 'mid').length > 1 ? 1 : 0); calls[s] = n + m; if (m) say(men.find((p) => jobs[p.id]?.site === s) || men[0], 'help', { at: s })
     }
@@ -347,39 +358,48 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
     return best
   }
   /* 这一队最近看见的敌人，给小地图用 */
-  const seen = (age) => known(age).map((i) => ({ pos: i.pos, age: now - i.t }))
+  const seen = (age) => Object.entries(intel).filter(([, i]) => now - i.t < age).map(([id, i]) => ({ id: +id, pos: i.pos, age: now - i.t }))
+  /* 队友刚喊过的敌人位置：每个人听一次，听没听进去由他自己定 */
+  const ears = {}, news = (p, f) => { for (const id in intel) { const i = intel[id]; if (i.said && now - i.said < 2 && i.by !== p.id && ears[p.id + ':' + id] !== i.said) { ears[p.id + ':' + id] = i.said; f({ id: +id, pos: i.pos, fell: i.fell }) } } }
+  /* 听见脚步的人报给全队：只知道大概方位，不当成亲眼看见 */
+  const echo = (p, c) => { const q = intel[c.who]; if (!q || now - q.t > 2) intel[c.who] = { ...q, pos: [...c.pos], t: now, soft: true, by: p.id, said: rand(r) < S.plan * 0.6 ? now : q?.said } }
   /* 看见敌人：报给全队 */
   function spot(p, q) {
-    const old = intel[q.id], bomb = rd.bomb.st === 'held' && rd.bomb.id === q.id; intel[q.id] = { pos: [...q.pos], t: now, bomb }
-    if (old && now - old.t < 6) return
+    const old = intel[q.id], bomb = rd.bomb.st === 'held' && rd.bomb.id === q.id; intel[q.id] = { pos: [...q.pos], t: now, bomb, by: p.id, said: old && !old.soft && now - old.t < 6 ? old.said : now }
+    if (old && !old.soft && now - old.t < 6) return
     const z = zoneOf(q.pos), n = known(3).filter((i) => zoneOf(i.pos) === z).length; if (z) say(p, bomb ? 'bomb' : n > 1 ? 'many' : 'one', { at: z, n }, 5)
   }
   /* 队友倒下：凶手的大概位置全队都知道 */
   function event(e) {
     if (e.t === 'say') { const h = state.players.find((p) => p.id === e.id); if (h?.team === team) listen(h, e.k, e.at); return }
     if (e.t !== 'kill') return
-    { const d = state.players.find((p) => p.id === e.id); if (d?.team === team) lost++; else if (d) won = [...d.pos] }
+    { const d = state.players.find((p) => p.id === e.id); if (d?.team === team) { lost++; const n = jobs[d.id]?.name; if (n && 100 - state.timeLeft < 30) hurtAt[n] = (hurtAt[n] || 0) + 1 } else if (d) won = [...d.pos] }
     { const j = jobs[e.by]; if (j?.k === 'hold' && j.there && rand(r) < S.plan * 0.7) j.until = Math.min(j.until, now - j.there + R(0.8, 3.5)) }      // 开过枪、位置暴露了：换个地方架
-    const v = state.players.find((p) => p.id === e.id), k = state.players.find((p) => p.id === e.by); if (v?.team === team && k && k.team !== team) { intel[k.id] = { pos: [...k.pos], t: now }; say(bots()[0], 'down', { at: zoneOf(v.pos) }, 7) }
+    const v = state.players.find((p) => p.id === e.id), k = state.players.find((p) => p.id === e.by); if (v?.team === team && k && k.team !== team) { intel[k.id] = { pos: [...k.pos], t: now, said: now, fell: [...v.pos] }; say(bots()[0], 'down', { at: zoneOf(v.pos) }, 7) }
   }
 
   /* ---------- 买枪 ---------- */
   const GUN = { easy: ['nx4', 'p90', 's9', 'b5', 'kv7', 'a12', 'h2', 'f7', 'm91', 'h6'], normal: ['nx4', 'kv7', 'f7', 'kv7', 'nx4', 'g5', 'b5', 'p90'], hard: ['kv7', 'nx4', 'kv7', 'nx4', 'g5'], elite: ['kv7', 'kv7', 'nx4', 'kv7', 'nx4'] }[level], CHEAP = ['f7', 'b5', 's9', 'u45', 'm11', 'h2', 'g12'], SIDE = ['r44', 'm8', 'f18', 'e50', 's2']
   // fav：每个人有自己顺手的枪，不会全队买一样的
   /* 返回要买的东西，一次一样；没什么可买就是 null */
+  /* 每回合先看全队是什么局（economy.js），再按自己的水平去买。
+   * 菜鸟各买各的：有钱就想买最贵的，常忘了护甲；老手大多跟着队里走；高手和职业五个人步调一致，还会挑专门打省钱局的枪 */
   function shop(p) {
-    if (thrift && p.money < 6500 && rd.n !== 1) return null
-    const T = total(rd.first), last = rd.n === T / 2 || rd.n === T || rd.score.some((s) => s === rd.first - 1), pistol = rd.n === 1 || rd.n === T / 2 + 1, m = p.money, gun = p.load[0], has = gun ? PRICE[gun] : 0, mine = fav[p.id] ||= pick(GUN), taste = rand(r) < 0.7 ? mine : pick(GUN)
-    if (pistol) { if (p.bag.length) return null; const g = pick(SIDE); return rand(r) < 0.55 || PRICE[g] > m ? (p.armor < ARMOR.light ? 'light' : null) : g }
-    if (has >= 2000) return p.armor < 40 && m >= PRICE.heavy ? 'heavy' : p.armor < 20 && m >= PRICE.light ? 'light' : null
-    const next = m + RULES.loss[Math.min(rd.loss[team], 2)]
-    if (m >= 5900 && (p.id * 7 + rd.n) % 9 === 0 && level !== 'easy') return 'x50'
-    if (m >= PRICE[taste] + PRICE.light) return taste
-    if (last || (rd.loss[team] === 0 && m >= 1900) || next < 3300 || rand(r) > S.plan) { if (gun) return p.armor < 20 && m >= PRICE.light ? 'light' : null; for (const g of shuffle(CHEAP)) if (m >= PRICE[g] + PRICE.light) return g; return p.armor < 20 && m >= PRICE.light && last ? 'light' : p.load[1] === 'p9' && last && m >= 800 ? 'r44' : null }
-    return null
+    let m = mind[p.id]
+    if (m?.n !== rd.n) {
+      const k = rd.kind?.[team] || 'full', foe = rd.kind?.[1 - team], follow = k === 'pistol' || rand(r) < S.plan, own = p.money >= FULL ? 'full' : 'force', side = pick(SIDE), smg = pick(CHEAP); let rifle = rand(r) < 0.75 ? (fav[p.id] ||= pick(GUN)) : pick(GUN), kind = follow ? k : own
+      if (level === 'easy') { rifle = fav[p.id] ||= pick(GUN); if (rand(r) < 0.25) rifle = pick(GUN) } else if (kind === 'full' && p.money >= PRICE.x50 + PRICE.light && (p.id * 7 + rd.n) % 5 === 0 && !mates().some((q) => ['x50', 's20'].includes(q.load[0]))) rifle = 'x50'
+      else if (kind === 'full' && ['eco', 'bonus'].includes(foe) && S.save > 0.6 && rand(r) < 0.35) rifle = smg      // 对面没钱：便宜的近战枪更划算，丢了也不心疼
+      m = mind[p.id] = { n: rd.n, kind, o: { rifle, smg, side, more: true }, bare: level === 'easy' && rand(r) < 0.45, left: 3 }
+      if (follow && S.plan > 0.5 && !said.eco && ['eco', 'half', 'force', 'bonus', 'full'].includes(k) && rand(r) < 0.4) { said.eco = now; say(p, k === 'half' ? 'eco' : k === 'full' && rd.n > 3 && rand(r) < 0.5 ? 'fullbuy' : k === 'full' ? 'roger' : k, {}, 30) }
+    }
+    if (m.left-- <= 0) return null
+    const kind = thrift && rd.n !== 1 && p.money < 6500 ? 'eco' : m.kind, l = suggest(state, p, kind, m.o); return l.find((k) => !(m.bare && k in ARMOR) && !(k === m.last)) ? (m.last = l.find((k) => !(m.bare && k in ARMOR))) : null
   }
   /* 替队友买：有人开口要枪，自己买完还有富余就给他买。真人先，AI 之间也会互相帮 */
   function gift(p) {
+    // 全起的时候队里有人买不起：高手会自己掏钱给他补一把，不用等他开口
+    if (S.save > 0.6 && rd.kind?.[team] === 'full' && p.load[0] && p.armor && state.phaseT < 22) { const q = mates().find((m) => m !== p && m.isBot && m.alive && !(PRICE[m.load[0]] >= KEEP) && m.money < PRICE.nx4 && begged[m.id] !== 'ok'); if (q && p.money >= PRICE.nx4 + 1200) { begged[q.id] = 'ok'; return `give:${q.id}:${pick(['nx4', 'kv7'])}` } }
     for (const q of mates().filter((m) => m !== p && m.ask).sort((a, b) => a.isBot - b.isBot)) {
       const c = PRICE[q.ask]; if (begged[q.id] === q.ask + 'ok' || p.money - c < (p.load[0] || rd.n === 1 ? 0 : 2900) || (q.isBot && p.money - c < 1500)) continue
       begged[q.id] = q.ask + 'ok'; say(p, 'gift', { n: q.ask }, 0); return `give:${q.id}:${q.ask}`
@@ -390,5 +410,5 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   function wish(p) { if (p.load[0] || begged[p.id] || rd.n === 1) return null; begged[p.id] = 1; if (rand(r) > 0.4 + S.plan * 0.5 || !mates().some((q) => q !== p && q.money > 5200 && (q.load[0] || q.money > 7500))) return null; const g = pick(['nx4', 'kv7', 'f7']); say(p, 'need', { n: g }, 0); return 'ask:' + g }
   /* 追一个跑掉的敌人时，最多两个人去，其余的人守住自己的位置 */
   const chase = (p, at) => bots().filter((q) => q !== p && dist(q.pos, at) < dist(p.pos, at)).length < 2
-  return { tick, job, chase, loot, worth, seen, spot, event, shop, gift, wish, talk, get plan() { return { site, style, stage, jobs, intel } }, skill: S }
+  return { tick, job, chase, loot, worth, seen, news, echo, spot, event, shop, gift, wish, talk, get plan() { return { site, style, stage, jobs, intel } }, skill: S }
 }

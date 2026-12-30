@@ -3,7 +3,8 @@
 import * as THREE from 'three'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion()
-const _m = new THREE.Matrix4(), _a = V(), _b = V(), _c = V(), _q = Q(), _q2 = Q()
+const _m = new THREE.Matrix4(), _a = V(), _b = V(), _c = V(), _q = Q(), _q2 = Q(), _q3 = Q()
+const FINGER = Object.fromEntries(['L', 'R'].map((s) => [s, [0, 1, 2, 3, 4].map((i) => [0, 1, 2].map((j) => `${s}Finger${i}${j || ''}`))]))
 export const basisQuat = (x, y, out = Q()) => {      // x、y 近似正交，y 会被校正
   _a.copy(x).normalize(); _c.crossVectors(_a, y).normalize(); _b.crossVectors(_c, _a)
   return out.setFromRotationMatrix(_m.makeBasis(_a, _b, _c))
@@ -77,7 +78,7 @@ export class Rig {
       let t = 0
       for (let j = 0; j < 3; j++) {
         t += a[j]
-        this.setD(`${s}Finger${i}${j || ''}`, Q().copy(D).multiply(Q().setFromAxisAngle(h.n, spread * (s === 'R' ? 1 : -1))).multiply(Q().setFromAxisAngle(h.flex, t)))
+        this.setD(FINGER[s][i][j], _q.copy(D).multiply(_q2.setFromAxisAngle(h.n, spread * (s === 'R' ? 1 : -1))).multiply(_q3.setFromAxisAngle(h.flex, t)))
       }
     }
     pose.fingers.forEach((a, i) => curl(i + 1, a, pose.spread?.[i] || 0))
@@ -87,6 +88,16 @@ export class Rig {
     const bend = Q().setFromAxisAngle(h.n, -t2 * (s === 'R' ? 1 : -1))
     this.setD(s + 'Finger01', Q().copy(base).multiply(bend)); this.setD(s + 'Finger02', Q().copy(base).multiply(bend).multiply(bend))
   }
+  /* 食指指尖相对腕点的位置（手型自己的坐标）：伸手去按、去捏某一点时，倒推手腕该在哪 */
+  tip(s, pose) {
+    const h = this.hands[s], D = basisQuat(V(...pose.f), V(...pose.n)).multiply(h.q0i), g = (n) => this.by[s + n].p0, at = g('Finger1').clone().sub(g('Hand')).applyQuaternion(D), a = pose.fingers[0]; let t = 0, seg = V()
+    for (let j = 0; j < 3; j++) { t += a[j]; const q = Q().copy(D).multiply(Q().setFromAxisAngle(h.flex, t)); seg = j < 2 ? g('Finger1' + (j + 1)).clone().sub(g('Finger1' + (j || ''))) : h.f.clone().multiplyScalar(0.024); at.add(seg.applyQuaternion(q)) }
+    return at
+  }
+  /* 把手型挪到食指指尖正好碰到 at 的地方 */
+  poke(s, pose, at) { return { ...pose, p: V(at.x, at.y, at.z).sub(this.tip(s, pose)).toArray() } }
+  /* 这只手现在的样子（模型坐标），用来从当前动作过渡到别的手型 */
+  held(s, pose) { const b = this.by[s + 'Hand'], h = this.hands[s]; return { ...pose, p: b.p.toArray(), f: h.f.clone().applyQuaternion(b.D).toArray(), n: h.n.clone().applyQuaternion(b.D).toArray() } }
   write() {
     this.fk()
     for (const b of this.bones) {

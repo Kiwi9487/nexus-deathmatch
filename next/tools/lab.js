@@ -2,15 +2,20 @@ import * as THREE from 'three'
 import { ENV_MAX, loadAssets, loadMap, loadSkin } from '../client/assets.js'
 import { Probes } from '../client/shading.js'
 import { MAPS } from '../core/maps/index.js'
+import { BOMB_MAPS } from '../core/maps/bomb.js'
+import { Weather } from '../client/snowfx.js'
+import { Effects } from '../client/fx.js'
+import { createWorld as worldOf } from '../core/world.js'
 import { Stage } from '../client/stage.js'
 import { Alive } from '../client/alive.js'
 const P = new URLSearchParams(location.search)
 const st = new Stage(document.getElementById('c'), P.get('t') || 'high')
 window.st = st; window.THREE = THREE
 const t0 = performance.now()
-const probes = new Probes(), id = P.get('map') || 'yard', MAP = MAPS[id]
+const probes = new Probes(), id = P.get('map') || 'yard', MAP = MAPS[id] || BOMB_MAPS[id]
 Promise.all([loadAssets(st.q, () => {}, '/next/'), loadMap(id, MAP, st.q, probes, () => {})]).then(([a, m]) => {
-  window.a = { ...a, probes }; st.setMap(m); window.alive = new Alive(st.scene, st.q, st.suns[0]); alive.update(3); st.resize(innerWidth, innerHeight)
+  window.a = { ...a, probes }; st.setMap(m); window.fx = new Effects(st.scene, null); window.wx = new Weather(st.scene, st.q); wx.set(m.map.userData.snow, m.view, worldOf(MAP));
+  window.blow = (p, t, n = 200) => { st.camera.position.set(...p); st.camera.lookAt(...t); st.camera.updateMatrixWorld(); for (let i = 0; i < n; i++) { wx.update(1 / 30, st.camera, [], fx, 1); fx.update(1 / 30) } }      // 让雪飘一会儿再拍 window.alive = new Alive(st.scene, st.q, st.suns[0]); alive.update(3); st.resize(innerWidth, innerHeight)
   window.shot = (p, t, o = {}) => { st.camera.fov = o.fov || 70; st.camera.position.set(...p); st.camera.lookAt(...t); st.camera.updateProjectionMatrix(); st.render(1, { showView: false, ...o }) }
   window.ready = performance.now() - t0
 }).catch((e) => { console.error(e); window.ready = -1 })
@@ -33,7 +38,7 @@ window.mv = () => {
 
 window.capture = (at = [4.5, 2.2, 1.5]) => {
   const r = st.r, rt = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), cc = new THREE.CubeCamera(0.1, 700, rt); cc.position.set(...at)
-  r.autoClear = true; cc.update(r, st.scene)
+  st.map.traverse((o) => { if (o.userData.vista) o.visible = true }); r.autoClear = true; cc.update(r, st.scene)
   const W = 512, H = 256, o = new THREE.WebGLRenderTarget(W, H), m = new THREE.ShaderMaterial({ uniforms: { t: { value: rt.texture } }, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: 'varying vec2 v; uniform samplerCube t; void main(){ float a = (v.x - 0.5) * 6.2831853, b = (v.y - 0.5) * 3.14159265; vec3 d = vec3(cos(a) * cos(b), sin(b), sin(a) * cos(b)); gl_FragColor = vec4(sqrt(clamp(textureLod(t, d, 0.5).rgb / ' + ENV_MAX.toFixed(1) + ', 0.0, 1.0)), 1.0); }' })
   const s = new THREE.Scene(); s.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m)); r.setRenderTarget(o); r.render(s, new THREE.Camera()); const px = new Uint8Array(W * H * 4); r.readRenderTargetPixels(o, 0, 0, W, H, px); r.setRenderTarget(null); r.autoClear = false

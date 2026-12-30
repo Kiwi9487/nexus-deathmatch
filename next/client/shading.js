@@ -1,6 +1,7 @@
 /* 光照模型：阳光实时（静态阴影贴图只画一次 + 角色动态阴影），
  * 环境光来自离线路径追踪烘焙（建筑=光照贴图，道具=顶点，角色/手臂=探针网格）。 */
 import * as THREE from 'three'
+import { visible } from './perf.js'
 
 export const SUN_DIR = new THREE.Vector3(-0.6036, 0.6428, 0.4716).normalize()      // 指向太阳；换地图时原地改写
 export const IRR_SCALE = 3.0            // 与烘焙导出脚本的编码上限一致
@@ -107,7 +108,7 @@ varying vec3 nxIrrV;
 varying vec2 nxLm; uniform sampler2D nxLmMap;
 #endif
 #ifdef NX_PROBE
-uniform vec3 nxProbe[6]; uniform vec4 nxStage[3]; uniform vec3 nxStageC[3];
+uniform vec3 nxProbe[6]; uniform vec4 nxProbeAt; uniform vec3 nxProbeG; uniform vec4 nxStage[3]; uniform vec3 nxStageC[3];
 #endif
 #ifdef NX_AO
 varying float nxAo;
@@ -161,18 +162,30 @@ float nxSunVis(vec3 n, float ndl){
   #endif
   return v;
 }
+#ifdef NX_PROBE
+/* 六个方向的环境光。同一个人身上也有明暗：朝门口、朝亮墙那一侧亮（nxProbeG 是明暗每米变多少），贴近地面朝下的面被自己挡住 */
+vec3 nxCube(vec3 n){
+  vec3 q = n * n;
+  vec3 e = q.x * (n.x > 0.0 ? nxProbe[0] : nxProbe[1]) + q.y * (n.y > 0.0 ? nxProbe[2] : nxProbe[3]) + q.z * (n.z > 0.0 ? nxProbe[4] : nxProbe[5]);
+  vec3 d = nxP - nxProbeAt.xyz; return e * mix(1.0, clamp(1.0 + dot(d, nxProbeG), 0.45, 1.7) * (1.0 - 0.55 * smoothstep(-0.55, -1.0, d.y) * smoothstep(0.35, -0.6, n.y)), nxProbeAt.w);
+}
+#endif
 vec3 nxAmbient(vec3 n){
   #if defined(NX_LIGHTMAP)
   vec3 e = texture2D(nxLmMap, nxLm).rgb; e *= e * ${IRR_SCALE.toFixed(1)};
   #elif defined(NX_VERTEX_IRR)
   vec3 e = max(nxIrrV, vec3(0.0));
   #elif defined(NX_PROBE)
-  vec3 q = n * n;
-  vec3 e = q.x * (n.x > 0.0 ? nxProbe[0] : nxProbe[1]) + q.y * (n.y > 0.0 ? nxProbe[2] : nxProbe[3]) + q.z * (n.z > 0.0 ? nxProbe[4] : nxProbe[5]);
+  vec3 e = nxCube(n);
   #else
   vec3 e = vec3(0.4);
   #endif
-  return e * nxAmb;
+  #ifdef NX_PROBE
+  const float up = 1.2;      // 人多补一点：站在拱廊、门洞里也要看得出五官和装备，不是一团黑
+  #else
+  const float up = 0.5;
+  #endif
+  return e * nxAmb * (1.0 + up * exp(-9.0 * dot(e, vec3(0.3, 0.55, 0.15))));      // 烘焙只算了有限几次反弹，最暗的角落补回后面那些次
 }
 #ifndef NX_PROBE
 float nxContact(){
@@ -300,13 +313,17 @@ vec3 nxRoom = vec3(0.0);
 const DIR = THREE.ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
   `getDirectionalLightInfo( directionalLight, directLight );
-   directLight.color *= nxSunVis(nxGN, dot(nxGN, nxSunW));`)
+   directLight.color *= nxSunVis(nxGN, dot(nxGN, nxSunW));
+   #ifdef NX_SURF      // 阳光擦着墙照过来时，砖缝和石头的坑洼里照不进光
+   { float o = clamp(dot(nxWN, nxGN), 0.0, 1.0); directLight.color *= clamp(max(dot(nxWN, nxSunW), 0.0) * 1.15 + 2.0 * o * o - 1.0, 0.0, 1.0); }
+   #endif`)
 
 const MAPS = `
 #if defined( RE_IndirectDiffuse )
   vec3 nxE = nxAmbient(nxWN);
   #ifdef NX_AO      // 多重采样时，三角形边缘的插值会跑到范围外；负数开方在显卡上是无效值，远处的人会冒白点
-  nxE *= mix(vec3(1.0), vec3(pow(clamp(nxAo, 0.004, 1.0), NX_AOK)), 0.92);
+  float nxO = mix(1.0, pow(clamp(nxAo, 0.004, 1.0), NX_AOK), 0.92);
+  { vec3 a = material.diffuseColor; nxE *= max(vec3(nxO), ((nxO * (2.0404 * a - 0.3324) + (0.6417 - 4.7951 * a)) * nxO + (2.7552 * a + 0.6903)) * nxO); }      // 光在褶皱里来回反弹：浅色衣服和皮肤的缝里不会死黑，还带着自己的颜色
   #endif
   #ifndef NX_PROBE
   // 烘焙只存了几何法线的结果，用细节法线把凹凸感补回来
@@ -317,6 +334,18 @@ const MAPS = `
 #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
   float nxOcc = clamp(dot(nxE, vec3(0.3, 0.5, 0.2)) * NX_SPEC, 0.02, 1.0);
   vec3 nxR = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );
+  #ifdef NX_PROBE
+  { // 越粗糙的面越该反射身边的环境，不是全景图里的天空：按反射方向取这里的环境光，屋里的人和枪才不会泛着室外的天光
+    vec3 l = nxCube(inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix)) * nxAmb; float o = 1.0;
+    #ifdef NX_AO
+    o = nxO;
+    #endif
+    nxOcc = clamp(dot(mix(nxE, l * o, 0.6), vec3(0.3, 0.5, 0.2)) * NX_SPEC, 0.02, 1.0); nxR = mix(nxR, l * o * 1.2 / nxOcc, 0.75 * smoothstep(0.3, 0.85, material.roughness));
+  }
+  #endif
+  #ifdef NX_SURF      // 粗糙的面映出的是身边的墙和地，不是远处的天，背阴处才不会整片发蓝
+  nxR = mix(nxR, nxE * 1.2 / nxOcc, 0.6 * smoothstep(0.4, 0.85, material.roughness));
+  #endif
   #ifdef NX_GORE
   nxR = mix(nxR, vec3(dot(nxR, vec3(0.3, 0.55, 0.15))) * vec3(1.0, 0.93, 0.92), nxGoreK * 0.85);      // 血面上映出的天光不带蓝，否则整滩发紫
   #endif
@@ -470,10 +499,12 @@ export const HAZE = `
 `
 
 /* 给标准材质装上样板的光照。mode: 'lightmap' | 'vertex' | 'probe' */
-export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, rimK = 1, spec = 2.4, solo = false, surface = false, wet = false, glass = false, sway = false, ssr = 0, ao = 0, body = '', slab = -1, bay = false, wound = null, gore = false } = {}) {
+const NOAT = { value: new THREE.Vector4() }, NOGRAD = { value: new THREE.Vector3() }
+export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, rimK = 1, spec = 2.4, solo = false, surface = false, wet = false, glass = false, sway = false, ssr = 0, ao = 0, body = '', slab = -1, bay = false, wound = null, gore = false, gone = null, extra = null } = {}) {
   mat.defines = { ...mat.defines, NX_TAPS: taps, NX_SPEC: spec.toFixed(2), [{ lightmap: 'NX_LIGHTMAP', vertex: 'NX_VERTEX_IRR', probe: 'NX_PROBE' }[mode]]: '' }
   if (rim) mat.defines.NX_RIM = ''
   if (wet) mat.defines.NX_WET = ''
+  if (surface && mode !== 'probe') mat.defines.NX_SURF = ''
   if (slab >= 0) mat.defines.NX_SLAB = slab
   if (bay) mat.defines.NX_BAY = ''
   if (wet && ssr) mat.defines.NX_SSR = ''
@@ -481,25 +512,26 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
   if (body) { mat.defines.NX_BODY = ''; if (body === 'skin') mat.defines.NX_SKIN = ''; if (body === 'arms') mat.defines.NX_ARMS = ''; if (body === 'bare' || body === 'street') mat.defines.NX_BARE = ''; if (body === 'gear' || body === 'wrap') mat.defines.NX_GEAR = body === 'gear' ? '3.0' : '0.13'; mat.defines.NX_FOLD = body === 'street' ? '0.25' : '1.0'; if (body === 'gun') mat.defines.NX_GUN = '' }
   if (sway) mat.defines.NX_SWAY = ''
   if (taps >= 10) mat.defines.NX_PCSS = ''
-  if (surface || body || glass || wound) U.nxNoise.value ||= noiseTexture()
+  if (surface || body || glass || wound || extra) U.nxNoise.value ||= noiseTexture()
   if (solo === 2) mat.defines.NX_SELF = ''
   if (solo) mat.defines.NX_NODYN = ''                       // 第一人称模型不接收自己身体的影子
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U)
     if (lm) s.uniforms.nxLmMap = { value: lm }
-    if (probe) s.uniforms.nxProbe = probe
+    if (probe) { s.uniforms.nxProbe = probe; s.uniforms.nxProbeAt = probe.at || NOAT; s.uniforms.nxProbeG = probe.grad || NOGRAD }
     if (rim) s.uniforms.nxRim = rim
+    if (extra) Object.assign(s.uniforms, extra.uniforms)
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + PARS_V).replace('#include <project_vertex>', SWAY + '#include <project_vertex>' + MAIN_V)
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>' + PARS_F + (rim ? '\nuniform vec4 nxRim;' : '') + (body ? '\nuniform sampler2D nxNoise;' : '') + (surface ? '\nuniform sampler2D nxNoise; uniform float nxWet; float nxPool = 0.0;' : '') + (wet && ssr ? SSR(ssr) : '') + (glass ? '\nuniform sampler2D nxNoise;\n#define NX_GLASS\nuniform float nxLit; float nxHash(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }' : ''))
-      .replace('#include <normal_fragment_maps>', surface ? SURFACE : body ? BODY : glass ? WINDOW : '#include <normal_fragment_maps>')
+      .replace('#include <common>', '#include <common>' + PARS_F + (rim ? '\nuniform vec4 nxRim;' : '') + (body ? '\nuniform sampler2D nxNoise;' : '') + (surface ? '\nuniform sampler2D nxNoise; uniform float nxWet; float nxPool = 0.0;' : '') + (wet && ssr ? SSR(ssr) : '') + (glass ? '\nuniform sampler2D nxNoise;\n#define NX_GLASS\nuniform float nxLit; float nxHash(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }' : '') + (extra ? (surface ? '' : '\nuniform sampler2D nxNoise;') + extra.pars : ''))
+      .replace('#include <normal_fragment_maps>', (surface ? SURFACE : body ? BODY : glass ? WINDOW : '#include <normal_fragment_maps>') + (extra ? extra.normal : ''))
       .replace('#include <lights_fragment_begin>', `
         vec3 nxWN = inverseTransformDirection(normal, viewMatrix);
         vec3 nxGN = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
         ${DIR}`)
-      .replace('#include <lights_fragment_maps>', MAPS)
+      .replace('#include <lights_fragment_maps>', extra?.env ? MAPS.replace('  #ifdef NX_GLASS', extra.env + '\n  #ifdef NX_GLASS') : MAPS)
       .replace('#include <opaque_fragment>', (solo ? '' : HAZE) + 'if (any(isnan(outgoingLight)) || any(isinf(outgoingLight))) outgoingLight = vec3(0.0);\noutgoingLight = clamp(outgoingLight, vec3(0.0), vec3(' + (solo ? '6.0' : rim ? '12.0' : '40.0') + '));\n' + (mode === 'probe' ? 'if (nxStage[0].w > 0.0) outgoingLight *= min(1.0, 1.7 / max(max(outgoingLight.r, outgoingLight.g), max(outgoingLight.b, 0.001)));\n' : '') + '#include <opaque_fragment>')      // 棚灯下不留过亮的细边，否则抗锯齿后会断成一串亮点
-      .replace('#include <lights_fragment_end>', END + (rim ? `
+      .replace('#include <lights_fragment_end>', END + (extra ? extra.end : '') + (rim ? `
         { float f = pow(1.0 - clamp(dot(nonPerturbedNormal, geometryViewDir), 0.0, 1.0), 3.0); totalEmissiveRadiance += nxRim.rgb * nxRim.a * 0.6 * ${rimK.toFixed(2)} * f * clamp(dot(nxE, vec3(0.3, 0.5, 0.2)) * 2.2, 0.5, 1.0); }` : ''))      // 背光处描边跟着变弱，不然整个人泛红光
   }
   if (gore) {
@@ -514,7 +546,12 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>' + STAIN_PARS + (body ? '' : ' uniform sampler2D nxNoise;')).replace('#include <lights_physical_fragment>', STAIN)
     }
   }
-  mat.customProgramCacheKey = () => (wound ? 'x' : '') + (gore ? 'k' : '') + mode + taps + spec + (rim ? 'r' + rimK : '') + (solo ? 's' + solo : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '') + (ao ? 'o' : '') + body + 'b' + slab + bay
+  // 尸体淡出：按像素随机一点点漏掉，不用改成半透明，遮挡关系不会乱
+  if (gone) {
+    const f = mat.onBeforeCompile
+    mat.onBeforeCompile = (s) => { f(s); s.uniforms.nxGone = gone; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float nxGone;').replace('#include <clipping_planes_fragment>', 'if (nxGone > 0.0 && fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) < nxGone * 1.02) discard;\n#include <clipping_planes_fragment>') }
+  }
+  mat.customProgramCacheKey = () => (gone ? 'd' : '') + (wound ? 'x' : '') + (gore ? 'k' : '') + mode + taps + spec + (rim ? 'r' + rimK : '') + (solo ? 's' + solo : '') + (surface ? 'f' : '') + (wet ? 'w' : '') + (glass ? 'g' : '') + (sway ? 'y' : '') + (ao ? 'o' : '') + body + 'b' + slab + bay + (extra ? extra.key : '')
   return mat
 }
 
@@ -542,14 +579,14 @@ export class Shadows {
     if (size >= 4096) {                                     // 同一份深度再画一张不带比较的，给柔影找遮挡物
       this.blk = new THREE.WebGLRenderTarget(2048, 2048, { depthBuffer: true, generateMipmaps: false }); const d = this.blk.depthTexture = new THREE.DepthTexture(2048, 2048, THREE.UnsignedIntType); d.minFilter = d.magFilter = THREE.NearestFilter; U.nxBlk.value = d
     }
-    this.over = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false })
+    this.over = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false }); this.overBone = this.over.clone()      // 带骨骼的单独用一份：同一份材质在两种网格间来回换，每次都要重新查找着色器
   }
   /* 让静态阴影贴图刚好罩住整张地图（含四周建筑），阳光斜射时也不浪费精度 */
-  fit([sx, sz]) {
+  fit([sx, sz], [lo, hi] = [0, 10]) {
     const c = sunCamera(1, 1, 200), v = new THREE.Vector3(), x = sx / 2 + 1.5, z = sz / 2 + 1.5
     c.position.copy(SUN_DIR).multiplyScalar(100); c.lookAt(0, 0, 0); c.updateMatrixWorld()
     const b = new THREE.Box3()
-    for (const a of [-x, x]) for (const y of [0, 10]) for (const d of [-z, z]) b.expandByPoint(v.set(a, y, d).applyMatrix4(c.matrixWorldInverse))
+    for (const a of [-x, x]) for (const y of [lo, hi]) for (const d of [-z, z]) b.expandByPoint(v.set(a, y, d).applyMatrix4(c.matrixWorldInverse))
     Object.assign(c, { left: b.min.x, right: b.max.x, bottom: b.min.y, top: b.max.y }); c.updateProjectionMatrix()
     this.cam = c; U.nxSunMat.value.copy(viewProj(c))
     U.nxSunK.value.set(0.039 / (b.max.x - b.min.x), 0.039 / (b.max.y - b.min.y), 0.018 / 200)
@@ -567,17 +604,20 @@ export class Shadows {
     for (const [o, m] of swapped) { o.material = m; o.visible = true }
   }
   /* 角色阴影：near 以自己为中心，far 覆盖前方一大片。roots 是要投影的角色 */
-  renderDynamic(roots, near, far) {
+  /* placed：场景里各物体的位置这一帧已经推算过，不用再算 */
+  renderDynamic(roots, near, far, placed = false) {
     U.nxDynOn.value = roots.length ? 1 : 0
     if (!roots.length) return
     const swap = []
-    for (const root of roots) root.traverse((o) => { if (o.isMesh) { swap.push([o, o.material, o.visible]); o.material = this.over; if (o.userData.shadowOnly) o.visible = true; if (o.userData.noShadow) o.visible = false } })
+    for (const r of roots) r.matrixWorldAutoUpdate = !(placed && r.parent?.isScene)
+    for (const root of roots) root.traverse((o) => { if (o.isMesh) { swap.push([o, o.material, o.visible]); o.material = o.isSkinnedMesh ? this.overBone : this.over; if (o.userData.shadowOnly) o.visible = true; if (o.userData.noShadow) o.visible = false } })
     for (const [t, c, at, mat, half] of [[this.dyn, this.dcam, near, U.nxDynMat, 3.4], [this.dyn2, this.dcam2, far, U.nxDynMat2, 15]]) {
       const h = c === this.dcam ? 14 : 40
       c.position.copy(at).addScaledVector(SUN_DIR, h); c.lookAt(at); c.updateMatrixWorld()
       mat.value.copy(viewProj(c))
-      this._draw(t, roots.filter((r) => Math.hypot(r.position.x - at.x, r.position.z - at.z) < half * 1.5 + 1), c)
+      this._draw(t, visible(roots.filter((r) => Math.hypot(r.position.x - at.x, r.position.z - at.z) < half * 1.5 + 1), c), c)
     }
+    for (const r of roots) r.matrixWorldAutoUpdate = true
     for (const [o, m, v] of swap) { o.material = m; o.visible = v }
   }
   /* 第一人称的枪和手：以 at 为中心、半径 half 米的一小块 */
@@ -585,9 +625,10 @@ export class Shadows {
     if (!this.self) { this.self = shadowTarget(1024); this.scam = sunCamera(1, 1, 3); U.nxSelfMap.value = this.self.depthTexture }
     const c = this.scam, off = []; Object.assign(c, { left: -half, right: half, top: half, bottom: -half }); c.updateProjectionMatrix()
     c.position.copy(at).addScaledVector(SUN_DIR, 1.5); c.lookAt(at); c.updateMatrixWorld(); U.nxSelfMat.value.copy(viewProj(c))
-    view.traverse((o) => { if (o.isMesh && o.visible && o.material.transparent) { o.visible = false; off.push(o) } })
-    view.overrideMaterial = this.over; this._draw(this.self, view, c); view.overrideMaterial = null
-    for (const o of off) o.visible = true
+    view.traverseVisible((o) => { if (o.isMesh) off.push([o, o.material]) })
+    for (const [o, m] of off) if (m.transparent) o.visible = false; else o.material = o.isSkinnedMesh ? this.overBone : this.over
+    this._draw(this.self, view, c)
+    for (const [o, m] of off) { o.material = m; o.visible = true }
   }
   _draw(target, scene, cam) {
     const r = this.r, prev = r.getRenderTarget(), auto = r.autoClear
@@ -602,15 +643,22 @@ export class Probes {
   level(x, z, y = 0) { const o = this.tmp ||= Array.from({ length: 6 }, () => new THREE.Vector3()); this.sample(x, z, o, y); let v = 0; for (const c of o) v += c.x * 0.3 + c.y * 0.55 + c.z * 0.15; return v / 6 / this.mid }
   /* 有二楼的地图存两层：楼下一层、楼上一层，split 是两层交界的高度 */
   set(bytes, [w, h], split = 0) {
-    this.w = w; this.h = h; this.split = split; this.up = bytes.length >= w * h * 36 ? w * h * 18 : 0
+    this.w = w; this.h = h; this.split = split; this.cut = Array.isArray(split) ? split : null; this.up = bytes.length >= w * h * 36 ? w * h * 18 : 0
     this.d = new Float32Array(bytes.length)
     for (let i = 0; i < bytes.length; i++) { const v = bytes[i] / 255; this.d[i] = v * v * IRR_SCALE }
     const l = []; for (let i = 0; i < this.d.length; i += 18) { let v = 0; for (let k = 0; k < 18; k += 3) v += this.d[i + k] * 0.3 + this.d[i + k + 1] * 0.55 + this.d[i + k + 2] * 0.15; if (v > 0.05) l.push(v / 6) }
+    this.lum = new Float32Array(this.d.length / 18); for (let i = 0; i < this.lum.length; i++) { let v = 0; for (let k = 0; k < 18; k += 3) v += this.d[i * 18 + k] * 0.3 + this.d[i * 18 + k + 1] * 0.55 + this.d[i * 18 + k + 2] * 0.15; this.lum[i] = v / 6 }
     this.mid = l.sort((a, b) => a - b)[l.length >> 1] || 1
+  }
+  /* 站在这里的人用的整套环境光：六个方向，加上明暗往哪边变 */
+  body(pos, u) {
+    this.sample(pos[0], pos[2], u.value, pos[1]); u.at.value.set(pos[0], pos[1] + 1, pos[2], 1)
+    const W = this.w, H = this.h, o = this.up && pos[1] > (this.cut ? 1e9 : this.split + 0.5) ? this.up / 18 : 0, L = this.lum, at = (x, z) => { const gx = Math.min(W - 1.001, Math.max(0, x + W / 2 - 0.5)), gy = Math.min(H - 1.001, Math.max(0, H / 2 - 0.5 - z)), a = gx | 0, b = gy | 0, f = gx - a, g = gy - b, i = o + b * W + a; return (L[i] * (1 - f) + L[i + 1] * f) * (1 - g) + (L[i + W] * (1 - f) + L[i + W + 1] * f) * g }
+    const x = pos[0], z = pos[2], l = at(x - 0.6, z), r = at(x + 0.6, z), n = at(x, z - 0.6), s = at(x, z + 0.6), m = Math.max(0.02, (l + r + n + s) / 4), k = (d) => Math.max(-0.9, Math.min(0.9, d / 1.2 / m)); u.grad.value.set(k(r - l), 0, k(s - n))
   }
   sample(x, z, out, y = 0) {
     const W = this.w, H = this.h, gx = Math.min(W - 1.001, Math.max(0, x + W / 2 - 0.5)), gy = Math.min(H - 1.001, Math.max(0, H / 2 - 0.5 - z))
-    const x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, D = this.d, row = W * 18, u = this.up ? Math.min(1, Math.max(0, (y - this.split) / 1.1)) : 0
+    const x0 = Math.floor(gx), y0 = Math.floor(gy), fx = gx - x0, fy = gy - y0, D = this.d, row = W * 18, u = this.up ? Math.min(1, Math.max(0, (y - (this.cut ? this.cut[Math.round(gy) * W + Math.round(gx)] : this.split)) / 1.1)) : 0
     for (let f = 0; f < 6; f++) for (let c = 0; c < 3; c++) {
       const i = (y0 * W + x0) * 18 + f * 3 + c
       const at = (i) => (D[i] * (1 - fx) + D[i + 18] * fx) * (1 - fy) + (D[i + row] * (1 - fx) + D[i + row + 18] * fx) * fy
@@ -618,4 +666,4 @@ export class Probes {
     }
   }
 }
-export const probeUniform = () => ({ value: Array.from({ length: 6 }, () => new THREE.Vector3(0.4, 0.4, 0.4)) })
+export const probeUniform = () => ({ value: Array.from({ length: 6 }, () => new THREE.Vector3(0.4, 0.4, 0.4)), at: { value: new THREE.Vector4() }, grad: { value: new THREE.Vector3() } })

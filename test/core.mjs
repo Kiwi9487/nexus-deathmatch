@@ -6,10 +6,11 @@ import { createWorld } from '../next/core/world.js'
 import { createNav } from '../next/core/nav.js'
 import { weave } from '../next/core/crowd.js'
 import { createBot } from '../next/core/bot.js'
-import { addPlayer, createSim, createState, restore, snapshot, spreadDeg } from '../next/core/sim.js'
-import { AIM, BTN, DT, MOVE } from '../next/core/constants.js'
+import { addPlayer, createSim, createState, eyeHeight, restore, snapshot, spreadDeg } from '../next/core/sim.js'
+import { AIM, BTN, DT, MATCH, MOVE } from '../next/core/constants.js'
 import { WEAPONS, damageAt, validLoadout } from '../next/core/weapons.js'
 import { RAD } from '../next/core/math.js'
+import { heard, noiseOf, tell } from '../next/core/noise.js'
 import { LocalSession } from '../next/client/session.js'
 
 const RIFLE = WEAPONS.nx4
@@ -71,7 +72,7 @@ test('跳上装卸台、走上台阶', () => {
 test('每把枪：射速、弹匣、伤害都按表执行', () => {
   for (const w of Object.values(WEAPONS).filter((w) => w.mag)) {
     const { sim, a, b } = fresh(); place(a, -2, 9.5, Math.PI); place(b, 13, -10); a.load = w.slot ? ['nx4', w.id] : [w.id, 'p9']; a.cur = w.slot; a.gun = w.id; a.mag = w.mag; a.mags = a.load.map((g) => WEAPONS[g].mag)
-    const at = []; for (let i = 0; i < 64 * 14 && at.length < w.mag; i++) { a.recP = a.recY = 0; if (sim.step({ 1: { seq: i + 1, buttons: w.mode === 'auto' || i % 2 ? BTN.FIRE : 0, yaw: Math.PI, pitch: 0 } }).some((e) => e.t === 'shot')) at.push(i) }
+    const at = []; for (let i = 0; i < 64 * 14 && at.length < w.mag; i++) { a.recP = a.recY = a.heat = 0; if (a.spin === 1) a.rev = 1; if (sim.step({ 1: { seq: i + 1, buttons: w.mode === 'auto' || i % 2 ? BTN.FIRE : 0, yaw: Math.PI, pitch: 0 } }).some((e) => e.t === 'shot')) at.push(i) }
     assert.equal(at.length, w.mag, w.id); const rate = (at.at(-1) - at[0]) * DT / (w.mag - 1); assert.ok(Math.abs(rate - w.interval) < DT * 1.1, `${w.id} 间隔 ${rate.toFixed(3)} 应为 ${w.interval.toFixed(3)}`)
     assert.ok(damageAt(w, 5, 'head') > damageAt(w, 5, 'body') && damageAt(w, 5, 'body') > damageAt(w, 5, 'legs')); assert.ok(damageAt(w, 60, 'body') <= damageAt(w, 5, 'body'))
   }
@@ -146,6 +147,42 @@ test('新枪各有定位：重型手枪和带镜步枪爆头必杀；双管贴�
   // 同类枪站定打身体的耗时要接近，没有一把全面压过别的
   const ttk = (id, d) => (body(id, d) - 1) * W[id].interval; for (const [l, d] of [[['s9', 'm11', 'u45', 'p90'], 6], [['nx4', 'kv7', 'f7', 'g5'], 12]]) { const t = l.map((id) => ttk(id, d)); assert.ok(Math.max(...t) < Math.min(...t) * 1.45, `${l} ${t.map((x) => x.toFixed(2))}`) }
 })
+/* 全速跑 secs 秒，返回最高速度 */
+const top = (gun, buttons, secs = 1.2) => { const { sim, a, b } = fresh(); place(b, 13, -10); place(a, -13, 3.2, -Math.PI / 2); a.load = [WEAPONS[gun].slot ? 'nx4' : gun, WEAPONS[gun].slot === 1 ? gun : 'p9', 'knife']; a.cur = WEAPONS[gun].slot; a.gun = gun; a.mag = WEAPONS[gun].mag; let v = 0; const ev = []; for (let i = 0; i < secs * 64; i++) { ev.push(...sim.step({ 1: { seq: i + 1, buttons, yaw: -Math.PI / 2, pitch: 0 } })); v = Math.max(v, Math.hypot(a.vel[0], a.vel[2])) } return { v, ev, a } }
+test('枪越重跑得越慢：机枪、狙击枪、霰弹枪、步枪、冲锋枪、手枪、刀依次变快；冲刺明显快过奔跑，重枪冲刺的时间短', () => {
+  const order = ['heavy', 'sniper', 'shotgun', 'rifle', 'smg', 'sidearm', 'melee'], by = order.map((c) => Object.values(WEAPONS).filter((w) => w.cls === c).map((w) => w.speed))
+  for (let i = 1; i < by.length; i++) assert.ok(Math.max(...by[i - 1]) <= Math.min(...by[i]), `${order[i - 1]} 应当不快于 ${order[i]}`)
+  const F = BTN.FWD, R = F | BTN.SPRINT, D = R | BTN.DASH
+  for (const g of ['h6', 'nx4', 'p9']) { const [a, b, c] = [F, R, D].map((k) => top(g, k).v); assert.ok(b > a * 1.1 && c > b * 1.22, `${g} ${a.toFixed(2)} ${b.toFixed(2)} ${c.toFixed(2)}`) }
+  const last = (g) => { const { sim, a, b } = fresh(); place(b, 13, -10); a.load = [g, 'p9', 'knife']; a.gun = g; let n = 0; for (let i = 0; i < 64 * 5; i++) { place(a, -8, 3.2, -Math.PI / 2); sim.step({ 1: { seq: i + 1, buttons: D, yaw: -Math.PI / 2, pitch: 0 } }); if (a.run === 2) n++; else if (n) break } return n * DT }
+  assert.ok(last('h6') < last('nx4') * 0.75, `机枪能冲 ${last('h6')} 秒，步枪 ${last('nx4')} 秒`)
+})
+test('静步和蹲着走没有脚步声；奔跑、冲刺一档比一档响；隔着墙听得近', () => {
+  const steps = (k) => top('nx4', k, 1.6), far = (r) => r.ev.map((e) => noiseOf(e, { players: [r.a] })).filter((n) => n?.kind === 'step').map((n) => n.far)
+  const own = (r) => r.ev.filter((e) => e.t === 'step').length, F = BTN.FWD
+  for (const k of [F | BTN.WALK, F | BTN.CROUCH, F | BTN.WALK | BTN.SPRINT]) { const r = steps(k); assert.ok(own(r) > 0); assert.equal(far(r).length, 0) }
+  const [a, b, c] = [F, F | BTN.SPRINT, F | BTN.SPRINT | BTN.DASH].map((k) => far(steps(k)).at(-1)); assert.ok(a < b && b < c, `${a} ${b} ${c}`)
+  const n = { kind: 'step', far: 26, pos: [-2, 0, 9.5] }; assert.ok(heard(n, [-2, 1.6, 6.5], world).k > 0.8); assert.equal(heard(n, [-2, 1.6, 50], world).k, 0)
+  const cut = world.spawns.flatMap((p) => world.spawns.filter((q) => q !== p).map((q) => heard({ ...n, pos: [p.x, p.y, p.z] }, [q.x, q.y + 1.6, q.z], world))).filter((h) => h.wall); assert.ok(cut.length && cut.every((h) => Math.abs(h.far - 26 * 0.65) < 1e-9))
+})
+test('狙击枪：打完一枪自动退镜上膛，按着开镜键会自己开回去；连狙不用拉栓', () => {
+  for (const id of ['l7', 'm91', 'x50', 's20']) {
+    const { sim, a, b } = fresh(); place(b, 13, -10); place(a, -2, 9.5, 0); a.load = [id, 'p9', 'knife']; a.gun = id; a.mag = WEAPONS[id].mag; let low = 1, shots = 0, bolts = 0, at = 0
+    for (let i = 0; i < 64 * 4 && shots < 2; i++) for (const e of sim.step({ 1: { seq: i + 1, buttons: BTN.ADS | (i > 40 && i % 2 ? BTN.FIRE : 0), yaw: 0, pitch: 0 } }).concat({ t: 'tick' })) { if (e.t === 'shot') { shots++; assert.equal(a.ads, 1, id) } else if (e.t === 'bolt') { bolts++; at = a.sinceShot } else if (e.t === 'tick' && shots === 1) low = Math.min(low, a.ads) }
+    assert.equal(shots, 2, id); if (id === 's20') { assert.equal(bolts, 0); assert.equal(low, 1) } else { assert.equal(bolts, 1, id); assert.equal(low, 0, `${id} 没有退镜`); assert.ok(Math.abs(at - WEAPONS[id].work[0]) < DT * 1.5) }
+  }
+})
+test('机枪：先开转再出子弹，从慢到快；一直扫会过热停火，切枪也照样降温，点射不会过热', () => {
+  for (const id of ['h6', 'h2']) {
+    const w = WEAPONS[id], hold = (n, on, slot) => { const { sim, a, b } = fresh(); place(b, 13, -10); place(a, -2, 9.5, 0); a.load = [id, 'p9', 'knife']; a.hot = id; a.gun = id; a.mag = w.mag; const at = [], ev = []; for (let i = 0; i < n * 64; i++) for (const e of sim.step({ 1: { seq: i + 1, buttons: on(i, a) ? BTN.FIRE : 0, yaw: 0, pitch: 0, slot: slot?.(i, a) } })) { ev.push({ ...e, at: i * DT }); if (e.t === 'shot') at.push(i * DT) } return { at, ev, a } }
+    const r = hold(9, () => true), hot = r.ev.find((e) => e.t === 'overheat'), k = r.at.filter((t) => t <= hot.at)
+    assert.ok(Math.abs(k[0] - w.spin.up) < 0.05, `${id} 第一发 ${k[0]}`); assert.ok(k[1] - k[0] > (k.at(-1) - k.at(-2)) * 1.4, `${id} 没有从慢到快`); assert.ok(Math.abs((k.at(-1) - k.at(-11)) / 10 - w.interval) < 0.004, `${id} 全速 ${((k.at(-1) - k.at(-11)) / 10).toFixed(4)}`)
+    const next = r.at.find((t) => t > hot.at); assert.ok(!next || next - hot.at > w.heat.lock, `${id} 过热后还在开火`)
+    assert.ok(!hold(9, (i) => i % 96 < 48).ev.some((e) => e.t === 'overheat'), `${id} 点射也过热`)
+    const s = hold(9, (i, a) => !a.over && a.cur === 0, (i, a) => (a.over ? 1 : undefined)); assert.ok(s.ev.some((e) => e.t === 'cooled')); assert.ok(s.a.heat < 0.05)
+    console.log(`   ${id} 第一发 ${k[0].toFixed(2)} 秒，${k.length} 发、${hot.at.toFixed(1)} 秒后过热`)
+  }
+})
 test('重狙：一直按着开镜，拉完栓能开枪时镜已经开全，没有散布', () => {
   for (const c of spray('x50', { n: 4, btn: BTN.ADS }).cone) assert.equal(c, 0)
 })
@@ -164,7 +201,7 @@ const duel = (secs, seed, snapAt) => {
   let s = createState(seed), sim = createSim(world, s); s.phase = 'live'
   addPlayer(s, 1, 'A', true); addPlayer(s, 2, 'B', true)
   const bots = [createBot(sim, nav, 1, 'hard', 3), createBot(sim, nav, 2, 'normal', 4)], cmds = [], log = []
-  for (let i = 0; i < secs * 64; i++) { const c = { 1: bots[0].think(), 2: bots[1].think() }; cmds.push(c); const ev = sim.step(c); log.push(...ev.map((e) => e.t)); for (const e of ev) if (e.t === 'shot') bots[2 - e.id].hear(e.from, 25) 
+  for (let i = 0; i < secs * 64; i++) { const c = { 1: bots[0].think(), 2: bots[1].think() }; cmds.push(c); const ev = sim.step(c); log.push(...ev.map((e) => e.t)); tell(ev, sim.state, sim.world, bots) 
     for (const p of s.players) if (p.alive) { assert.ok(Number.isFinite(p.pos[0] + p.pos[1] + p.pos[2])); assert.ok(Math.abs(p.pos[0]) < 15 && Math.abs(p.pos[2]) < 12 && p.pos[1] > -0.01, `出界 ${p.pos}`) } }
   return { s, cmds, log }
 }
@@ -184,22 +221,31 @@ test('AI 对战 4 分钟：双方都有击杀，不出界、不卡死', () => {
   assert.ok(strong >= 33, `强的一方三局只有 ${strong} 次击杀`)      // 单局起伏很大（16 局里最少 10 次），看三局合计
   assert.ok(weak >= 9, `弱的一方三局只有 ${weak} 次击杀`)
 })
+test('复活：3 秒自动，半秒后能提前按；无敌 1 秒，一开枪就结束，AI 也一样', () => {
+  const { s, sim, a, b } = fresh(); let q = 0; const wait = (f) => { b.pos = [...world.spawns[0].x !== undefined ? [world.spawns[0].x, world.spawns[0].y, world.spawns[0].z] : b.pos]; b.alive = false; b.free = false; b.respawnT = MATCH.respawn; let t = 0; while (!b.alive && t < 400) { sim.step({ 1: { seq: ++q, buttons: 0, yaw: 0, pitch: 0 }, 2: { seq: q, buttons: f(t * DT), yaw: 0, pitch: 0 } }); t++ } return t * DT }
+  const auto = wait(() => 0), early = wait((t) => (t > 1 && t < 1.1 ? BTN.FIRE : 0)), mash = wait((t) => (Math.floor(t * 20) & 1 ? BTN.FIRE : 0))
+  assert.ok(Math.abs(auto - 3) < 0.05, `自动复活 ${auto}`); assert.ok(early > 1 && early < 1.1, `提前复活 ${early}`); assert.ok(mash >= MATCH.skip && mash < 0.75, `连点 ${mash}`)
+  wait(() => 0); assert.equal(b.invuln, MATCH.invuln); let t = 0; while (b.invuln > 0 && t < 200) { sim.step({ 2: { seq: ++q, buttons: 0, yaw: 0, pitch: 0 } }); t++ } assert.ok(Math.abs(t * DT - 1) < 0.05, `无敌 ${t * DT}`)
+  wait(() => 0); b.equipT = 0; run(sim, 3, () => ({ 2: { seq: ++q, buttons: 0, yaw: 0, pitch: 0 } })); run(sim, 6, () => ({ 2: { seq: ++q, buttons: BTN.FIRE, yaw: 0, pitch: 0 } })); assert.equal(b.invuln, 0); void s; void a
+  const took = Array.from({ length: 12 }, (_, i) => { const st = createState(i + 1); st.phase = 'live'; const m = createSim(world, st); addPlayer(st, 1, 'A', true); addPlayer(st, 2, 'B', true); const bot = createBot(m, nav, 1, 'normal', i + 3), p = st.players[0]; m.spawn(p); m.step({ 1: bot.think() }); p.alive = false; p.free = false; p.respawnT = MATCH.respawn; let k = 0; while (!p.alive && k < 300) { m.step({ 1: bot.think() }); k++ } return k * DT })
+  assert.ok(Math.min(...took) > 0.8 && Math.max(...took) < 3.1 && Math.max(...took) - Math.min(...took) > 0.8, `AI 复活太整齐 ${took.map((v) => v.toFixed(1))}`)
+})
 test('敌人水平逐级变强', () => {
   const fight = (x, y, seed) => {
     const s = createState(seed), sim = createSim(world, s); s.phase = 'live'; s.timeLeft = 1e9; addPlayer(s, 1, 'A', true); addPlayer(s, 2, 'B', true)
     const bots = [createBot(sim, nav, 1, x, seed), createBot(sim, nav, 2, y, seed + 5)]
-    for (let i = 0; i < 200 * 64 && s.phase === 'live'; i++) for (const e of sim.step({ 1: bots[0].think(), 2: bots[1].think() })) if (e.t === 'shot') bots[2 - e.id].hear(e.from, WEAPONS[e.gun].loud); else if (e.t === 'step' && e.loud) bots[2 - e.id].hear(e.pos, 11)
+    for (let i = 0; i < 200 * 64 && s.phase === 'live'; i++) tell(sim.step({ 1: bots[0].think(), 2: bots[1].think() }), sim.state, sim.world, bots)
     return s.players.map((p) => p.kills)
   }
   for (const [x, y, need] of [['easy', 'normal', 2], ['normal', 'hard', 2], ['hard', 'elite', 1.5]]) {
-    const r = [3, 14, 40, 41, 42, 43].map((k) => fight(x, y, k)).reduce((m, v) => [m[0] + v[0], m[1] + v[1]]); console.log(`   ${x} ${r[0]} : ${r[1]} ${y}`); assert.ok(r[1] >= r[0] * need, `${x} 对 ${y} 差距不够`)
+    const r = [3, 14, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49].map((k) => fight(x, y, k)).reduce((m, v) => [m[0] + v[0], m[1] + v[1]]); console.log(`   ${x} ${r[0]} : ${r[1]} ${y}`); assert.ok(r[1] >= r[0] * need, `${x} 对 ${y} 差距不够`)
   }
 })
 test('多人混战：四种水平、多种枪同场，不报错不出界', () => {
   const s = createState(5), sim = createSim(world, s), ids = Object.keys(WEAPONS), side = ids.filter((g) => WEAPONS[g].slot === 1), main = ids.filter((g) => !WEAPONS[g].slot); s.phase = 'live'; s.timeLeft = 1e9
   const lv = ['easy', 'normal', 'hard', 'elite', 'normal', 'hard', 'easy', 'elite', 'normal', 'hard'], bots = lv.map((l, i) => { const p = addPlayer(s, i + 1, 'P' + i, true); p.load = [main[i % main.length], side[i % 2]]; p.gun = p.load[i === 4 ? 1 : 0]; p.mag = WEAPONS[p.gun].mag; return createBot(sim, nav, i + 1, l, i) }), used = new Set()
   for (let i = 0; i < 90 * 64 && s.phase === 'live'; i++) {
-    for (const e of sim.step(Object.fromEntries(bots.map((b, k) => [k + 1, b.think()])))) if (e.t === 'shot') { used.add(e.gun); bots.forEach((b, k) => { if (k + 1 !== e.id) b.hear(e.from, WEAPONS[e.gun].loud) }) }
+    const ev = sim.step(Object.fromEntries(bots.map((b, k) => [k + 1, b.think()]))); tell(ev, sim.state, sim.world, bots); for (const e of ev) if (e.t === 'shot') used.add(e.gun)
     for (const p of s.players) if (p.alive) assert.ok(Math.abs(p.pos[0]) < world.size[0] / 2 && Math.abs(p.pos[2]) < world.size[1] / 2 && p.pos[1] > -0.01, `出界 ${p.pos}`)
   }
   console.log('   击杀', s.players.map((p) => p.kills).join(' '), '用过', used.size, '把枪'); assert.ok(s.players.reduce((a, p) => a + p.kills, 0) > 15)
@@ -221,7 +267,7 @@ for (const [id, map] of Object.entries(MAPS)) test(`地图 ${id}：出生点能�
   for (let i = 0; i < k; i++) { addPlayer(s, i + 1, 'P' + i, true); bots.push(createBot(sim, v, i + 1, ['normal', 'hard', 'elite'][i % 3], i)) }
   const still = s.players.map(() => 0); let worst = 0, hops = 0
   for (let i = 0; i < 100 * 64 && s.phase === 'live'; i++) {
-    for (const e of sim.step(Object.fromEntries(bots.map((b, j) => [j + 1, b.think()])))) { if (e.t === 'climb' && s.players[e.id - 1].climb?.hop) hops++; if (e.t === 'shot') bots.forEach((b, j) => { if (j + 1 !== e.id) b.hear(e.from, WEAPONS[e.gun].loud) }) }
+    const ev = sim.step(Object.fromEntries(bots.map((b, j) => [j + 1, b.think()]))); tell(ev, sim.state, sim.world, bots); for (const e of ev) if (e.t === 'climb' && s.players[e.id - 1].climb?.hop) hops++
     s.players.forEach((p, j) => { if (!p.alive) { still[j] = 0; return } assert.ok(Math.abs(p.pos[0]) < w.size[0] / 2 && Math.abs(p.pos[2]) < w.size[1] / 2 && p.pos[1] > -0.01, `出界 ${p.pos}`); still[j] = Math.hypot(p.vel[0], p.vel[2]) < 0.05 ? still[j] + 1 : 0; worst = Math.max(worst, still[j]) })
   }
   const kills = s.players.reduce((q, p) => q + p.kills, 0)
@@ -243,6 +289,12 @@ test('老城的碰撞和画面对得上：海面没有空气墙，栏杆缝能�
   for (let z = -8.5; z < 13; z += 3) for (const o of [-0.4, 0, 0.4]) for (const t of [0, 0.35]) assert.ok(act(-12.6, 4.29, z + o, -Math.PI / 2 + t, 110, hop).p[0] > -10.6, `敞廊的栏杆翻不出去 ${z} ${o} ${t}`)
   for (const [x, y, z, yaw] of [[-16.6, 4.29, -5.5, Math.PI / 2], [-16.6, 4.29, 0.6, Math.PI / 2], [-16.6, 4.29, 9.5, Math.PI / 2], [15.4, 3.6, 3.5, Math.PI / 2], [15.4, 3.6, 0.5, Math.PI / 2]]) assert.ok(act(x, y, z, yaw, 110, hop).p[1] < y - 1, `窗洞翻不出去 ${x},${z}`)
   assert.ok(act(0, 0, 21.8, Math.PI, 200, hop).p[2] < 23, '翻进了海里')
+})
+test('港口：站在集装箱上走、跑、跳，头都不会穿进顶棚；从任何距离跳向边沿，身体都不会一下子闪开', () => {
+  const w = createWorld(MAPS.harbor), roof = 5.02
+  const act = (pos, yaw, n, f, each) => { const s = createState(3); s.phase = 'live'; const sim = createSim(w, s), a = addPlayer(s, 1, 'A'); addPlayer(s, 2, 'B'); sim.spawn(a); a.pos = [...pos]; a.vel = [0, 0, 0]; for (let i = 0; i < n; i++) { const q = [...a.pos], c = a.climb; sim.step({ 1: { seq: i + 1, buttons: f(i), yaw, pitch: 0 } }); each(a, q, c) } }
+  for (let k = 0; k < 8; k++) for (const b of [0, BTN.SPRINT]) act([-8.68, 3.64, -19.7], k * Math.PI / 4, 160, (i) => (i > 20 ? BTN.FWD | b : 0) | (i % 40 < 6 ? BTN.JUMP : 0), (a) => { if (a.pos[1] > 3.3 && a.pos[2] > -22.9 && a.pos[2] < -16.4) assert.ok(a.pos[1] + eyeHeight(a) < roof, `头穿进了顶棚 ${a.pos}`) })
+  for (let k = 0; k < 300; k++) { const q = w.spawns[k % w.spawns.length]; act([q.x, q.y, q.z], k * 0.83, 260, (i) => BTN.FWD | BTN.SPRINT | ((i * 7 + k * 13) % 61 < 9 ? BTN.JUMP : 0), (a, q, c) => { if (!c && !a.climb) assert.ok(Math.hypot(a.pos[0] - q[0], a.pos[2] - q[2]) < 0.25, `闪了一下 ${q} ${a.pos}`) }) }
 })
 test('翻过栏杆、窗台、矮墙之后，不管落在哪里都走得出来，也出不了地图', () => {
   for (const [id, map] of Object.entries(MAPS)) {

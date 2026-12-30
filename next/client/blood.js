@@ -12,7 +12,7 @@ const PHONE = globalThis.matchMedia?.('(pointer: coarse)').matches
 export const MARKS = PHONE ? 72 : 160, DROPS = PHONE ? 60 : 170, SPRAYS = 32
 const STAY = PHONE ? 16 : 32, G = 9.8
 /* 不同材质上的样子：soak 渗进去多少（干得快、不反光），run 往下流得多远 */
-const SKIN = { metal: [0, 1], wood: [0.55, 0.45], cloth: [1, 0.15], plaster: [0.3, 0.85], stone: [0.25, 0.7], brick: [0.45, 0.6], concrete: [0.35, 0.75], snow: [1, 0.1], ice: [0, 0.9] }
+const SKIN = { metal: [0, 1], wood: [0.55, 0.45], cloth: [1, 0.15], plaster: [0.3, 0.85], stone: [0.25, 0.7], brick: [0.45, 0.6], concrete: [0.35, 0.75], snow: [1, 0.1], ice: [0, 0.9], rock: [0.35, 0.65] }
 
 /* 查找表：世界按一米一格分块（每 32 米、高 4 米循环一次），每格记最多 8 块血迹的编号；后面是每块血迹的位置、方向和时间 */
 const W = 128, CELLS = 32 * 32 * 4, BASE = CELLS * 2, ROWS = BASE / W + Math.ceil(MARKS * 4 / W)

@@ -12,10 +12,10 @@ export const BTN = {
 export const MATCH = {
   firstTo: 30,                            // 死斗：先拿到这么多击杀的人赢；时间到了就是击杀最多的人
   timeSec: 300,
-  respawn: 1.9,                           // 看完倒地和击杀者的镜头
-  skip: 0.8,                              // 过了这么久，重新按开火或跳跃就立刻重生
+  respawn: 3,                             // 阵亡后自动复活；够看完倒地，再从击杀者眼里看一会儿
+  skip: 0.5,                              // 过了这么久，重新按开火或跳跃就立刻复活
   pick: 12,                               // 阵亡后挑枪最多多等这么久
-  invuln: 1.0,
+  invuln: 1.0,                            // 复活后的无敌时间，一开火就结束；真人和 AI 一样
   countdown: CFG.match.countdown,
 }
 
@@ -37,7 +37,7 @@ export const MOVE = {
   gravity: 17.5,
   jumpV: 5.9,
   stepH: CFG.player.stepH,
-  walk: 0.5,
+  walk: 0.55,            // 静步：没有脚步声，见 noise.js
   crouch: 0.45,
   adsMul: 0.76,
   landSlow: 0.55,        // 落地瞬间保留的速度比例，避免无代价连跳
@@ -45,16 +45,22 @@ export const MOVE = {
 }
 
 /* 奔跑、冲刺、滑铲、攀爬，手感参照使命召唤：奔跑时枪放低，要先抬起来才能开火；
- * 冲刺更快、枪竖起来，只能维持几秒；滑铲中可以开火和开镜，能用跳跃打断并带着速度跳出去；
+ * 冲刺比奔跑快四分之一、枪竖起来，只能维持几秒，脚步也最响；滑铲中可以开火和开镜，能用跳跃打断并带着速度跳出去，冲刺接滑铲滑得最远；
  * 跳起来够到边沿就双手撑上去，过程中不能用枪。 */
 export const RUN = {
-  sprint: 1.2, dash: 1.36, dashT: 2.4, dashBack: 0.5,      // 速度倍率；冲刺能维持的秒数，松开后每秒恢复的比例
+  sprint: 1.15, dash: 1.45, dashT: 2.6, dashBack: 0.5, max: 8.4,      // 速度倍率；步枪冲刺能维持的秒数，松开后每秒恢复的比例；再轻的枪也跑不过 max
   accel: 34,
   raise: { sidearm: 0.13, smg: 0.12, shotgun: 0.2, rifle: 0.22, sniper: 0.27, heavy: 0.32, melee: 0.1 }, raiseDash: 0.09,      // 从奔跑到能开火
   again: 0.22,                                            // 开火后隔这么久才能重新跑起来
   land: 0.8,
 }
-export const SLIDE = { speed: 1.5, need: 0.95, time: 0.8, glide: 0.2, drag: 6.4, end: 2.6, steer: 5, rest: 0.4, rate: 11, jump: 8.2 }
+/* 手里东西的分量：tire 是冲刺时体力掉多快，heft 是起步、停步、转向有多利落。最高速度在各枪的 speed 里：
+ * 机枪最慢，然后是狙击枪，再是霰弹枪、步枪、冲锋枪，手枪最轻，收起枪拿刀跑得最快 */
+export const WEIGHT = {
+  heavy: { tire: 1.45, heft: 0.76 }, sniper: { tire: 1.2, heft: 0.88 }, shotgun: { tire: 1.05, heft: 0.96 }, rifle: { tire: 1, heft: 1 },
+  smg: { tire: 0.88, heft: 1.05 }, sidearm: { tire: 0.8, heft: 1.1 }, melee: { tire: 0.72, heft: 1.15 }, item: { tire: 0.8, heft: 1.1 },
+}
+export const SLIDE = { speed: 1.42, dash: 1.62, need: 1.04, time: 0.8, glide: 0.2, drag: 6.4, end: 2.6, steer: 5, rest: 0.4, rate: 11, jump: 8.2 }      // speed、dash：从奔跑、从冲刺滑出去的速度；need：至少跑这么快才滑得起来
 export const CLIMB = { reach: 2.0, min: 0.55, near: 0.2, over: 0.42, base: 0.26, per: 0.19, out: 2.6 }
 export const HOP = { far: 1.9, tuck: 1.0, side: [0, 0.15, -0.15, 0.3, -0.3, 0.45, -0.45], per: 0.12, out: 3.2 }      // 翻过栏杆、窗台：far 是最远翻多深，tuck 是缩起身子要的净空，side 是瞄偏了左右挪多少
 
