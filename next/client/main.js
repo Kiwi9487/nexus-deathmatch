@@ -350,7 +350,7 @@ function contacts(list, eye) {
   const N = U.nxChars.value; N.forEach((v) => { v.w = 0 })
   list.map((c) => ({ c, d: c.root.position.distanceToSquared(eye) })).sort((a, b) => a.d - b.d).slice(0, N.length).forEach(({ c }, i) => { const p = c.dead ? c.P.pel.p : c.root.position; N[i].set(p.x, p.y - (c.dead ? 0.12 : 0), p.z, 1) })
 }
-const V3 = new THREE.Vector3(), FACE = new THREE.Vector3()
+const NECK = 0.2, V3 = new THREE.Vector3(), FACE = new THREE.Vector3()
 const mid = (p, t) => (!p.prev ? { ...p } : { ...p, pos: [lerp(p.prev.x, p.pos[0], t), lerp(p.prev.y, p.pos[1], t), lerp(p.prev.z, p.pos[2], t)], crouch: lerp(p.prev.crouch, p.crouch, t), ads: lerp(p.prev.ads, p.ads, t), low: lerp(p.prev.low, p.low, t), climb: p.climb && { ...p.climb, t: p.climb.t - (1 - t) / 64 }, yaw: p.prev.yaw + wrap(p.yaw - p.prev.yaw) * t, pitch: lerp(p.prev.pitch, p.pitch, t), recP: lerp(p.prev.recP, p.recP, t), recY: lerp(p.prev.recY, p.recY, t) })
 /* 自己换弹、举枪时的机械声，由手部动作在碰到零件的那一刻触发 */
 const CUE = { magout: ['magout', 0.55], magin: ['magin', 0.7], tap: ['gear', 0.5], bolt: ['bolt', 0.5], slide1: ['drop', 0.5], pump: ['pump', 0.5, 1.15], shell: ['shell', 0.6] }
@@ -400,10 +400,14 @@ function battle(dt, over) {
     camS.cool += dt; if (camS.cool > 0.18) { if (camS.heat > 4 && me.alive && !over.show && m.ads < 0.5 && (camS.puff = (camS.puff || 0) - dt) <= 0) { camS.puff = 0.045; const q = new THREE.Vector3(); vm.muzzle(cam, stage.vcam, q); fx.wisp(q, amb(m.pos), Math.min(1, (camS.heat - 4) / 3)) } camS.heat -= dt * 3.5 }
   }
   for (const k of vm.cues.splice(0)) { const [n, g, r = 1] = CUE[k]; audio.part(n, gunOf(ses.me).id, { gain: g, rate: r }) }
-  // 自己的身体：低头能看见腿，影子投在地上。身体略微后移，不挡视线
-  const feet = clamp(-cam.rotation.x, 0, 1.4), back = 0.17 + feet * 0.12, casters = []
+  // 自己的身体：低头能看见胸前和腿，影子投在地上。蹲下、奔跑时上身会前倾，所以按脖子的位置摆：脖子始终在眼睛后面一点，胸口不会挡到眼前
+  const feet = clamp(-look.pitch, 0, 1.4), casters = [], own = camS.own ||= { b: 0.2, r: 0 }
   body.root.visible = me.alive || body.dead; if (body.dead) casters.push(body.root)
-  if (me.alive) { body.update({ ...m, yaw: look.yaw, pitch: look.pitch, pos: [m.pos[0] + Math.sin(look.yaw) * back, m.pos[1] + camS.step, m.pos[2] + Math.cos(look.yaw) * back] }, dt, time); casters.push(body.root) }
+  if (me.alive) { 
+    const sy = Math.sin(look.yaw), cy = Math.cos(look.yaw)
+    body.update({ ...m, yaw: look.yaw, pitch: Math.max(look.pitch, -0.45), pos: [m.pos[0] + sy * own.b - cy * own.r, m.pos[1] + camS.step, m.pos[2] + cy * own.b + sy * own.r] }, dt, time); casters.push(body.root)
+    const n = body.rig.by.Neck.p; own.b = damp(own.b, clamp(NECK + feet * 0.05 + n.z, 0.1, 0.6), 22, dt); own.r = damp(own.r, clamp(-n.x, -0.2, 0.2), 22, dt)
+  }
   // 敌人
   const show = foe && model(cam)
   ses.state.players.forEach((p, i) => {
