@@ -15,7 +15,7 @@ body.duel #stance { bottom: calc(var(--b) + 5.1rem); }
 body:has(#board:not([hidden])) #r5 :is(.deal, .cd, .spot, .cap), body.open #r5 :is(.deal, .cd, .spot, .cap) { visibility: hidden; }
 #hud.dead #r5 .cap { visibility: hidden; }
 /* 触屏：没有拾取、买枪和丢下；1v1 也没有队友可以喊话 */
-body.touch.duel .b5:not([data-btn=chat]) { display: none !important; } body.touch.duel.solo .b5 { display: none !important; }
+body.touch.duel .b5[data-btn=arms], body.touch.duel:not(.lift) .b5[data-btn=use], body.touch.duel.solo .b5[data-btn=chat] { display: none !important; }
 body.touch.duel #stance { bottom: calc(max(.7rem, env(safe-area-inset-bottom)) + 3.4rem); }
 @media (max-height: 520px) { #r5 .deal { top: 50%; gap: .5rem; padding: .6rem 0 .7rem; } #r5 .deal .gi { height: 3rem; } #r5 .deal figure + figure .gi { height: 2rem; } #r5 .cd { font-size: 4.4rem; top: 36%; } #r5 .deal div { gap: 2.2rem; } #r5 .deal b { font-size: 1.25rem; } }
 @media (max-width: 740px) { body.duel #r5 .score { grid-template-columns: 4.4rem 2.6rem 7rem 2.6rem 4.4rem; } body.duel #r5 .pips.solo i { width: 4rem; } body.duel #r5 .pips i { width: 2.1rem; } }

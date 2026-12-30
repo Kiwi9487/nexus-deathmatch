@@ -25,7 +25,7 @@ window.SCREENS = (() => {
     制作名单: () => { n.ui.credits() },
     设置: async (hit) => { n.ui.close(); n.ui.settings('menu'); await settle(); for (const t of [...document.querySelectorAll('#panel [data-do^="page:"], #panel [data-do^="tab:"]')].map((b) => b.dataset.do)) { document.querySelector(`#panel [data-do="${t}"]`)?.click(); await settle(); hit('设置 ' + t.split(':')[1]) } n.ui.close() },
     选枪: () => { n.ui.menu(); n.ui.arsenal('menu') },
-    战斗: () => { n.ui.close(); n.start(); step(10); for (const p of n.ses.state.players.slice(1)) p.name = 'MarcoPolo_1999'; const S = n.ses.state; if (S.phase !== 'live' && !S.rd) S.phase = 'live'; n.ui.kill('MarcoPolo_1999', 'NightHawk', true, false, 'nx4'); n.ui.killed('MarcoPolo_1999', true, 3); step(30) },
+    战斗: () => { n.ui.close(); n.start(); step(10); for (const p of n.ses.state.players.slice(1)) p.name = 'MarcoPolo_1999'; const S = n.ses.state; if (S.phase !== 'live' && (!S.rd || S.mode === 'duel')) S.phase = 'live'; n.ui.kill('MarcoPolo_1999', 'NightHawk', true, false, 'nx4'); n.ui.killed('MarcoPolo_1999', true, 3); step(30) },
     战绩: () => { n.ui.board(true, n.ses.state, n.ses.me, n.five) },
     暂停: () => { n.ui.board(false, n.ses.state, n.ses.me, n.five); n.ui.paused() },
     退出确认: () => { n.ui.leave() },

@@ -92,10 +92,17 @@ export function createPair(sim, nav, layout, team, level = 'normal', seed = 5) {
     if (j.k === 'follow') { const h = human(); if (h && (!j.at || D2(j.at, h.pos) > 2)) { j.at = [...h.pos]; j.goal = near1([h.pos[0] + Math.sin(h.yaw) * 2, h.pos[1], h.pos[2] + Math.cos(h.yaw) * 2]); j.yaw = h.yaw; j.key++ } }
     j.there = !!j.here && D2(p.pos, j.goal) < 1.5; return j
   }
-  /* 真人队友用圆盘喊的话。总共就两个人，都会照做，只是反应快慢不同 */
+  /* 听不听由他自己判断：正占着点、残血还叫他冲、占领区开着却叫他后撤，这种话水平越高越不照做；合理的话偶尔也会没听进去 */
+  function agrees(p, k) {
+    const z = rd.zone, hurt = p.hp < 40, alone = mates().length < 2, losing = z && (z.by === 1 - team || (z.team === 1 - team && z.k > 0)), mine = z && sim.rules.inZone(p), end = z || state.timeLeft < 8
+    const silly = { follow: mine || losing, hold: losing, back: end, go: hurt && foes().length >= mates().length, help: mine && z.k > 0, wait: end || alone }[k]
+    return rand(r) < (silly ? 0.45 * (1 - S.plan) + 0.04 : 0.8 + S.plan * 0.15)
+  }
+  /* 真人队友用圆盘喊的话 */
   function listen(h, k, spot) {
     const p = bots()[0]; if (!p || state.phase === 'after') return; const slow = R(0.4, 1.1) * (1.6 - S.plan * 0.6), go = (f) => { later(slow, () => { if (p.alive) f() }); later(slow + R(0.1, 0.5), () => reply(p, 'roger')) }
     if (k === 'enemy') { if (spot) tips = [{ pos: [...spot], t: now }]; return void (rand(r) < 0.5 && later(slow, () => reply(p, 'roger'))) }
+    if (['follow', 'hold', 'back', 'go', 'help', 'wait'].includes(k) && !agrees(p, k)) return void (rand(r) < 0.75 && later(slow, () => reply(p, 'no')))
     order = rd.order[team] = ['follow', 'hold'].includes(k) ? { k, by: h.id } : null; const foe = known(6)[0]?.pos
     if (k === 'follow') return go(() => set(p, 'follow', [...h.pos], { run: true, told: true }))
     if (k === 'hold') return go(() => set(p, 'stay', near1(spot || h.pos), { look: foe || foeHome(), run: true, told: true, until: 14 }))
@@ -114,6 +121,14 @@ export function createPair(sim, nav, layout, team, level = 'normal', seed = 5) {
   const echo = (p, c) => { const q = intel[c.who]; if (!q || now - q.t > 2) intel[c.who] = { ...q, pos: [...c.pos], t: now, soft: true, by: p.id, said: rand(r) < S.plan * 0.6 ? now : q?.said } }
   const seen = (age) => Object.entries(intel).filter(([, i]) => now - i.t < age).map(([id, i]) => ({ id: +id, pos: i.pos, age: now - i.t }))
   const news = (p, f) => { for (const id in intel) { const i = intel[id]; if (i.said && now - i.said < 2 && i.by !== p.id && ears[p.id + ':' + id] !== i.said) { ears[p.id + ':' + id] = i.said; f({ id: +id, pos: i.pos, fell: i.fell }) } } }
+  /* 地上的枪：大家的枪都一样，手里的快没子弹了才去捡，挑近的、还有子弹的 */
+  const total = (p, k) => (p.load[k] ? (k === p.cur ? p.mag : p.mags[k]) + (p.spare?.[k] ?? 99) : 0)
+  function worth(p, g) { const w = WEAPONS[g.gun], n = g.mag + (g.spare ?? 0); return p.load[w.slot] && total(p, w.slot) > w.mag * 0.4 || n <= total(p, w.slot) || (w.slot && total(p, 0) > 0) ? 0 : n / w.mag }
+  function loot(p, skip) {
+    if (state.phase !== 'live' || (rd.zone && sim.rules.inZone(p))) return null; let best = null, bs = 12
+    for (const g of rd.drops) { const d = D2(g.pos, p.pos); if (d < bs && g.wait <= 0 && !g.off && !skip?.(g) && Math.abs(g.pos[1] - p.pos[1]) < 2.5 && worth(p, g) && !sim.rules.wanted(p, g)) { bs = d; best = g } }
+    return best
+  }
   const none = () => null
-  return { tick, job, chase: (p, to) => !rd.zone || D2(to, heart) < 7, loot: none, worth: () => 0, seen, news, echo, spot, event, shop: none, gift: none, wish: none, talk, get plan() { return { jobs, intel } }, skill: S }
+  return { tick, job, chase: (p, to) => !rd.zone || D2(to, heart) < 7, loot, worth, seen, news, echo, spot, event, shop: none, gift: none, wish: none, talk, get plan() { return { jobs, intel } }, skill: S }
 }

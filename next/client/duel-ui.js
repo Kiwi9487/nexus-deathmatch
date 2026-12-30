@@ -39,6 +39,7 @@ export class DuelUI {
     const on = z && state.phase === 'live', who = !on ? '' : z.by === 'both' ? 'both' : z.k > 0 && z.team !== null ? (z.team === me.team ? 'us' : 'them') : ''
     set('cap', who + lang, () => { this.el.cap.hidden = !who; this.el.cap.className = 'cap ' + (who === 'both' ? (z.team === me.team ? 'us' : 'them') : who); if (who && U.bt > 0) { U.bt = 0; E.banner.hidden = true } if (who) this.el.cap.firstChild.textContent = d(who === 'us' ? 'taking' : who === 'them' ? 'losing' : 'both') }); if (who) this.el.cap.querySelector('i').style.transform = `scaleX(${Math.min(1, z.k / DUEL.hold)})`
     this._spot(on, z, who, eye, cam)
+    const near = me.alive && !buy && me.near && rd.drops.find((g) => g.uid === me.near); set('hint', near ? near.gun + lang : '', () => { E.hint.innerHTML = near ? U.key('use') + b('grab', { n: WEAPONS[near.gun].name }) : '' }); set('lift', !!near, (v) => document.body.classList.toggle('lift', v))
     const seen = eye !== me && eye.alive; set('watch', seen ? eye.id + lang : me.alive ? '' : 'x', () => { E.watch.hidden = !seen; if (seen) E.watch.innerHTML = `<span>${b('watch')}</span><b>${esc(eye.name)}</b>` })
     U._tags(us, eye, rd.bomb, cam); if ((this.n = (this.n || 0) + 1) % 3 === 0) { U._map(me, eye, state, team, marks); if (on) this._mark(U, z, who) }
     if (U.bt > 0 && (U.bt -= dt) <= 0) E.banner.hidden = true

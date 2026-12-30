@@ -1,8 +1,9 @@
-/* 单挑模式在客户端的部分。和 5v5 接口相同（main.js 只认 five），观战、名牌、快捷消息、出发区的光幕都沿用 Bomb；没有商店、炸弹和拾取。 */
+/* 单挑模式在客户端的部分。和 5v5 接口相同（main.js 只认 five），观战、名牌、快捷消息、出发区的光幕都沿用 Bomb；丢枪、捡枪也是；没有商店和炸弹。 */
 import * as THREE from 'three'
 import { DUEL } from '../core/duel.js'
 import { b } from './bomb-text.js'
 import { Bomb } from './bomb.js'
+import { BTN } from '../core/constants.js'
 import { keys } from './binds.js'
 import { d } from './duel-text.js'
 import { DuelUI } from './duel-ui.js'
@@ -19,17 +20,21 @@ export class Duel extends Bomb {
   get carrying() { return false }
   table(state, me) { return this.hud.table(state, me) }
   sense(input) {
+    if (keys.hit('use')) this.tapped |= BTN.USE; if (keys.hit('drop')) this.tapped |= BTN.DROP
     if (!this.ses.me.alive) { if (keys.hit('fire') || keys.hit('jump')) this.skip = 1; else if (keys.hit('aim')) this.skip = -1 }
     return this.ses.state.rd.size > 1 && this.chat.sense(input) ? 'look' : false
   }
-  command(c) { delete c.load; this.chat.command(c) }
+  command(c) {
+    if (keys.on('use')) c.buttons |= BTN.USE; if (keys.on('drop')) c.buttons |= BTN.DROP; c.buttons |= this.tapped; this.tapped = 0; delete c.load; this.chat.command(c)
+  }
 
-  react(e) {
+  react(e, at) {
     const { ses, ui: U, audio: A } = this, st = ses.state, me = ses.me, rd = st.rd, ui = (n, o = {}) => A.play(n, { bus: 'ui', ...o })
     switch (e.t) {
       case 'round': this._fence(); this.clear(); this.cd = 0; U.banner(b('round', { n: rd.n }), [e.swapped && d('swap'), rd.score.some((n) => n === rd.first - 1) && d('point')].filter(Boolean).join(' · '), 'us', 2.6); return true
       case 'go': ui('go', { gain: 0.6 }); return true
       case 'say': case 'reply': this.chat.react(e); return true
+      case 'drop': case 'thud': case 'take': return super.react(e, at)
       case 'zone': U.banner(d('open'), d('openH', { t: DUEL.hold }), 'amb', 3); for (const k of [0, 1, 2]) ui('beep', { gain: 0.75, rate: 0.85 + k * 0.12, delay: k * 0.14 }); return true
       case 'taking': ui('beep', { gain: 0.6, rate: e.team === me.team ? 1.5 : 0.7 }); this.tk = 0; return true
       case 'over': {
@@ -56,7 +61,7 @@ export class Duel extends Bomb {
     this.wall.children.forEach((m, i) => { const q = i * Math.PI / 2; m.rotation.y = q; m.position.set(Math.sin(q) * h, 0, Math.cos(q) * h); m.scale.set(h * 2, 1.15, 1) }); this.wall.visible = false
   }
   frame(dt, cam, fresh) {
-    const st = this.ses.state, me = this.ses.me, z = st.rd.zone; if (fresh) this._spot(cam); this._items(cam)
+    const st = this.ses.state, me = this.ses.me, z = st.rd.zone; if (fresh) this._spot(cam); this._items(cam, dt)
     if (this.gate) { const u = this.gateMat.uniforms; u.t.value += dt; u.a.value = st.phase === 'buy' ? 1 : Math.max(0, u.a.value - dt * 2.5); this.gate.visible = u.a.value > 0 }
     const on = !!z && st.phase !== 'buy', u = this.wallMat.uniforms, who = !z ? '' : z.by === 'both' ? 'both' : z.k > 0 ? (z.team === me.team ? 'us' : 'them') : ''; u.a.value = Math.max(0, Math.min(1, u.a.value + (on && st.phase === 'live' ? dt * 3 : -dt * 2))); u.t.value += dt; this.wall.visible = u.a.value > 0
     if (on) { u.c.value.setRGB(...TONE[who]); u.k.value = z.k / DUEL.hold; if (who === 'us' || who === 'them') { this.tk = (this.tk || 0) + dt; if (this.tk > 0.5 && st.phase === 'live') { this.tk = 0; this.audio.play('beep', { bus: 'ui', gain: 0.3, rate: (who === 'us' ? 1.2 : 0.7) + z.k / DUEL.hold * 0.4 }) } } }
