@@ -1,6 +1,7 @@
 /* 光照模型：阳光实时（静态阴影贴图只画一次 + 角色动态阴影），
  * 环境光来自离线路径追踪烘焙（建筑=光照贴图，道具=顶点，角色/手臂=探针网格）。 */
 import * as THREE from 'three'
+import { visible } from './perf.js'
 
 export const SUN_DIR = new THREE.Vector3(-0.6036, 0.6428, 0.4716).normalize()      // 指向太阳；换地图时原地改写
 export const IRR_SCALE = 3.0            // 与烘焙导出脚本的编码上限一致
@@ -578,7 +579,7 @@ export class Shadows {
     if (size >= 4096) {                                     // 同一份深度再画一张不带比较的，给柔影找遮挡物
       this.blk = new THREE.WebGLRenderTarget(2048, 2048, { depthBuffer: true, generateMipmaps: false }); const d = this.blk.depthTexture = new THREE.DepthTexture(2048, 2048, THREE.UnsignedIntType); d.minFilter = d.magFilter = THREE.NearestFilter; U.nxBlk.value = d
     }
-    this.over = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false })
+    this.over = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false }); this.overBone = this.over.clone()      // 带骨骼的单独用一份：同一份材质在两种网格间来回换，每次都要重新查找着色器
   }
   /* 让静态阴影贴图刚好罩住整张地图（含四周建筑），阳光斜射时也不浪费精度 */
   fit([sx, sz], [lo, hi] = [0, 10]) {
@@ -603,17 +604,20 @@ export class Shadows {
     for (const [o, m] of swapped) { o.material = m; o.visible = true }
   }
   /* 角色阴影：near 以自己为中心，far 覆盖前方一大片。roots 是要投影的角色 */
-  renderDynamic(roots, near, far) {
+  /* placed：场景里各物体的位置这一帧已经推算过，不用再算 */
+  renderDynamic(roots, near, far, placed = false) {
     U.nxDynOn.value = roots.length ? 1 : 0
     if (!roots.length) return
     const swap = []
-    for (const root of roots) root.traverse((o) => { if (o.isMesh) { swap.push([o, o.material, o.visible]); o.material = this.over; if (o.userData.shadowOnly) o.visible = true; if (o.userData.noShadow) o.visible = false } })
+    for (const r of roots) r.matrixWorldAutoUpdate = !(placed && r.parent?.isScene)
+    for (const root of roots) root.traverse((o) => { if (o.isMesh) { swap.push([o, o.material, o.visible]); o.material = o.isSkinnedMesh ? this.overBone : this.over; if (o.userData.shadowOnly) o.visible = true; if (o.userData.noShadow) o.visible = false } })
     for (const [t, c, at, mat, half] of [[this.dyn, this.dcam, near, U.nxDynMat, 3.4], [this.dyn2, this.dcam2, far, U.nxDynMat2, 15]]) {
       const h = c === this.dcam ? 14 : 40
       c.position.copy(at).addScaledVector(SUN_DIR, h); c.lookAt(at); c.updateMatrixWorld()
       mat.value.copy(viewProj(c))
-      this._draw(t, roots.filter((r) => Math.hypot(r.position.x - at.x, r.position.z - at.z) < half * 1.5 + 1), c)
+      this._draw(t, visible(roots.filter((r) => Math.hypot(r.position.x - at.x, r.position.z - at.z) < half * 1.5 + 1), c), c)
     }
+    for (const r of roots) r.matrixWorldAutoUpdate = true
     for (const [o, m, v] of swap) { o.material = m; o.visible = v }
   }
   /* 第一人称的枪和手：以 at 为中心、半径 half 米的一小块 */
@@ -621,9 +625,10 @@ export class Shadows {
     if (!this.self) { this.self = shadowTarget(1024); this.scam = sunCamera(1, 1, 3); U.nxSelfMap.value = this.self.depthTexture }
     const c = this.scam, off = []; Object.assign(c, { left: -half, right: half, top: half, bottom: -half }); c.updateProjectionMatrix()
     c.position.copy(at).addScaledVector(SUN_DIR, 1.5); c.lookAt(at); c.updateMatrixWorld(); U.nxSelfMat.value.copy(viewProj(c))
-    view.traverse((o) => { if (o.isMesh && o.visible && o.material.transparent) { o.visible = false; off.push(o) } })
-    view.overrideMaterial = this.over; this._draw(this.self, view, c); view.overrideMaterial = null
-    for (const o of off) o.visible = true
+    view.traverseVisible((o) => { if (o.isMesh) off.push([o, o.material]) })
+    for (const [o, m] of off) if (m.transparent) o.visible = false; else o.material = o.isSkinnedMesh ? this.overBone : this.over
+    this._draw(this.self, view, c)
+    for (const [o, m] of off) { o.material = m; o.visible = true }
   }
   _draw(target, scene, cam) {
     const r = this.r, prev = r.getRenderTarget(), auto = r.autoClear
