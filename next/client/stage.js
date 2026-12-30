@@ -66,7 +66,7 @@ export class Stage {
     const r = this.r
     r.info.reset()
     U.nxTime.value = time
-    this.camera.updateMatrixWorld()
+    this.camera.updateMatrixWorld(); this.map?.userData.cull?.(this.camera)
     this.shadows.renderDynamic(casters, near, far || near)
     if (this.post && (show || showView)) {
       const c = show ? this.vcam : this.camera; show?.(c); c.updateMatrixWorld(); const f = c.getWorldDirection(this._s ||= new THREE.Vector3())

@@ -304,7 +304,7 @@ const wetAt = (p) => ground(p) === 'water' || p[1] < 1.2 && puddle(p[0], p[2]) &
 const SKY = [[0, 1, 0, 3], [0.5, 0.86, 0, 1.4], [-0.5, 0.86, 0, 1.4], [0, 0.86, 0.5, 1.4], [0, 0.86, -0.5, 1.4], [0.82, 0.57, 0, 0.6], [-0.82, 0.57, 0, 0.6], [0, 0.57, 0.82, 0.6], [0, 0.57, -0.82, 0.6]]
 let skyI = 0, skyV = SKY.map(() => 1)
 function openness(p) { const d = SKY[skyI]; skyV[skyI] = Math.min(1, ses.world.raycast([p.x, p.y, p.z], d, 14).t / 13); skyI = (skyI + 1) % SKY.length; let a = 0, w = 0; SKY.forEach((q, i) => { a += skyV[i] * q[3]; w += q[3] }); return Math.min(clamp((a / w - 0.25) / 0.45, 0, 1), clamp((probes.level(p.x, p.z) - 0.25) / 0.4, 0, 1)) }      // 有些屋顶不参与碰撞，再用亮度判断
-const IMPACT = { metal: 'metal', wood: 'wood', cloth: 'wood', awning: 'wood', snow: 'hitSnow', ice: 'hitIce' }, STEP = { metal: 'stepMetal', wood: 'stepWood', snow: 'stepSnow', ice: 'stepIce' }
+const IMPACT = { metal: 'metal', wood: 'wood', cloth: 'wood', awning: 'wood', snow: 'hitSnow', ice: 'hitIce' }, STEP = { stone: 'stepStone', brick: 'stepStone', metal: 'stepMetal', wood: 'stepWood', cloth: 'stepCloth', awning: 'stepCloth', snow: 'stepSnow', ice: 'stepIce' }, LAND = { stone: 'landStone', brick: 'landStone', metal: 'landMetal', wood: 'landWood', cloth: 'landCloth', awning: 'landCloth', snow: 'landSnow' }
 /* 某处朝某个方向受到的环境光 */
 const UP = new THREE.Vector3(0, 1, 0), GLOW = Array.from({ length: 6 }, () => new THREE.Vector3())
 function glow(p, n) { probes.sample(p.x, p.z, GLOW, p.y); const [a, b, c] = [n.x * n.x, n.y * n.y, n.z * n.z], x = GLOW[n.x > 0 ? 0 : 1], y = GLOW[n.y > 0 ? 2 : 3], z = GLOW[n.z > 0 ? 4 : 5]; return ['x', 'y', 'z'].map((k) => a * x[k] + b * y[k] + c * z[k]) }
@@ -360,14 +360,14 @@ function react(e) {
     if (five.on) five.fell(who, c || camS.corpse)
   } else if (e.t === 'spawn') { if (e.id !== self.id) { rise1(e.id - 2); delete tally[e.id] } else { tally = {}; body.revive(); camS.corpse = null; ui.fallen(null); ui.blink(); audio.clear(); look.yaw = five.on ? (me.team === ses.state.rd.atk ? -Math.PI / 2 : Math.PI / 2) : me.yaw; look.pitch = 0; camS.dead = 0; camS.step = 0; hurt.wipe(true); audio.play('gear', { gain: 0.8 }); audio.play('draw', { gain: 0.6, delay: 0.1 }) } } else if (e.t === 'step') {
     if (mine && e.loud) { const n = noiseOf(e, ses.state, ses.world); loud.far = n.far; loud.t = 0.55 }
-    const m = ground(e.pos), wet = wetAt(e.pos), n = wet ? 'stepWet' : STEP[m] || 'step'
+    const m = ground(e.pos), wet = wetAt(e.pos), n = wet ? 'stepWet' : audio.has(STEP[m]) ? STEP[m] : 'step'
     if (wet && e.loud) fx.splash(e.pos, amb(e.pos), 0.35); if (weather.on) { const p = ses.state.players.find((q) => q.id === e.id); if (p) weather.step(e.id, e.pos, Math.hypot(p.vel[0], p.vel[2]) > 0.8 ? Math.atan2(-p.vel[0], -p.vel[2]) : p.yaw, e.loud) }
     // 静步和蹲走时别人听不到，自己只剩一点鞋底的声音
     const k = [1, 1.15, 1.45][e.run || 0]; say(n, e.loud ? 0.30 * k : 0.07, 1.7 * k); if (e.loud && Math.random() < 0.45 + 0.25 * (e.run || 0)) say('gear', 0.12 * k, 0.4 * k)
     if (e.loud && e.run === 2) say('cloth', 0.16, 0.3)
   } else if (e.t === 'land') {
     if (mine) vm.onLand(e.v); if (wetAt(e.pos)) { fx.splash(e.pos, amb(e.pos), 1); say('splash', 0.5, 1) }
-    const k = e.v < HARD_LAND ? 0.4 : e.v > FALL ? 1.4 : 1; say(ground(e.pos) === 'snow' ? 'landSnow' : 'land', 0.4 * k, 1.1 * k); if (ground(e.pos) === 'metal') say('stepMetal', 0.4 * k, 1.6 * k, { rate: 0.86 })
+    const k = e.v < HARD_LAND ? 0.4 : e.v > FALL ? 1.4 : 1; { const l = LAND[ground(e.pos)]; say(audio.has(l) ? l : 'land', 0.4 * k, 1.1 * k) }
   } else if (e.t === 'reload') {
     if (mine) vm.onReload(e.empty); say('cloth', 0.5, 0.8); const w = gunOf(who); if (!w.shell && !mine) { const q = from(0.9, { delay: w.reload * 0.17 }); if (q) audio.part('magout', e.gun || w.id, q) }
   } else if (e.t === 'shell') { if (mine) vm.onShell(); say('shell', 0.6, 0.95) } else if (e.t === 'magin') {

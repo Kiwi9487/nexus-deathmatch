@@ -179,7 +179,7 @@ export class Character {
     if (s.gun && !this.dead) { if (!this.root.visible || this.swapT > 0.16 || s.gun === this.gunId) { if (s.gun !== this.gunId) this.hold(s.gun) } this.swapT = s.gun === this.gunId ? Math.max(0, this.swapT - dt * 0.7) : this.swapT + dt }
     const w = this.w; if (this.L.hot) { const on = !this.dead && s.gun === this.gunId; this.glow.value = damp(this.glow.value, on ? glowOf(s) : 0, on && s.over ? 9 : 3, dt); this.rotor.step(dt, on ? s.spin : 0, s.rev); this.rotor.turn(this.guns[this.gunId].userData.whirl, this.L.whirl, dt) } else this.glow.value = this.rotor.v = 0
     if (this.dead) return this.lie(dt)
-    this.probes.sample(s.pos[0], s.pos[2], this.probe.value, s.pos[1])
+    this.probes.body(s.pos, this.probe)
     this.root.position.set(...s.pos); this._bleed(dt, s.hp >= BODY.hp && s.armor >= BODY.armor)
     this.root.rotation.set(0, s.yaw + Math.PI, 0)
     const fwd = -Math.sin(s.yaw) * s.vel[0] - Math.cos(s.yaw) * s.vel[2], right = Math.cos(s.yaw) * s.vel[0] - Math.sin(s.yaw) * s.vel[2]
@@ -414,7 +414,7 @@ export class Character {
     this.P = {}; for (const k in JOINTS) this.P[k] = { p: V(), r: 0.08 }; this.settled = false; void at; this._limp()
   }
   /* 每帧推进：停稳以后不再计算，只剩淡出 */
-  lie(dt) { this.age += dt; const live = this.rag.step(dt); if (live || !this.settled) { this._limp(); this.settled = !live; const p = this.root.position; this.probes.sample(p.x, p.z, this.probe.value, p.y) } this._bleed(dt, false) }
+  lie(dt) { this.age += dt; const live = this.rag.step(dt); if (live || !this.settled) { this._limp(); this.settled = !live; const p = this.root.position; this.probes.body([p.x, p.y, p.z], this.probe) } this._bleed(dt, false) }
   poke(at, dir, k) { this.rag.poke(at, dir, k); this.settled = false }
   _limp() {
     const R = this.rig, g = this.rag, W = (k) => Q().fromArray(g.q(k)), at = V().fromArray(g.joint('pel')), k = clamp(this.age / 0.35, 0, 1), e = k * k * (3 - 2 * k), slack = 1 - Math.exp(-this.age * 2.2)

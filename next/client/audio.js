@@ -93,11 +93,13 @@ export class Audio {
   async _bank() {
     if (this.ok || this.busy) return
     this.busy = true
-    try { await Promise.all([this._load('core'), this._load('wide'), this._load('knife')]); this.ok = true; this._track() } catch (e) { console.warn('音效载入失败', e); this.files = null }
+    try { await Promise.all([this._load('core'), this._load('wide'), this._load('knife')]); this.ok = true; this._track(); this._steps() } catch (e) { console.warn('音效载入失败', e); this.files = null }
     if (!this.ok) this.busy = false; else Promise.all([this._load('amb'), this._load('far')]).then(() => { this.bedsOk = true; this._ambience() }).catch((e) => console.warn('环境声载入失败', e)).finally(() => { this.busy = false })
   }
+  /* 各种地面的脚步；载入失败就先用 core 里的旧录音 */
+  async _steps() { try { await this._load('steps', await fetchAsset('snd/steps.json', 'json')) } catch (e) { console.warn('脚步音轨载入失败', e); if (this.files) this.files.steps = null } }
   /* 提前把文件取回来，点开始时只剩解码 */
-  prefetch() { this.files ||= { index: fetchAsset('snd/index.json', 'json') }; for (const k of ['core', 'wide', 'knife', 'amb', 'far']) (this.files[k] ||= fetchAsset('snd/' + k + '.mp3')).catch(() => {}); this.files.index.catch(() => {}); return this.files }
+  prefetch() { this.files ||= { index: fetchAsset('snd/index.json', 'json') }; for (const k of ['core', 'wide', 'knife', 'steps', 'amb', 'far']) (this.files[k] ||= fetchAsset('snd/' + k + '.mp3')).catch(() => {}); this.files.index.catch(() => {}); return this.files }
   /* 解码一条音轨并按索引切开。各浏览器解 mp3 时开头补的空白不一样长，用音轨开头的定位脉冲对齐 */
   async _load(name, own = null) {
     const F = this.prefetch(), [idx, bytes] = await Promise.all([own ? { [name]: own } : F.index, F[name]]), c = this.ctx, all = await new Promise((ok, no) => { const p = c.decodeAudioData(bytes.slice(0), ok, no); p?.catch?.(no) })
@@ -213,6 +215,9 @@ export class Audio {
     g.cancelScheduledValues(t); g.setTargetAtTime(ace ? 0.3 : 0.42, t, 0.008); g.setTargetAtTime(1, t + (ace ? ace.at(-1) + 0.3 : 0.16), ace ? 0.35 : 0.16)
   }
   ace() { this.play('ace_heavy', { bus: 'ui', gain: 1.25, hall: 0.16, fixed: true }) }
+  has(name) { return !!this.buf[name] }
+  /* 同一种声音不连着放同一个录音 */
+  _pick(name, n) { const o = this.last ||= {}; let i = Math.random() * n | 0; if (n > 2 && i === o[name]) i = (i + 1 + (Math.random() * (n - 1) | 0)) % n; return o[name] = i }
   /* pos 省略 = 自己发出的声音（不做定位） */
   play(name, { pos = null, gain = 1, rate = 1, wet = 0, hall = 0, bus = 'sfx', muffle = 0, delay = 0, fixed = false } = {}) {
     if (!this.ok || this.ctx.state !== 'running' || this.stuck > 1) return
@@ -220,7 +225,7 @@ export class Audio {
     const loud = gain * (pos && this.at ? 2.2 / (2.2 + 0.95 * Math.max(0, Math.hypot(pos[0] - this.at[0], pos[1] - this.at[1], pos[2] - this.at[2]) - 2.2)) : 1)
     if (bus !== 'ui' && (loud < FAINT || !this._room(loud))) return
     const s = c.createBufferSource(), g = c.createGain(); let out = g
-    s.buffer = l[Math.random() * l.length | 0]; s.playbackRate.value = rate * (fixed ? 1 : rnd(0.97, 1.03)); g.gain.value = gain; s.connect(g)
+    s.buffer = l[this._pick(name, l.length)]; s.playbackRate.value = rate * (fixed ? 1 : rnd(0.97, 1.03)); g.gain.value = gain; s.connect(g)
     if (pos && this.at && !muffle) { const d = Math.hypot(pos[0] - this.at[0], pos[2] - this.at[2]); if (d > 8) muffle = 19000 / (1 + (d - 8) / 14) }      // 空气会吃掉远处的高音
     if (muffle) { const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = muffle; out.connect(f); out = f }
     if (wet) { const w = c.createGain(); w.gain.value = wet; out.connect(w).connect(this.send) }

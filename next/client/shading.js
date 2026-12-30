@@ -107,7 +107,7 @@ varying vec3 nxIrrV;
 varying vec2 nxLm; uniform sampler2D nxLmMap;
 #endif
 #ifdef NX_PROBE
-uniform vec3 nxProbe[6]; uniform vec4 nxStage[3]; uniform vec3 nxStageC[3];
+uniform vec3 nxProbe[6]; uniform vec4 nxProbeAt; uniform vec3 nxProbeG; uniform vec4 nxStage[3]; uniform vec3 nxStageC[3];
 #endif
 #ifdef NX_AO
 varying float nxAo;
@@ -161,18 +161,30 @@ float nxSunVis(vec3 n, float ndl){
   #endif
   return v;
 }
+#ifdef NX_PROBE
+/* 六个方向的环境光。同一个人身上也有明暗：朝门口、朝亮墙那一侧亮（nxProbeG 是明暗每米变多少），贴近地面朝下的面被自己挡住 */
+vec3 nxCube(vec3 n){
+  vec3 q = n * n;
+  vec3 e = q.x * (n.x > 0.0 ? nxProbe[0] : nxProbe[1]) + q.y * (n.y > 0.0 ? nxProbe[2] : nxProbe[3]) + q.z * (n.z > 0.0 ? nxProbe[4] : nxProbe[5]);
+  vec3 d = nxP - nxProbeAt.xyz; return e * mix(1.0, clamp(1.0 + dot(d, nxProbeG), 0.45, 1.7) * (1.0 - 0.55 * smoothstep(-0.55, -1.0, d.y) * smoothstep(0.35, -0.6, n.y)), nxProbeAt.w);
+}
+#endif
 vec3 nxAmbient(vec3 n){
   #if defined(NX_LIGHTMAP)
   vec3 e = texture2D(nxLmMap, nxLm).rgb; e *= e * ${IRR_SCALE.toFixed(1)};
   #elif defined(NX_VERTEX_IRR)
   vec3 e = max(nxIrrV, vec3(0.0));
   #elif defined(NX_PROBE)
-  vec3 q = n * n;
-  vec3 e = q.x * (n.x > 0.0 ? nxProbe[0] : nxProbe[1]) + q.y * (n.y > 0.0 ? nxProbe[2] : nxProbe[3]) + q.z * (n.z > 0.0 ? nxProbe[4] : nxProbe[5]);
+  vec3 e = nxCube(n);
   #else
   vec3 e = vec3(0.4);
   #endif
-  return e * nxAmb;
+  #ifdef NX_PROBE
+  const float up = 1.2;      // 人多补一点：站在拱廊、门洞里也要看得出五官和装备，不是一团黑
+  #else
+  const float up = 0.5;
+  #endif
+  return e * nxAmb * (1.0 + up * exp(-9.0 * dot(e, vec3(0.3, 0.55, 0.15))));      // 烘焙只算了有限几次反弹，最暗的角落补回后面那些次
 }
 #ifndef NX_PROBE
 float nxContact(){
@@ -300,13 +312,17 @@ vec3 nxRoom = vec3(0.0);
 const DIR = THREE.ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
   `getDirectionalLightInfo( directionalLight, directLight );
-   directLight.color *= nxSunVis(nxGN, dot(nxGN, nxSunW));`)
+   directLight.color *= nxSunVis(nxGN, dot(nxGN, nxSunW));
+   #ifdef NX_SURF      // 阳光擦着墙照过来时，砖缝和石头的坑洼里照不进光
+   { float o = clamp(dot(nxWN, nxGN), 0.0, 1.0); directLight.color *= clamp(max(dot(nxWN, nxSunW), 0.0) * 1.15 + 2.0 * o * o - 1.0, 0.0, 1.0); }
+   #endif`)
 
 const MAPS = `
 #if defined( RE_IndirectDiffuse )
   vec3 nxE = nxAmbient(nxWN);
   #ifdef NX_AO      // 多重采样时，三角形边缘的插值会跑到范围外；负数开方在显卡上是无效值，远处的人会冒白点
-  nxE *= mix(vec3(1.0), vec3(pow(clamp(nxAo, 0.004, 1.0), NX_AOK)), 0.92);
+  float nxO = mix(1.0, pow(clamp(nxAo, 0.004, 1.0), NX_AOK), 0.92);
+  { vec3 a = material.diffuseColor; nxE *= max(vec3(nxO), ((nxO * (2.0404 * a - 0.3324) + (0.6417 - 4.7951 * a)) * nxO + (2.7552 * a + 0.6903)) * nxO); }      // 光在褶皱里来回反弹：浅色衣服和皮肤的缝里不会死黑，还带着自己的颜色
   #endif
   #ifndef NX_PROBE
   // 烘焙只存了几何法线的结果，用细节法线把凹凸感补回来
@@ -317,6 +333,18 @@ const MAPS = `
 #if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
   float nxOcc = clamp(dot(nxE, vec3(0.3, 0.5, 0.2)) * NX_SPEC, 0.02, 1.0);
   vec3 nxR = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );
+  #ifdef NX_PROBE
+  { // 越粗糙的面越该反射身边的环境，不是全景图里的天空：按反射方向取这里的环境光，屋里的人和枪才不会泛着室外的天光
+    vec3 l = nxCube(inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix)) * nxAmb; float o = 1.0;
+    #ifdef NX_AO
+    o = nxO;
+    #endif
+    nxOcc = clamp(dot(mix(nxE, l * o, 0.6), vec3(0.3, 0.5, 0.2)) * NX_SPEC, 0.02, 1.0); nxR = mix(nxR, l * o * 1.2 / nxOcc, 0.75 * smoothstep(0.3, 0.85, material.roughness));
+  }
+  #endif
+  #ifdef NX_SURF      // 粗糙的面映出的是身边的墙和地，不是远处的天，背阴处才不会整片发蓝
+  nxR = mix(nxR, nxE * 1.2 / nxOcc, 0.6 * smoothstep(0.4, 0.85, material.roughness));
+  #endif
   #ifdef NX_GORE
   nxR = mix(nxR, vec3(dot(nxR, vec3(0.3, 0.55, 0.15))) * vec3(1.0, 0.93, 0.92), nxGoreK * 0.85);      // 血面上映出的天光不带蓝，否则整滩发紫
   #endif
@@ -470,10 +498,12 @@ export const HAZE = `
 `
 
 /* 给标准材质装上样板的光照。mode: 'lightmap' | 'vertex' | 'probe' */
+const NOAT = { value: new THREE.Vector4() }, NOGRAD = { value: new THREE.Vector3() }
 export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null, rimK = 1, spec = 2.4, solo = false, surface = false, wet = false, glass = false, sway = false, ssr = 0, ao = 0, body = '', slab = -1, bay = false, wound = null, gore = false, gone = null, extra = null } = {}) {
   mat.defines = { ...mat.defines, NX_TAPS: taps, NX_SPEC: spec.toFixed(2), [{ lightmap: 'NX_LIGHTMAP', vertex: 'NX_VERTEX_IRR', probe: 'NX_PROBE' }[mode]]: '' }
   if (rim) mat.defines.NX_RIM = ''
   if (wet) mat.defines.NX_WET = ''
+  if (surface && mode !== 'probe') mat.defines.NX_SURF = ''
   if (slab >= 0) mat.defines.NX_SLAB = slab
   if (bay) mat.defines.NX_BAY = ''
   if (wet && ssr) mat.defines.NX_SSR = ''
@@ -487,7 +517,7 @@ export function patch(mat, mode, { taps = 1, lm = null, probe = null, rim = null
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U)
     if (lm) s.uniforms.nxLmMap = { value: lm }
-    if (probe) s.uniforms.nxProbe = probe
+    if (probe) { s.uniforms.nxProbe = probe; s.uniforms.nxProbeAt = probe.at || NOAT; s.uniforms.nxProbeG = probe.grad || NOGRAD }
     if (rim) s.uniforms.nxRim = rim
     if (extra) Object.assign(s.uniforms, extra.uniforms)
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>' + PARS_V).replace('#include <project_vertex>', SWAY + '#include <project_vertex>' + MAIN_V)
@@ -612,7 +642,14 @@ export class Probes {
     this.d = new Float32Array(bytes.length)
     for (let i = 0; i < bytes.length; i++) { const v = bytes[i] / 255; this.d[i] = v * v * IRR_SCALE }
     const l = []; for (let i = 0; i < this.d.length; i += 18) { let v = 0; for (let k = 0; k < 18; k += 3) v += this.d[i + k] * 0.3 + this.d[i + k + 1] * 0.55 + this.d[i + k + 2] * 0.15; if (v > 0.05) l.push(v / 6) }
+    this.lum = new Float32Array(this.d.length / 18); for (let i = 0; i < this.lum.length; i++) { let v = 0; for (let k = 0; k < 18; k += 3) v += this.d[i * 18 + k] * 0.3 + this.d[i * 18 + k + 1] * 0.55 + this.d[i * 18 + k + 2] * 0.15; this.lum[i] = v / 6 }
     this.mid = l.sort((a, b) => a - b)[l.length >> 1] || 1
+  }
+  /* 站在这里的人用的整套环境光：六个方向，加上明暗往哪边变 */
+  body(pos, u) {
+    this.sample(pos[0], pos[2], u.value, pos[1]); u.at.value.set(pos[0], pos[1] + 1, pos[2], 1)
+    const W = this.w, H = this.h, o = this.up && pos[1] > (this.cut ? 1e9 : this.split + 0.5) ? this.up / 18 : 0, L = this.lum, at = (x, z) => { const gx = Math.min(W - 1.001, Math.max(0, x + W / 2 - 0.5)), gy = Math.min(H - 1.001, Math.max(0, H / 2 - 0.5 - z)), a = gx | 0, b = gy | 0, f = gx - a, g = gy - b, i = o + b * W + a; return (L[i] * (1 - f) + L[i + 1] * f) * (1 - g) + (L[i + W] * (1 - f) + L[i + W + 1] * f) * g }
+    const x = pos[0], z = pos[2], l = at(x - 0.6, z), r = at(x + 0.6, z), n = at(x, z - 0.6), s = at(x, z + 0.6), m = Math.max(0.02, (l + r + n + s) / 4), k = (d) => Math.max(-0.9, Math.min(0.9, d / 1.2 / m)); u.grad.value.set(k(r - l), 0, k(s - n))
   }
   sample(x, z, out, y = 0) {
     const W = this.w, H = this.h, gx = Math.min(W - 1.001, Math.max(0, x + W / 2 - 0.5)), gy = Math.min(H - 1.001, Math.max(0, H / 2 - 0.5 - z))
@@ -624,4 +661,4 @@ export class Probes {
     }
   }
 }
-export const probeUniform = () => ({ value: Array.from({ length: 6 }, () => new THREE.Vector3(0.4, 0.4, 0.4)) })
+export const probeUniform = () => ({ value: Array.from({ length: 6 }, () => new THREE.Vector3(0.4, 0.4, 0.4)), at: { value: new THREE.Vector4() }, grad: { value: new THREE.Vector3() } })
