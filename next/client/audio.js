@@ -93,13 +93,13 @@ export class Audio {
   async _bank() {
     if (this.ok || this.busy) return
     this.busy = true
-    try { await Promise.all([this._load('core'), this._load('wide'), this._load('knife'), this._load('feel')]); this.ok = true; this._track(); this._steps() } catch (e) { console.warn('音效载入失败', e); this.files = null }
+    try { await Promise.all([this._load('core'), this._load('wide'), this._load('knife'), this._load('feel'), this._load('inspect')]); this.ok = true; this._track(); this._steps() } catch (e) { console.warn('音效载入失败', e); this.files = null }
     if (!this.ok) this.busy = false; else Promise.all([this._load('amb'), this._load('far')]).then(() => { this.bedsOk = true; this._ambience() }).catch((e) => console.warn('环境声载入失败', e)).finally(() => { this.busy = false })
   }
   /* 各种地面的脚步；载入失败就先用 core 里的旧录音 */
   async _steps() { try { await this._load('steps', await fetchAsset('snd/steps.json', 'json')) } catch (e) { console.warn('脚步音轨载入失败', e); if (this.files) this.files.steps = null } }
   /* 提前把文件取回来，点开始时只剩解码 */
-  prefetch() { this.files ||= { index: fetchAsset('snd/index.json', 'json') }; for (const k of ['core', 'wide', 'knife', 'feel', 'steps', 'amb', 'far']) (this.files[k] ||= fetchAsset('snd/' + k + '.mp3')).catch(() => {}); this.files.index.catch(() => {}); return this.files }
+  prefetch() { this.files ||= { index: fetchAsset('snd/index.json', 'json') }; for (const k of ['core', 'wide', 'knife', 'feel', 'inspect', 'steps', 'amb', 'far']) (this.files[k] ||= fetchAsset('snd/' + k + '.mp3')).catch(() => {}); this.files.index.catch(() => {}); return this.files }
   /* 解码一条音轨并按索引切开。各浏览器解 mp3 时开头补的空白不一样长，用音轨开头的定位脉冲对齐 */
   async _load(name, own = null) {
     const F = this.prefetch(), [idx, bytes] = await Promise.all([own ? { [name]: own } : F.index, F[name]]), c = this.ctx, all = await new Promise((ok, no) => { const p = c.decodeAudioData(bytes.slice(0), ok, no); p?.catch?.(no) })

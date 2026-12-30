@@ -178,7 +178,7 @@ export class ViewModel {
   onJump() { this.land.v -= 0.22; this.kickP.v -= 0.35 }
   onSlide() { this.land.v -= 0.35; this.kickR.v -= 1.6; this.kickP.v += 0.5 }
   onLand(v) { this.land.v -= clamp(v, 2, 8) * 0.075 }
-  startInspect() { if (!this.inspect && (this.L.knife || this.insp.start(this.id))) this.inspect = 0.001 }
+  startInspect() { if (!this.dashing && !this.inspect && (this.L.knife || this.insp.start(this.id))) this.inspect = 0.001 }
 
   /* 选枪页的展示台：只画枪，跟着面板里那块空位走，可以拖着转 */
   show(id, rect, spin, cam, sun, light, dt) {
@@ -221,7 +221,9 @@ export class ViewModel {
     e[0] += this.kickP.x * 0.75 + this.swayY.x * 0.9 * lerp(1, 0.35, a) + this.land.x * 1.2 + Math.sin(this.bob * 2) * 0.005 * b
     e[1] += this.kickY.x * 0.6 + this.swayX.x * lerp(1, 0.35, a) + Math.cos(this.bob) * 0.008 * b
     e[2] += this.kickR.x * 0.8 + this.swayX.x * 0.8 * free - this.strafe.x * 0.045 * free + s.crouch * -0.05 * free
-    const rn = this.run * (L.pistol ? 0.5 : 1); p.y += this.air.x * free - rn * 0.012; p.x -= rn * 0.012; e[0] += this.air.x * 1.4 * free - rn * 0.055; e[1] += rn * 0.10; e[2] += rn * 0.07
+    // 边跑边检视：放下奔跑时抱枪的姿势，把枪端在眼前看，只留下步子带来的起伏；冲刺和滑铲时不能检视
+    this.dashing = s.run === 2 || s.slide > 0; const calm = this.calm = damp(this.calm || 0, this.inspect > 0 && !this.dashing ? 1 : 0, 9, dt)
+    const rn = this.run * (1 - calm) * (L.pistol ? 0.5 : 1); p.y += this.air.x * free - rn * 0.012; p.x -= rn * 0.012; e[0] += this.air.x * 1.4 * free - rn * 0.055; e[1] += rn * 0.10; e[2] += rn * 0.07
     p.x += this.swayX.x * 0.10 * free; p.y += this.swayY.x * 0.08 * free
     // 机枪转起来以后整把枪细细地抖，转得越快越密；过热时枪口垂下来，等它凉
     if (L.whirl) { const v = this.rotor.v * lerp(1, 0.45, a), j = (Math.sin(time * 211) + Math.sin(time * 157 + 1)) * 0.5, i = (Math.sin(time * 183 + 2) + Math.sin(time * 241)) * 0.5; p.x += j * 0.0007 * v; p.y += i * 0.0008 * v; e[2] += j * 0.0045 * v; e[0] += i * 0.0025 * v; this.hang = damp(this.hang || 0, s.over > 0.25 ? 1 : 0, 6, dt); e[0] -= this.hang * 0.09 * free; p.y -= this.hang * 0.016 * free; e[2] += this.hang * 0.10 * free }
@@ -229,7 +231,7 @@ export class ViewModel {
     // 奔跑：枪斜抱在胸前；冲刺：右手把枪竖起来，左手空出来摆臂；滑铲：枪身侧倾，人往后仰。low 由规则推进，枪抬起来的那一刻正好能开火
     const low = s.climb ? 0 : s.low || 0, far = 1 - Math.exp(-dt * 26); this.lo += (ease(clamp(low, 0, 1)) - this.lo) * far; this.up += (ease(clamp(low - 1, 0, 1)) - this.up) * far; this.sld = damp(this.sld, s.slide ? 1 : 0, s.slide ? 14 : 8, dt)
     const ru = this.lo * (1 - this.up), da = this.up, ph = this.bob, B = this.bobA * (0.4 + 0.6 * opt.bob), rl = s.reloadT > 0 ? 0.35 : 1
-    { const g = this.gait.step(w.cls, dt, ru * rl, da * rl, ph, this.bobA * (0.35 + 0.65 * opt.bob), (s.dash ?? RUN.dashT) / RUN.dashT, s.run || 0); p.x += g[0] * free; p.y += g[1] * free; p.z += g[2] * free; e[0] += g[3] * free; e[1] += g[4] * free; e[2] += g[5] * free }      // 见 gait.js
+    { const g = this.gait.step(w.cls, dt, ru * rl, da * rl, ph, this.bobA * (0.35 + 0.65 * opt.bob), (s.dash ?? RUN.dashT) / RUN.dashT, s.run || 0, calm); p.x += g[0] * free; p.y += g[1] * free; p.z += g[2] * free; e[0] += g[3] * free; e[1] += g[4] * free; e[2] += g[5] * free }      // 见 gait.js
     if (this.sld > 0.002) { const k = this.sld * free, j = (Math.sin(time * 71) + Math.sin(time * 97 + 1)) * 0.5; p.x -= k * 0.022; p.y += k * (0.012 + j * 0.0011); p.z += k * 0.02; e[0] += k * (0.05 + j * 0.004); e[1] += k * 0.05; e[2] += k * -0.24 }
     { const d = this.duck.x - s.crouch, v = this.duck.v; p.y += (d * 0.05 - clamp(v, -6, 6) * 0.0022) * free; e[0] += clamp(v, -6, 6) * 0.006 * free }
 
@@ -347,7 +349,7 @@ export class ViewModel {
       }
     }
     // 检视
-    if (this.inspect > 0 && (s.ads > 0 || s.reloadT > 0 || s.equipT > 0 || s.gun !== this.id || s.climb || low > 0.05)) this.inspect = 0
+    if (this.inspect > 0 && (s.ads > 0 || s.reloadT > 0 || s.equipT > 0 || s.gun !== this.id || s.climb || this.dashing)) this.inspect = 0
     if (!(this.inspect > 0)) this.insp.stop()
     this.insp.body(this, s, dt, p, e)
     const M = this.gun.matrix.compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(e[0], e[1], e[2], 'YXZ')), V(1, 1, 1))
@@ -453,13 +455,13 @@ export class ViewModel {
   _blade(s, dt, time, a, camera) {
     const w = this.w, g = s.swing, T = w.equip, u = s.equipT > 0 && !this.sw ? clamp(1 - s.equipT / T, 0, 1) : 1, B = this.bobA * opt.bob, ph = this.bob, low = s.climb ? 0 : clamp(s.low || 0, 0, 2) / 2
     let K = FP.rest, spin = 0, open = 0, lift = 0
-    this.lo += (low - this.lo) * (1 - Math.exp(-dt * 16)); this.up = this.sld = 0
+    this.dashing = s.run === 2 || s.slide > 0; this.lo += ((this.inspect > 0 && !this.dashing ? low * 0.12 : low) - this.lo) * (1 - Math.exp(-dt * 16)); this.up = this.sld = 0
     if (this.lo > 0.002) { const k = this.lo, j = Math.sin(ph) * B; K = mix(K, FP.run, k); K.p.x += j * 0.018 * k; K.p.y += Math.sin(ph * 2 + 0.6) * 0.016 * B * k; K.p.z += j * 0.060 * k; K.x[2] -= j * 0.085 * k; K.x[1] += Math.max(0, j) * 0.05 * k }
     if (u < 1) { const t = u * 0.45, r = out3(lin(t, 0.04, 0.34)); K = sample(FP.draw, t); spin = -(1 - r) * 3.7; open = 1 - seg(t, 0.18, 0.34) }
     if (this.inspect > 0) {
       this.inspect += dt; const t = this.inspect, h = lin(t, 1.50, 1.98); K = sample(FP.inspect, t); spin = -h * Math.PI * 2; lift = h * (1 - h) * 4 * 0.20; open = seg(t, 1.40, 1.52) * (1 - seg(t, 1.90, 2.02))
       if (t - dt < 1.96 && t >= 1.96) { this.kickP.v -= 0.5; this.land.v -= 0.06; this.cues.push('catch') }
-      if (t > INSPECT || g || u < 1 || s.climb || low > 0.1) this.inspect = 0
+      if (t > INSPECT || g || u < 1 || s.climb || this.dashing) this.inspect = 0
     }
     if (g) {                                       // 新的一下从手现在的位置起手，连着挥也不会跳回原位
       if (this.gn !== g.n) { this.gn = g.n; this.from = this.pose || K }

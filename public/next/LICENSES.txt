@@ -161,6 +161,9 @@ THE SOFTWARE.
    - Impacts, footsteps, cloth, metal, bells, water: Kenney (https://www.kenney.nl), rubberduck, Ben Burnes (Abstraction), lavender.pet collection,
      Warfork team, Freesound recordists in the Stargate DAW pack (minorr, pjhedman, curesforbrokenhearts, sorinious-genious),
      via https://github.com/robj1925/free-sfx-library
+   - Weapon inspection (snd/inspect.mp3): every latch, cylinder, slide, bolt, lever, stock and shell is a recording of a real firearm from the
+     Free Firearm Sound Library above; glove, twirl and palm layers from lavender.pet, Kenney, and from OpenGameArt the fantasy weapons and
+     apparel library (leather) and action sounds (metal rubs), from the two collections linked here
    - Knife: lavender.pet collection (whooshes, kitchen knives), Kenney, Warfork team, and from OpenGameArt the medieval weapon textures
      and wet bone breaks, from the two collections linked here
    - From OpenGameArt: MedicineStorm (weapon impacts), Thimras (park ambiences, metal footsteps on concrete), Zane Little Music

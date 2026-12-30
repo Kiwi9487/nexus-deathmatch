@@ -18,14 +18,14 @@ const HEFT = { sidearm: [520, 30], smg: [430, 26], shotgun: [330, 21], rifle: [3
 
 export class Gait {
   constructor() { this.s = [0, 0, 0, 0, 0, 0]; this.v = [0, 0, 0, 0, 0, 0]; this.wind = 0; this.breath = 0; this.out = [0, 0, 0, 0, 0, 0]; this.one = 0; this.was = 0 }
-  /* ru 奔跑、da 冲刺各占几成；ph 步子的相位，每 π 是一步；B 摆动的强弱；dash 剩多少体力 0 到 1 */
-  step(cls, dt, ru, da, ph, B, dash, run) {
+  /* ru 奔跑、da 冲刺各占几成；calm 是边跑边检视的程度，枪端稳、起伏收小；ph 步子的相位，每 π 是一步；B 摆动的强弱；dash 剩多少体力 0 到 1 */
+  step(cls, dt, ru, da, ph, B, dash, run, calm = 0) {
     const C = CARRY[cls] || CARRY.rifle, [k, c] = HEFT[cls] || HEFT.rifle, o = this.out, sw = Math.sin(ph), A = C.amp * B
-    for (let i = 0; i < 6; i++) o[i] = C.run[i] * ru + C.dash[i] * da
+    for (let i = 0; i < 6; i++) o[i] = C.run[i] * ru * (1 - calm) + C.dash[i] * da
     this.one = C.one * da
     // 一步里的起伏：脚落地时猛地一沉，随后慢慢抬起来（不是匀称的正弦），左右脚略有轻重
     const u = ((ph / Math.PI) % 1 + 1) % 1, foot = Math.exp(-u * 5.5) * Math.sin(Math.min(1, u * 2.2) * Math.PI) * 1.9, rise = Math.sin(u * Math.PI), side = Math.floor(ph / Math.PI) & 1 ? 1 : 0.82
-    const r = ru * A, d = da * A, solo = this.one, pump = sw * d
+    const r = ru * A * (1 - calm * 0.45), d = da * A, solo = this.one, pump = sw * d
     const to = [
       sw * (0.016 * r + lerp(0.030, 0.016, solo) * d), (rise * 0.012 - foot * 0.016 * side) * r + (rise * 0.026 - foot * 0.030 * side) * d, rise * 0.008 * r + pump * lerp(0.010, 0.050, solo),
       (rise * 0.030 - foot * 0.055 * side) * r + (rise * 0.050 - foot * 0.085 * side) * d + pump * 0.07 * solo, sw * (0.050 * r + 0.085 * d), sw * (0.060 * r + lerp(0.120, 0.075, solo) * d),
