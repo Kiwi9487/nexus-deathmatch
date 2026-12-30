@@ -377,8 +377,8 @@ function react(e) {
     if (mine && e.loud) { const n = noiseOf(e, ses.state, ses.world); loud.far = n.far; loud.t = 0.55 }
     const m = ground(e.pos), wet = wetAt(e.pos), n = wet ? 'stepWet' : audio.has(STEP[m]) ? STEP[m] : 'step'
     if (wet && e.loud) fx.splash(e.pos, amb(e.pos), 0.35); if (weather.on) { const p = ses.state.players.find((q) => q.id === e.id); if (p) weather.step(e.id, e.pos, Math.hypot(p.vel[0], p.vel[2]) > 0.8 ? Math.atan2(-p.vel[0], -p.vel[2]) : p.yaw, e.loud) }
-    // 静步和蹲走时别人听不到，自己只剩一点鞋底的声音
-    const k = [1, 1.15, 1.45][e.run || 0]; say(n, e.loud ? 0.30 * k : 0.07, 1.7 * k); if (e.loud && Math.random() < 0.45 + 0.25 * (e.run || 0)) say('gear', 0.12 * k, 0.4 * k)
+    // 静步和蹲走没有脚步声，别人听不到，自己也听不到
+    const k = [1, 1.15, 1.45][e.run || 0]; if (e.loud) say(n, 0.30 * k, 1.7 * k); if (e.loud && Math.random() < 0.45 + 0.25 * (e.run || 0)) say('gear', 0.12 * k, 0.4 * k)
     if (e.loud && e.run === 2) say('cloth', 0.16, 0.3)
   } else if (e.t === 'land') {
     if (mine) vm.onLand(e.v); if (wetAt(e.pos)) { fx.splash(e.pos, amb(e.pos), 1); say('splash', 0.5, 1) }
