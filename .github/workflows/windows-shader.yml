@@ -1,5 +1,5 @@
 name: windows-shader-check
-on: { push: { branches: ['claude/project-thread-e32o6s'] } }
+on: { push: { branches: ['claude/project-thread-e32o6s', 'claude/project-thread-mfxew6'] } }
 permissions: { contents: read }
 jobs:
   d3d11:

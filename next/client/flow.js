@@ -22,7 +22,7 @@ export class Flow {
     const S = TILE * CELL, y = [this._corner(a, b), this._corner(a + 1, b), this._corner(a, b + 1), this._corner(a + 1, b + 1)], edge = Math.max(...y) - Math.min(...y) > 0.05      // 正好跨着台阶的边，就逐格去量
     for (let j = b * TILE; j < (b + 1) * TILE; j++) for (let i = a * TILE; i < (a + 1) * TILE; i++) {
       const wx = this.x + (i + 0.5) * CELL, wz = this.z + (j + 0.5) * CELL, k = i + j * N, u = (i - a * TILE + 0.5) / TILE, v = (j - b * TILE + 0.5) / TILE, l = edge ? this._level(wx, wz) : (y[0] * (1 - u) + y[1] * u) * (1 - v) + (y[2] * (1 - u) + y[3] * u) * v
-      this.g[k] = (l < -DROP ? VOID : l > (this.wick ? RISE : 0.12) ? WALL : l * (this.wick ? 40 : 1000)) + noise(wx * 1.9, wz * 1.9) * 2.6 + noise(wx * 5.3 + 9, wz * 5.3) * 1.7 + noise(wx * 14, wz * 14 + 7) * (this.wick ? 1.6 : 0.5)
+      this.g[k] = (l < -DROP ? VOID : l > (this.wick ? RISE : 0.12) ? WALL : l * (this.wick ? 9 : 1000)) + noise(wx * 1.9, wz * 1.9) * 2.6 + noise(wx * 5.3 + 9, wz * 5.3) * 1.7 + noise(wx * 14, wz * 14 + 7) * (this.wick ? 1.6 : 0.5)
       if (l < this.deep && l >= -DROP) this.deep = l
       this.c[k] = 0.80 * (1 + 0.60 * noise(wx * 8 + 3, wz * 8) + 0.30 * noise(wx * 23, wz * 23 + 5))
     }

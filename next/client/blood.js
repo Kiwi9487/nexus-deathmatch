@@ -142,7 +142,7 @@ export class Blood {
   _note(q) {
     const i = MARKS + this.pools.indexOf(q), born = q.t0, stay = q.end === Infinity ? 1e5 : (q.end - born)
     this.data.image.data.set([q.o.x, q.o.y, q.o.z, born, 1 / SPAN, 0, 0, stay, 0, 0, -1 / SPAN, 1, 16 + i - MARKS, q.dry ?? 1e9, q.soak, q.snow], (GORE_BASE + i * 4) * 4)
-    const low = q.low = Math.min(0, q.f.deep), up = q.snow ? RISE : 0.13; this._put(i, { o: V(q.o.x, q.o.y + (low + up) / 2, q.o.z), end: q.end, size: 9, r: V(SPAN / 2, (up - low) / 2, SPAN / 2) })
+    const low = q.low = Math.min(0, q.f.deep), up = q.snow ? RISE : 0.13, down = low - 0.13; this._put(i, { o: V(q.o.x, q.o.y + (down + up) / 2, q.o.z), end: q.end, size: 9, r: V(SPAN / 2, (up - down) / 2, SPAN / 2) })
   }
   _slot(q) { const s = this.pools.indexOf(q); return [(s & 7) * N, GORE_ROWS + (s >> 3) * N] }
   _open(b, at) {
