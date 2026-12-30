@@ -9,7 +9,7 @@ const L = ['brick', 'stuccoA', 'stuccoB', 'stuccoC', 'office', 'tower', 'flats',
 const SIZE = { broad: [7, 7], cypress: [3, 9], umbrella: [13, 7.5], fir: [7, 14], bush: [5, 3] }      // 树的宽和高（米）
 const id = (n) => L.indexOf(n) + '.0'
 /* 每张图的空气：k 远处发白的快慢，far 融进天边的距离 */
-const AIR = { harbor: [0.72, 1600], oldtown: [0.58, 2000] }
+const AIR = { harbor: [0.72, 1600], oldtown: [0.58, 2000], yard: [0.9, 1500] }
 export const hasVista = (map) => map in AIR
 
 /* 拼在一起的小图拆成贴图数组，每层能各自无缝重复 */
