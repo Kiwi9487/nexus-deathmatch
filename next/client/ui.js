@@ -191,8 +191,8 @@ export class UI {
     const rel = me.reloadT > 0, low = !rel && me.alive && w.mag && me.mag <= Math.min(5, w.mag * 0.25)
     set('note', me.over && w.heat ? 3 : rel ? 1 : low ? 2 : 0, (v) => { E.note.hidden = !v; $('span', E.note).textContent = v === 3 ? s('hot') : v === 1 ? s('reloading') : s('low'); $('.r', E.note).hidden = v !== 1 }); if (rel) $('.r i', E.note).style.transform = `scaleX(${w.shell ? (me.mag + 1 - me.reloadT / w.shell.each) / w.mag : 1 - me.reloadT / w.reload})`
     // 准星：间隙就是真实散布
-    const show = me.alive && settings.showCross && (view.ads < 0.5 || (opt.xAds && !w.scope)); set('xs', show, (v) => { E.cross.style.display = v ? '' : 'none' })
-    const sc = me.alive && w.scope && view.ads > 0.72 ? w.scope : 0; set('sc', sc, (v) => { E.scope.hidden = !v; E.scope.className = 's' + v })
+    const by = view.by || me, sight = gunOf(by), show = by.alive && settings.showCross && (view.ads < 0.5 || (opt.xAds && !sight.scope)); set('xs', show, (v) => { E.cross.style.display = v ? '' : 'none' })
+    const sc = by.alive && sight.scope && view.ads > 0.72 ? sight.scope : 0; set('sc', sc, (v) => { E.scope.hidden = !v; E.scope.className = 's' + v })
     if (show) {
       const g = Math.round(Math.min(90, view.gap)); set('g', g + this.rev, () => drawCross(E.cross, g))
     }
@@ -225,8 +225,9 @@ export class UI {
   /* 开局倒数：顺便看一眼操作 */
   ready(n) { this.big(String(n), s('wait'), touchy() ? `<p>${s('touchTip')}</p>` : `<dl>${this._keys(this._bound())}</dl>`) }
   /* 阵亡面板：被谁、用什么枪击倒，对方剩多少血，这条命里互相打了多少伤害 */
-  fallen(k, q, how, can) {
-    this.el.picks.classList.toggle('can', !!can)
+  /* can：可以按键立即复活了；left：还有几秒自动复活 */
+  fallen(k, q, how, can, left = 0) {
+    this.el.picks.classList.toggle('can', !!can); { const n = Math.max(1, Math.ceil(left)), e = $('.again i', this.el.picks); if (e && e.textContent !== String(n)) e.textContent = n }
     this._set('fall', k ? [k.id, how.lost, Math.ceil(k.hp), Math.ceil(k.armor), settings.lang].join() : '', () => {
       const e = this.el.fall, first = e.hidden; e.hidden = !k; this.el.hud.classList.toggle('dead', !!k); if (!k) return
       const line = (n, d) => (n ? `<b>${Math.round(d)}</b><span>${s('hitsN', { n })}</span>` : '<b>0</b>')
@@ -243,7 +244,7 @@ export class UI {
   }
   _load() {
     const key = (a, or) => (touchy() ? '' : `<kbd>${keyName(binds[a].find(Boolean) || or, settings.lang)}</kbd>`)
-    this.el.picks.innerHTML = `<button class="swap" data-do="swap">${prefs.loadout.map((g) => `<i>${icon(g)}<b>${WEAPONS[g].name}</b><small>${s(WEAPONS[g].cls)}</small></i>`).join('')}<em>${key('arms', 'KeyB')}${s('swapGun')}</em></button><p class="again">${key('fire', 'Space')}${s('again')}</p>`
+    this.el.picks.innerHTML = `<button class="swap" data-do="swap">${prefs.loadout.map((g) => `<i>${icon(g)}<b>${WEAPONS[g].name}</b><small>${s(WEAPONS[g].cls)}</small></i>`).join('')}<em>${key('arms', 'KeyB')}${s('swapGun')}</em></button><p class="again">${key('fire', 'Space')}${s('again')}<i></i></p>`
   }
   /* 鼠标锁定时自己画的光标：动了鼠标才出现 */
   point(dx, dy) {
@@ -254,6 +255,8 @@ export class UI {
   aimed() { return !!this.vc && !!document.elementFromPoint(this.vc.x, this.vc.y)?.closest('.swap') }
   /* 正要换枪：最近两秒半里指过换枪按钮，先不自动重生 */
   busy() { return performance.now() - (this.moved || -9999) < 2500 }
+  /* 压暗整个画面，0 到 1 */
+  dim(k) { k = Math.round(k * 50) / 50; if (k === (this.dk || 0)) return; this.dk = k; const e = this.el.blink; e.style.animation = 'none'; e.style.opacity = k * 0.92 }
   /* 重生：从黑里睁开眼 */
   blink() { const e = this.el.blink; e.style.animation = 'none'; e.getBoundingClientRect(); e.style.animation = 'blink .38s ease-out' }
   fps(v) { this.el.fps.hidden = !settings.showFps; this.el.fps.textContent = v + ' FPS' }

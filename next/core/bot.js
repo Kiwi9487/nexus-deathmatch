@@ -1,7 +1,7 @@
 /* AI 只产生输入指令，和真人走同一条通道；换成联机玩家时模拟代码不用改。
  * 分成四层：感官（senses.js，注意到了什么）、眼睛（gaze.js，往哪看）、手（hand.js，鼠标怎么动）、这里（脑子和脚：判断、走位、开火）。
  * 各档位不只是枪法不同：反应、视野、听力、急停、压枪、会不会查角落、会不会停下来听、什么时候换弹，都像那个水平的真人。 */
-import { AIM, BTN, DT } from './constants.js'
+import { AIM, BTN, DT, MATCH } from './constants.js'
 import { weave } from './crowd.js'
 import { createGaze, flat, toward } from './gaze.js'
 import { createHand } from './hand.js'
@@ -65,7 +65,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
   const hand = createHand(r, level, brain ? 1 : lerp(1.4, 2.8, L.comp)), gaze = createGaze(W, nav, r, L, self)
   const senses = createSenses(sim, r, level, { enemy: (q) => enemy(q), me })
   let seq = 0, path = [], goal = null, repath = 0, lostT = 9, last = null, foe = null, shade = null, gone = false, aimHead = false, tip = null, plan = null, plans = {}, play = null, soft = false, load = null, on = false, engaged = 0
-  let burst = 0, pause = 0, side = 1, sideT = 0, yaw = 0, pitch = 0, wasAlive = false, stuck = 0, jump = 0, held = 0, hide = null, hideT = 0, camp = 0, stopping = true, duck = false, slowT = 0, tap = 0, hp = 100, slip = 0, quick = false, task = 0, shopT = 0, still = 0
+  let burst = 0, pause = 0, side = 1, sideT = 0, yaw = 0, pitch = 0, wasAlive = false, rise = 1, stuck = 0, jump = 0, held = 0, hide = null, hideT = 0, camp = 0, stopping = true, duck = false, slowT = 0, tap = 0, hp = 100, slip = 0, quick = false, task = 0, shopT = 0, still = 0
   let act = 0, actT = 3, panic = false, hold = 0, hopT = 4, eyesT = 0, toy = 0, toyT = 0, shopped = false, again = 0, lean = 0, turnT = 0, stab = false
   let listen = 0, doubtT = 0, rock = null, mind = 0, prize = null, prizeT = 0, passed = {}, useT = 0, facing = null, sideKey = 0
   /* 每个人偏好的走线：一张平滑的随机起伏 */
@@ -126,7 +126,7 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
   function think() {
     const p = me(), s = sim.state
     seq++
-    if (!p?.alive) { wasAlive = false; return { seq, buttons: seq & 1 ? BTN.JUMP : 0, yaw, pitch } }
+    if (!p?.alive) { if (wasAlive) rise = R(0.9, 3.4); wasAlive = false; return { seq, buttons: p && MATCH.respawn - p.respawnT > rise && seq & 1 ? BTN.JUMP : 0, yaw, pitch } }      // 和真人一样，有人急着复活，有人等满时间
     if (!wasAlive) { wasAlive = true; reset(p) }
     yaw = p.yaw; pitch = p.pitch                               // 压住的后坐力会并进视角，以模拟里的为准
     const w = gunOf(p), [rMin, rMax] = w.reach || REACH[w.cls], vy = yaw + p.recY * RAD, vp = pitch + p.recP * RAD
