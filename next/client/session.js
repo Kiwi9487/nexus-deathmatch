@@ -5,14 +5,14 @@ import { createWorld } from '../core/world.js'
 import { createNav } from '../core/nav.js'
 import { createBot, crowdOf } from '../core/bot.js'
 import { addPlayer, createSim, createState } from '../core/sim.js'
-import { withKnife } from '../core/weapons.js'
+import { WEAPONS, withKnife } from '../core/weapons.js'
 import { tell } from '../core/noise.js'
 import { NAKED, RULES, setupRounds } from '../core/rounds.js'
 import { createTeam } from '../core/tactics.js'
 import { RAD, wrap } from '../core/math.js'
 
 /* 接回旧存档：那时还没有刀，也没有这些新字段 */
-const renew = (p) => { p.load = withKnife(p.load); p.mags = [p.mags[0] || 0, p.mags[1] || 0, 0]; p.last ??= p.cur ? 0 : 1; for (const k of ['spin', 'rev', 'heat', 'over']) p[k] ??= 0; p.hot ??= null }
+const renew = (p) => { p.load = withKnife(p.load); p.mags = [p.mags[0] || 0, p.mags[1] || 0, 0]; p.spare ||= p.load.map((g) => WEAPONS[g]?.spare || 0); p.last ??= p.cur ? 0 : 1; for (const k of ['spin', 'rev', 'heat', 'over']) p[k] ??= 0; p.hot ??= null }
 
 export class LocalSession {
   setMap(layout) { this.layout = layout; this.world = createWorld(layout); this.nav = createNav(this.world); this.events = [] }

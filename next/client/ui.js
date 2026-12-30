@@ -44,7 +44,7 @@ export class UI {
         <div id="stance"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.4L12 18.5v-13L7.4 9.5z"/></svg><i></i><i></i><i></i><i></i><span></span><u><b></b></u></div>
         <div id="vital"><b></b><span></span><div class="bar"><div class="hp"><u></u><i></i></div><div class="ar"><i></i></div></div></div>
         <div id="ammo"><small></small><b></b><span></span><em><i></i></em><div class="slots"></div></div>
-        <div id="note" hidden><span></span><div class="r"><i></i></div></div>
+        <div id="note" hidden></div>
         <div id="feed"></div><div id="kill">${BADGE}<p></p></div><div id="big" hidden></div><div id="down"><div id="fall" hidden></div><div id="picks" hidden></div></div><div id="vcur" hidden></div><div id="blink"></div><div id="fps" hidden></div><div id="board" hidden></div>
       </div>
       <div id="menu" class="layer" hidden></div><div id="panel" class="layer" hidden></div><div id="ask" class="layer" data-do="no" hidden></div>
@@ -130,7 +130,7 @@ export class UI {
     const g = this.shown ||= prefs.loadout[0], w = WEAPONS[g], st = s('st'), d = w.dmg[0], n = w.pellets > 1 ? `×${w.pellets}` : '', rate = 1 / w.interval, load = w.shell ? w.shell.start + w.shell.each * w.mag : w.reload
     const dead = from === 'pause' && !this.el.picks.hidden      // 阵亡时打开：选完直接重生
     const card = (k) => { const on = prefs.loadout.includes(k); return `<button data-do="pick:${k}" class="${on ? 'on' : ''}${k === g ? ' cur' : ''}" aria-pressed="${on}">${icon(k)}<b>${WEAPONS[k].name}</b></button>` }
-    const bars = [[st[0], `${d[1]}${n}`, d[1] * w.pellets / 260], [st[1], `${d[2]}${n}`, d[2] * w.pellets / 300], [st[2], rate.toFixed(rate < 5 ? 1 : 0) + s('perS'), rate / 14], [st[3], w.mag, Math.sqrt(w.mag / 100)], [st[4], load.toFixed(1) + s('sec'), 1 - load / 5.5], [st[5], w.speed.toFixed(1) + s('mps'), (w.speed - 4) / 1.8]]
+    const bars = [[st[0], `${d[1]}${n}`, d[1] * w.pellets / 260], [st[1], `${d[2]}${n}`, d[2] * w.pellets / 300], [st[2], rate.toFixed(rate < 5 ? 1 : 0) + s('perS'), rate / 14], [st[3], `${w.mag} / ${w.spare}`, Math.sqrt(w.mag / 100)], [st[4], load.toFixed(1) + s('sec'), 1 - load / 5.5], [st[5], w.speed.toFixed(1) + s('mps'), (w.speed - 4) / 1.8]]
     const about = `<h2>${w.name}</h2><p>${s(w.cls)}</p><p>${s('gun')[g]}</p><dl>${bars.map(([a, b, k]) => `<div><dt>${a}</dt><dd>${b}</dd><i style="--k:${Math.max(0.04, Math.min(1, k)).toFixed(3)}"></i></div>`).join('')}</dl>`
     if (!fresh && $('#arsenal', this.el.panel)) {       // 只换选中状态和右侧资料，列表不重建，不会闪
       this.el.panel.querySelectorAll('[data-do^=pick]').forEach((b) => { const k = b.dataset.do.slice(5), on = prefs.loadout.includes(k); b.classList.toggle('on', on); b.classList.toggle('cur', k === g); b.setAttribute('aria-pressed', on) })
@@ -182,15 +182,15 @@ export class UI {
     set('mn', [place, !me.kills, settings.lang].join(), () => { $('.me small', E.top).textContent = s('place', { n: place }); E.top.classList.toggle('lead', place === 1 && me.kills > 0); $('small', E.clock).textContent = s('first', { n: MATCH.firstTo }) }); set('fn', top.name, (v) => { $('.foe small', E.top).textContent = v })
     const t = Math.ceil(state.timeLeft); set('t', t, (v) => { $('b', E.clock).textContent = `${v / 60 | 0}:${String(v % 60).padStart(2, '0')}` })
     set('hp', Math.ceil(me.hp), (v) => { $('b', E.vital).textContent = v; for (const e of E.vital.querySelectorAll('.hp i, .hp u')) e.style.transform = `scaleX(${v / BODY.hp})`; E.vital.classList.toggle('low', v <= 35) }); set('ar', Math.ceil(me.armor), (v) => { $('span', E.vital).textContent = v || ''; $('.ar i', E.vital).style.transform = `scaleX(${v / BODY.armor})` })
-    set('mag', me.gun + me.mag, () => { const v = me.mag; $('b', E.ammo).textContent = w.mag ? v : ''; $('span', E.ammo).textContent = w.mag ? '/ ' + w.mag : ''; E.ammo.classList.toggle('bare', !w.mag); if (!w.mag) return E.ammo.classList.remove('low', 'empty'); E.ammo.classList.toggle('low', v <= w.mag * 0.28 && v > 0); E.ammo.classList.toggle('empty', !v) })
+    const spare = me.spare[me.cur] || 0; set('mag', [me.gun, me.mag, spare].join(), () => { const v = me.mag; $('b', E.ammo).textContent = w.mag ? v : ''; $('span', E.ammo).textContent = w.mag ? '/ ' + spare : ''; E.ammo.classList.toggle('bare', !w.mag); if (!w.mag) return E.ammo.classList.remove('low', 'empty'); E.ammo.classList.toggle('low', v <= w.mag * 0.28 && v > 0); E.ammo.classList.toggle('empty', !v); E.ammo.classList.toggle('spent', !spare) })
     const bag = state.rd?.bomb.st === 'held' && state.rd.bomb.id === me.id; set('gun', me.load + me.gun + bag, () => { $('small', E.ammo).textContent = w.mag || w.light ? w.name : ''; $('.slots', E.ammo).innerHTML = [...me.load, bag && 'c4'].map((g, i) => !g ? '' : `<i class="${i === me.cur ? 'on' : ''}"><kbd>${i + 1}</kbd>${g === 'c4' ? BAG : icon(g)}</i>`).join('') })
     // 声音格：现在的动静能传多远（见 core/noise.js），静步时写明；旁边的细条是冲刺的体力
     const mv = Math.hypot(me.vel[0], me.vel[2]) > 0.6 && me.ground, hush = mv && !view.loud && !me.run, lv = !me.alive ? 0 : view.loud ? 1 + (view.loud > 18) + (view.loud > 24) + (view.loud > 31) : 0
     set('nl', (hush ? 'h' : mv || lv ? 'm' : '') + lv, () => { E.stance.className = [mv || lv ? 'on' : '', hush ? 'hush' : '', 'n' + lv].join(' '); $('span', E.stance).textContent = hush ? s('hush') : '' })
     const wind = Math.round((me.dash ?? RUN.dashT) / RUN.dashT * 50) / 50; set('wd', wind, (v) => { E.stance.classList.toggle('tired', v < 1); $('u b', E.stance).style.transform = `scaleX(${v})`; $('u', E.stance).classList.toggle('low', v < 0.25) })
     const hot = w.heat ? Math.round((me.over ? me.over / w.heat.lock : me.heat) * 50) / 50 : 0; set('ht', [hot, !!me.over].join(), () => { const h = $('em', E.ammo); h.className = me.over ? 'over' : hot > w.heat?.warn ? 'warm' : ''; h.style.visibility = hot ? '' : 'hidden'; $('i', h).style.transform = `scaleX(${hot})` })
-    const rel = me.reloadT > 0, low = !rel && me.alive && w.mag && me.mag <= Math.min(5, w.mag * 0.25)
-    set('note', me.over && w.heat ? 3 : rel ? 1 : low ? 2 : 0, (v) => { E.note.hidden = !v; $('span', E.note).textContent = v === 3 ? s('hot') : v === 1 ? s('reloading') : s('low'); $('.r', E.note).hidden = v !== 1 }); if (rel) $('.r i', E.note).style.transform = `scaleX(${w.shell ? (me.mag + 1 - me.reloadT / w.shell.each) / w.mag : 1 - me.reloadT / w.reload})`
+    const low = !(me.reloadT > 0) && me.alive && w.mag && me.mag <= Math.min(5, w.mag * 0.25)
+    set('note', me.over && w.heat ? 'hot' : !low ? '' : me.mag || spare ? 'low' : 'dry', (v) => { E.note.hidden = !v; E.note.textContent = v && s(v) })
     // 准星：间隙就是真实散布
     const by = view.by || me, sight = gunOf(by), show = by.alive && settings.showCross && (view.ads < 0.5 || (opt.xAds && !sight.scope)); set('xs', show, (v) => { E.cross.style.display = v ? '' : 'none' })
     const sc = by.alive && sight.scope && view.ads > 0.72 ? sight.scope : 0; set('sc', sc, (v) => { E.scope.hidden = !v; E.scope.className = 's' + v })

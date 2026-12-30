@@ -43,7 +43,7 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
   const siteAt = (pos) => { for (const k in box) { const b = box[k]; if (pos[0] >= b[0] && pos[0] <= b[2] && pos[2] >= b[1] && pos[2] <= b[3]) return k } return null }
   const near = (p, pos, r) => Math.hypot(p.pos[0] - pos[0], p.pos[2] - pos[2]) < r && Math.abs(p.pos[1] - pos[1]) < 1.3
 
-  function strip(p) { p.load = withKnife(NAKED); p.mags = [0, WEAPONS.p9.mag, 0]; p.armor = 0; p.cur = 1 }
+  function strip(p) { p.load = withKnife(NAKED); p.mags = p.load.map((g) => WEAPONS[g]?.mag || 0); p.spare = p.load.map((g) => WEAPONS[g]?.spare || 0); p.armor = 0; p.cur = 1 }
   /* 手里那件没了以后换成什么：主武器、手枪、刀 */
   const best = (p) => (p.load[0] ? 0 : p.load[1] ? 1 : 2), carries = (p) => rd.bomb.st === 'held' && rd.bomb.id === p.id
 
@@ -112,7 +112,7 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
     const slot = WEAPONS[item].slot, had = p.load[slot], old = p.bag.find((b) => b.slot === slot)
     if (sell) {
       if (old?.item !== item) return
-      undo(p, (b) => b === old); p.load[slot] = old.old; p.mags[slot] = old.old ? WEAPONS[old.old].mag : 0
+      undo(p, (b) => b === old); p.load[slot] = old.old; p.mags[slot] = old.old ? WEAPONS[old.old].mag : 0; p.spare[slot] = old.old ? WEAPONS[old.old].spare : 0
       hold(p, best(p), true); return ev.push({ t: 'sold', id: p.id, item })
     }
     if (had === item) return
@@ -122,7 +122,7 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
     if (cost) { p.bag.push({ item, cost, slot, old: before }); p.money -= cost }
     equip(p, item); ev.push({ t: 'buy', id: p.id, item })
   }
-  function equip(p, item, mag = WEAPONS[item].mag) { const k = WEAPONS[item].slot; p.load[k] = item; if (p.cur !== k) hold(p, k); p.mags[k] = mag; hold(p, k, true); if (p.ask === item) p.ask = null }
+  function equip(p, item, mag = WEAPONS[item].mag, spare = WEAPONS[item].spare) { const k = WEAPONS[item].slot; p.load[k] = item; if (p.cur !== k) hold(p, k); p.mags[k] = mag; p.spare[k] = spare; hold(p, k, true); if (p.ask === item) p.ask = null }
   /* 给队友买：钱是自己的，枪直接到他手里，买了不能退。他这回合自己买的那把会退钱给他 */
   function give(p, q, item, ev) {
     const cost = PRICE[item]; if (!q || q === p || q.team !== p.team || !q.alive || cost === undefined) return
@@ -138,13 +138,13 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
     const d = [-Math.sin(p.yaw), 0, -Math.cos(p.yaw)], o = [p.pos[0], p.pos[1] + 1, p.pos[2]], l = Math.max(0, Math.min(far, world.raycast(o, d, far + 0.4).t - 0.35)), x = o[0] + d[0] * l, z = o[2] + d[2] * l
     const y = world.groundAt(x, z, p.pos[1] + 1, 0.1); return y < p.pos[1] - 4 ? [...p.pos] : [x, y, z]
   }
-  function leave(p, gun, mag, far) { const g = { uid: rd.uid++, gun, mag, pos: throwTo(p, far), from: p.id, wait: 0.7, age: 0 }; rd.drops.push(g); if (rd.drops.length > 24) rd.drops.shift(); return g }
+  function leave(p, gun, mag, far) { const g = { uid: rd.uid++, gun, mag, spare: p.spare[WEAPONS[gun].slot], pos: throwTo(p, far), from: p.id, wait: 0.7, age: 0 }; rd.drops.push(g); if (rd.drops.length > 24) rd.drops.shift(); return g }
   /* 丢掉手里拿的那一件：主武器、手枪或炸弹；刀丢不掉 */
   function drop(p, ev) {
     const k = p.cur; if (p.use) return
     if (k < 2 && p.load[k]) {
       const i = p.bag.findIndex((b) => b.slot === k); if (i >= 0) p.bag.splice(i, 1)      // 送给队友的枪不能再退钱
-      const g = leave(p, p.load[k], p.mag, 3.4); p.load[k] = null; hold(p, best(p)); p.mags[k] = 0; ev.push({ t: 'drop', id: p.id, gun: g.gun, pos: g.pos })
+      const g = leave(p, p.load[k], p.mag, 3.4); p.load[k] = null; hold(p, best(p)); p.mags[k] = p.spare[k] = 0; ev.push({ t: 'drop', id: p.id, gun: g.gun, pos: g.pos })
       if (state.phase === 'buy') { const q = alive(p.team).filter((m) => m !== p && m.isBot && !m.load[k]).sort((a, b) => far(a, g) - far(b, g))[0]; if (q && far(q, g) < 4) take(q, g, ev) }      // 买枪时丢在 AI 队友身边，他正缺这样的枪就直接接住
     } else if (k === 3 && carries(p)) lay(p, ev)
   }
@@ -153,7 +153,7 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
   function take(p, g, ev) {
     const k = WEAPONS[g.gun].slot, i = p.bag.findIndex((b) => b.slot === k); if (i >= 0) p.bag.splice(i, 1)
     rd.drops.splice(rd.drops.indexOf(g), 1); if (p.load[k]) leave(p, p.load[k], p.cur === k ? p.mag : p.mags[k], 0.4)
-    equip(p, g.gun, g.mag); ev.push({ t: 'take', id: p.id, gun: g.gun })
+    equip(p, g.gun, g.mag, g.spare); ev.push({ t: 'take', id: p.id, gun: g.gun })
   }
 
   /* 真人队友就在枪旁边、而且更近：让他先挑几秒。他已经有主武器、又站着不拿，就不等了 */

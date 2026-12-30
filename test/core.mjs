@@ -64,6 +64,14 @@ test('换弹：完成前打不出子弹，完成后满弹', () => {
   const ev = run(sim, 60, (i) => ({ 1: { seq: 2 + i, buttons: BTN.FIRE, yaw: 0, pitch: 0 } })); assert.equal(ev.filter((e) => e.t === 'shot').length, 0)
   run(sim, 100, (i) => ({ 1: { seq: 99 + i, buttons: 0, yaw: 0, pitch: 0 } })); assert.equal(a.mag, RIFLE.mag)
 })
+test('子弹有限：换弹从备弹里扣，装好弹匣就算换好，动作做完才能开枪，用完就没有了', () => {
+  const { sim, a, b } = fresh(); place(b, 13, -10); let q = 0; const go = (n, buttons, slot = -1) => run(sim, n, () => ({ 1: { seq: ++q, buttons, yaw: 0, pitch: 0, slot } }))
+  assert.equal(a.spare[0], RIFLE.spare); a.mag = 3; a.spare[0] = 40; go(1, BTN.RELOAD); go(Math.ceil(RIFLE.reloadCommit * 64) + 1, 0); assert.equal(a.mag, RIFLE.mag); assert.equal(a.spare[0], 43 - RIFLE.mag); assert.ok(a.reloadT > 0)
+  assert.equal(go(4, BTN.FIRE).filter((e) => e.t === 'shot').length, 0); go(1, 0, 1); go(1, 0, 0); assert.equal(a.mag, RIFLE.mag); assert.equal(a.reloadT, 0)      // 装好以后切枪，弹匣还是换好了的
+  a.mag = 3; a.spare[0] = 40; go(60, 0); go(1, BTN.RELOAD); go(20, 0); go(1, 0, 1); go(1, 0, 0); assert.equal(a.mag, 3); assert.equal(a.spare[0], 40)      // 没装好就切枪，等于没换
+  a.mag = 1; a.spare[0] = 5; go(60, 0); go(1, BTN.RELOAD); go(200, 0); assert.equal(a.mag, 6); assert.equal(a.spare[0], 0); a.mag = 0; go(1, BTN.RELOAD); assert.equal(a.reloadT, 0); const ev = [...go(1, 0), ...go(40, BTN.FIRE)]; assert.equal(ev.filter((e) => e.t === 'dry').length, 1); assert.ok(!ev.some((e) => e.t === 'shot' || e.t === 'reload'))
+  run(sim, 1, () => ({ 1: { seq: ++q, buttons: 0, yaw: 0, pitch: 0, load: ['kv7', 'p9'] } })); assert.equal(a.mag, WEAPONS.kv7.mag); run(sim, 1, () => ({ 1: { seq: ++q, buttons: 0, yaw: 0, pitch: 0, load: ['nx4', 'p9'] } })); assert.equal(a.mag + a.spare[0], 0)      // 换来换去不会补满
+})
 test('跳上装卸台、走上台阶', () => {
   const { sim, a, b } = fresh(); place(b, -13, 10); place(a, 3.6, -7.8, -Math.PI / 2)
   run(sim, 90, (i) => ({ 1: { seq: i + 1, buttons: BTN.FWD, yaw: -Math.PI / 2, pitch: 0 } })); assert.ok(a.pos[1] > 0.7, `y=${a.pos[1]} x=${a.pos[0]}`)
@@ -71,7 +79,7 @@ test('跳上装卸台、走上台阶', () => {
 })
 test('每把枪：射速、弹匣、伤害都按表执行', () => {
   for (const w of Object.values(WEAPONS).filter((w) => w.mag)) {
-    const { sim, a, b } = fresh(); place(a, -2, 9.5, Math.PI); place(b, 13, -10); a.load = w.slot ? ['nx4', w.id] : [w.id, 'p9']; a.cur = w.slot; a.gun = w.id; a.mag = w.mag; a.mags = a.load.map((g) => WEAPONS[g].mag)
+    const { sim, a, b } = fresh(); place(a, -2, 9.5, Math.PI); place(b, 13, -10); a.load = w.slot ? ['nx4', w.id] : [w.id, 'p9']; a.cur = w.slot; a.gun = w.id; a.mag = w.mag; a.mags = a.load.map((g) => WEAPONS[g].mag); a.spare = a.load.map((g) => WEAPONS[g].spare)
     const at = []; for (let i = 0; i < 64 * 14 && at.length < w.mag; i++) { a.recP = a.recY = a.heat = 0; if (a.spin === 1) a.rev = 1; if (sim.step({ 1: { seq: i + 1, buttons: w.mode === 'auto' || i % 2 ? BTN.FIRE : 0, yaw: Math.PI, pitch: 0 } }).some((e) => e.t === 'shot')) at.push(i) }
     assert.equal(at.length, w.mag, w.id); const rate = (at.at(-1) - at[0]) * DT / (w.mag - 1); assert.ok(Math.abs(rate - w.interval) < DT * 1.1, `${w.id} 间隔 ${rate.toFixed(3)} 应为 ${w.interval.toFixed(3)}`)
     assert.ok(damageAt(w, 5, 'head') > damageAt(w, 5, 'body') && damageAt(w, 5, 'body') > damageAt(w, 5, 'legs')); assert.ok(damageAt(w, 60, 'body') <= damageAt(w, 5, 'body'))
@@ -193,7 +201,7 @@ test('移动精度按枪种分：滑着打冲锋枪、手枪比步枪准，机�
   for (const id of ['h6', 'l7', 'x50', 'h2', 'm91', 's20']) assert.ok(at(id, true) > at('kv7', true) * 1.3, id)
 })
 test('逐发装填：一发一发压，中途可以打断开枪', () => {
-  const { sim, a, b } = fresh(); place(b, 13, -10); a.load = ['g12', 'p9']; a.gun = 'g12'; a.mag = 1
+  const { sim, a, b } = fresh(); place(b, 13, -10); a.load = ['g12', 'p9']; a.gun = 'g12'; a.mag = 1; a.spare = [9, 9, 0]
   const ev = run(sim, 100, (i) => ({ 1: { seq: i + 1, buttons: i ? 0 : BTN.RELOAD, yaw: 0, pitch: 0 } })), k = ev.filter((e) => e.t === 'shell').length; assert.ok(k >= 1 && a.mag === 1 + k && a.reloadT > 0)
   assert.equal(run(sim, 3, (i) => ({ 1: { seq: 200 + i, buttons: BTN.FIRE, yaw: 0, pitch: 0 } })).filter((e) => e.t === 'shot').length, 1)
 })
