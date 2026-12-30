@@ -10,7 +10,7 @@ export function createWorld(layout) {
     const c = [b.c[0] - ox, b.c[2], -(b.c[1] - oy)]
     const cos = Math.cos(yaw), sin = Math.sin(yaw)
     const ex = Math.abs(cos) * h[0] + Math.abs(sin) * h[2], ez = Math.abs(sin) * h[0] + Math.abs(cos) * h[2]
-    return { c, h, cos, sin, mat: b.mat, x0: c[0] - ex, x1: c[0] + ex, z0: c[2] - ez, z1: c[2] + ez, y0: c[1] - h[1], y1: c[1] + h[1] }
+    return { c, h, cos, sin, mat: b.mat, fit: b.fit, slim: b.fit && Math.min(h[0], h[2]) < 0.12 && Math.max(h[0], h[2]) < 0.25, x0: c[0] - ex, x1: c[0] + ex, z0: c[2] - ez, z1: c[2] + ez, y0: c[1] - h[1], y1: c[1] + h[1] }
   })
   // 地图四边立一圈看不见的高墙：无论从哪个缺口走、从哪个箱顶跳，都出不去（rail：挡人，不挡子弹和视线）
   for (const [x, z, a, b] of [[ox + 1, 0, 1, oy + 2], [-ox - 1, 0, 1, oy + 2], [0, oy + 1, ox + 2, 1], [0, -oy - 1, ox + 2, 1]]) boxes.push({ c: [x, 20, z], h: [a, 24, b], cos: 1, sin: 0, mat: 'rail', edge: true, x0: x - a, x1: x + a, z0: z - b, z1: z + b, y0: -4, y1: 44 })
@@ -22,7 +22,8 @@ export function createWorld(layout) {
   const cx = (x) => Math.max(0, Math.min(GW - 1, Math.floor((x - G0x) / C))), cz = (z) => Math.max(0, Math.min(GH - 1, Math.floor((z - G0z) / C)))
   boxes.forEach((b, i) => { b.i = i; for (let v = cz(b.z0 - 0.5); v <= cz(b.z1 + 0.5); v++) for (let u = cx(b.x0 - 0.5); u <= cx(b.x1 + 0.5); u++) { grid[v * GW + u].push(b); if (b.mat !== 'water') solid[v * GW + u].push(b) } })
   const near = (x, z) => solid[cz(z) * GW + cx(x)]                               // 半径不超过 0.5 的查询只需要一格；水面只挡子弹，人会踩进去
-  const w = { boxes, spawns, size: [sx, sz], navY: layout.navY || 0.8, climbY: layout.climbY || 99, hopY: layout.hopY || 99, land, start: layout.start || [-8, 1], raycast, groundAt, ceilAt, blocked, resolve, hurdle }
+  const pen = layout.clip ? createClip(layout.clip, ox, oy) : null                                // 能玩的范围（player clip）
+  const w = { boxes, spawns, size: [sx, sz], navY: layout.navY || 0.8, climbY: layout.climbY || 99, hopY: layout.hopY || 99, land, pen, start: layout.start || [-8, 1], raycast, groundAt, ceilAt, blocked, resolve, hurdle }
   if (layout.mode === 'bomb') w.bomb = { size: w.size, sites: layout.sites, teams: layout.teams, bombAt: layout.bombAt, buyArea: layout.buyArea }
   for (const s of spawns) {                                  // 朝向地图中部开阔处
     s.yaw = Math.atan2(s.x, s.z)
@@ -70,12 +71,12 @@ export function createWorld(layout) {
     }
   }
 
-  /* (x,z) 处、不高于 maxY 的最高支撑面 */
-  function groundAt(x, z, maxY, r = 0) {
+  /* (x,z) 处、不高于 maxY 的最高支撑面。细杆、斜撑（slim）上站不住人，会滑下来。grab：只要手能撑住的，不算路灯、雨棚、横梁这些 */
+  function groundAt(x, z, maxY, r = 0, grab = false) {
     let y = -10
     if (land) { const h = land.at(x, z); if (h <= maxY) y = Math.max(y, h) }
     for (const b of near(x, z)) {
-      if (b.y1 > maxY || b.y1 <= y) continue
+      if (b.y1 > maxY || b.y1 <= y || b.slim || (grab && b.fit)) continue
       if (x < b.x0 - r || x > b.x1 + r || z < b.z0 - r || z > b.z1 + r) continue
       const px = x - b.c[0], pz = z - b.c[2]
       const lx = px * b.cos - pz * b.sin, lz = px * b.sin + pz * b.cos
@@ -100,6 +101,7 @@ export function createWorld(layout) {
   }
 
   function blocked(x, z, y0, y1, r) {
+    if (pen && !pen.inside(x, z)) return true
     if (land && (land.at(x, z) > y0 || land.at(x - r, z) > y0 || land.at(x + r, z) > y0 || land.at(x, z - r) > y0 || land.at(x, z + r) > y0)) return true
     for (const b of near(x, z)) {
       if (b.y0 >= y1 || b.y1 <= y0) continue
@@ -120,8 +122,8 @@ export function createWorld(layout) {
     for (let t = 0.1; t <= HOP.far; t += 0.1) {
       const tx = x + wx * t, tz = z + wz * t
       if (Math.abs(tx) > ox - r || Math.abs(tz) > oy - r || blocked(tx, tz, lift + 0.05, lift + HOP.tuck, r * 0.85)) return null
-      if (t < r + 0.3 || blocked(tx, tz, top - 0.4, lift + HOP.tuck, r)) continue                  // 身体还没完全离开它
-      const g = groundAt(tx, tz, top, r * 0.7); return g > -1 && top - g > 0.4 ? [tx, g, tz] : null
+      if (t < r + 0.3 || blocked(tx, tz, top - 0.4, lift + BODY.crouchHeight, r)) continue                  // 身体还没完全离开它
+      const g = groundAt(tx, tz, top, r * 0.7, true); return g > -1 && top - g > 0.4 ? [tx, g, tz] : null
     }
     return null
   }
@@ -131,7 +133,7 @@ export function createWorld(layout) {
     for (let it = 0; it < 3; it++) {
       let hit = false
       for (const b of near(p[0], p[2])) {
-        if (b.y1 <= p[1] + stepH || b.y0 >= p[1] + height) continue
+        if (b.y1 <= p[1] + (b.slim ? Math.min(stepH, 0.02) : stepH) || b.y0 >= p[1] + height) continue
         if (p[0] < b.x0 - r || p[0] > b.x1 + r || p[2] < b.z0 - r || p[2] > b.z1 + r) continue
         const px = p[0] - b.c[0], pz = p[2] - b.c[2]
         const lx = px * b.cos - pz * b.sin, lz = px * b.sin + pz * b.cos
@@ -141,6 +143,7 @@ export function createWorld(layout) {
         if (d >= r) continue
         if (d <= 1e-6 && b.y0 > p[1] + height * 0.5) continue                // 头顶碰到天花板：不能当成墙，否则会被横着挤出屋子
         if (d > 1e-6) { nx /= d; nz /= d; push = r - d } else {
+          if (b.y0 > p[1] + height * 0.5) continue                             // 头顶的天花板、横梁：该蹲下来，不能横着挤出去
           const ex = b.h[0] - Math.abs(lx), ez = b.h[2] - Math.abs(lz)
           if (ex < ez) { nx = Math.sign(lx) || 1; nz = 0; push = ex + r } else { nx = 0; nz = Math.sign(lz) || 1; push = ez + r }
         }
@@ -152,5 +155,30 @@ export function createWorld(layout) {
       }
       if (!hit) break
     }
+    if (pen) pen.keep(p, v)
   }
+}
+
+/* 能玩的范围：几圈多边形，第一圈是外沿，其余是里面不能进的山体。跟高度无关，所以站得再高也翻不出去。
+ * inside 查一点在不在里面；keep 把出了界的人推回最近的边上，沿着边还能滑 */
+function createClip(loops, ox, oy) {
+  const C = 1, nx = Math.ceil(ox * 2 / C), E = [], cells = new Map(), rows = new Map(), put = (m, k, e) => { const l = m.get(k); if (l) l.push(e); else m.set(k, [e]) }
+  for (const L of loops) L.forEach(([a, b], i) => { const [c, d] = L[(i + 1) % L.length]; E.push([a - ox, oy - b, c - ox, oy - d]) })
+  for (const e of E) {
+    const v0 = Math.floor((Math.min(e[1], e[3]) + oy) / C), v1 = Math.floor((Math.max(e[1], e[3]) + oy) / C), u0 = Math.floor((Math.min(e[0], e[2]) + ox) / C), u1 = Math.floor((Math.max(e[0], e[2]) + ox) / C)
+    for (let v = v0; v <= v1; v++) put(rows, v, e)
+    for (let v = v0 - 1; v <= v1 + 1; v++) for (let u = u0 - 1; u <= u1 + 1; u++) put(cells, v * nx + u, e)
+  }
+  const memo = new Map(), test = (x, z) => { let c = false; for (const [a, b, d, e] of rows.get(Math.floor((z + oy) / C)) || []) if ((b > z) !== (e > z) && x < (d - a) * (z - b) / (e - b) + a) c = !c; return c }
+  const key = (x, z) => Math.floor((z + oy) / C) * nx + Math.floor((x + ox) / C)
+  /* 没有边经过的格子整格一样，记住结果 */
+  const inside = (x, z) => { if (Math.abs(x) >= ox || Math.abs(z) >= oy) return false; const k = key(x, z); if (cells.has(k)) return test(x, z); let r = memo.get(k); if (r === undefined) memo.set(k, r = test(x, z)); return r }
+  function keep(p, v) {
+    if (inside(p[0], p[2])) return
+    let best = Infinity, bx = 0, bz = 0
+    for (const [a, b, c, d] of cells.get(key(p[0], p[2])) || E) { const ux = c - a, uz = d - b, t = Math.max(0, Math.min(1, ((p[0] - a) * ux + (p[2] - b) * uz) / (ux * ux + uz * uz || 1))), qx = a + ux * t, qz = b + uz * t, m = (p[0] - qx) ** 2 + (p[2] - qz) ** 2; if (m < best) { best = m; bx = qx; bz = qz } }
+    const l = Math.sqrt(best) || 1, wx = (bx - p[0]) / l, wz = (bz - p[2]) / l; p[0] = bx + wx * 0.005; p[2] = bz + wz * 0.005
+    const vn = v[0] * wx + v[2] * wz; if (vn < 0) { v[0] -= wx * vn; v[2] -= wz * vn }
+  }
+  return { inside, keep }
 }

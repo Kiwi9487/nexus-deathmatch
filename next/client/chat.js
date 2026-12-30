@@ -31,7 +31,7 @@ export class Chat {
   _tick(gain, rate) { this.audio.play('click', { bus: 'ui', gain, rate, fixed: true }) }
   send(k) { const t = performance.now() / 1e3; if (t - this.last < GAP) return; this.last = t; const a = this.aimAt, at = k === 'enemy' ? a?.pos : k === 'hold' && a && a.far < FAR ? a.pos : undefined; this.out = { k: SEND[k] || k, ...(at && { at }) } }
   /* 同一个键在不同时候说法不同：买枪阶段的 save 是省钱，开打后是保枪；bag 看炸弹在谁手上 */
-  _key(e, p) { const { phase, rd } = this.ses.state; return e.k === 'np' ? 'welcome' : e.k === 'save' && phase !== 'buy' ? 'keep' : e.k === 'bag' && rd.bomb.st === 'held' && rd.bomb.id !== p.id ? 'bagme' : e.k }
+  _key(e, p) { const { phase, rd } = this.ses.state; return e.k === 'np' ? 'welcome' : e.k === 'save' && phase !== 'buy' ? 'keep' : e.k === 'save' && p !== this.ses.me ? 'eco' : e.k === 'bag' && rd.bomb.st === 'held' && rd.bomb.id !== p.id ? 'bagme' : e.k }
   command(c) { if (this.out) { c.say = this.out; this.out = null } }
   /* 准星指着的地面 */
   _aim() {

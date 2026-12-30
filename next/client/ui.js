@@ -38,6 +38,7 @@ export class UI {
         <div id="scope" hidden><svg viewBox="-500 -500 1000 1000"><path class="mask" fill-rule="evenodd" d="M-3000 -3000H3000V3000H-3000ZM0 -452A452 452 0 1 0 0 452A452 452 0 1 0 0 -452Z"/><circle class="rim" r="452"/><path class="hair" d="M-452 0H-26M26 0H452M0 26V452M0 -26V-452"/><path class="post" d="M-452 0H-190M190 0H452M0 190V452"/><path class="tick" d="M-60 -7V7M-110 -7V7M60 -7V7M110 -7V7M-7 60H7M-7 110H7M-5 155H5"/><circle class="dot" r="2.6"/></svg></div>
         <div id="cross"></div>
         <svg id="marker" viewBox="0 0 44 44"><path d="M8 8l8 8M36 8l-8 8M8 36l8-8M36 36l-8-8"/></svg>
+        <svg id="crack" viewBox="0 0 40 40"><g class="pl"><path d="M18.9 4.3 7 8.5V19c0 8.5 5 13.8 12 17.3L18.4 29l2.3-5.9-4.5-5.2 4.5-6z"/><path class="in" d="M16.6 8.2 10 10.6V19c0 5.7 2.5 9.7 6 12.5"/></g><g class="pr"><path d="M21.1 4.3 33 8.5V19c0 8.5-5 13.8-12 17.3L20.6 29l2.5-6-4.6-5.1 4.5-6z"/><path class="in" d="M24.8 8.7 30 10.6V19c0 5.7-2.5 9.7-6 12.5"/></g></svg>
         <div id="dirs"></div><div id="dmg"></div>
         <div id="top"><div class="s me"><b></b><small></small></div><div id="clock"><b></b><small></small></div><div class="s foe"><b></b><small></small></div></div>
         <div id="stance"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.4L12 18.5v-13L7.4 9.5z"/></svg><i></i><i></i><i></i><i></i><span></span><u><b></b></u></div>
@@ -48,7 +49,7 @@ export class UI {
       </div>
       <div id="menu" class="layer" hidden></div><div id="panel" class="layer" hidden></div><div id="ask" class="layer" data-do="no" hidden></div>
       <div id="load" class="layer"><div class="art"></div><h1>NEXUS</h1><div class="foot"><h2></h2><div class="bar"><i></i></div><div class="msg"></div></div></div><div id="toast" role="status" hidden></div>`
-    this.el = Object.fromEntries(['hud', 'cross', 'marker', 'dirs', 'dmg', 'top', 'clock', 'stance', 'vital', 'ammo', 'note', 'feed', 'kill', 'big', 'fall', 'picks', 'vcur', 'blink', 'fps', 'board', 'menu', 'panel', 'ask', 'load', 'toast', 'scope'].map((k) => [k, $('#' + k, root)]))
+    this.el = Object.fromEntries(['hud', 'cross', 'marker', 'crack', 'dirs', 'dmg', 'top', 'clock', 'stance', 'vital', 'ammo', 'note', 'feed', 'kill', 'big', 'fall', 'picks', 'vcur', 'blink', 'fps', 'board', 'menu', 'panel', 'ask', 'load', 'toast', 'scope'].map((k) => [k, $('#' + k, root)]))
     this.cache = {}; this.rev = 0; this.arcs = []; this.mk = 0; this.kt = 0; this.spin = { yaw: 0, pitch: 0, v: 0, drag: false }
     root.addEventListener('click', (e) => {
       const b = e.target.closest('[data-do], .box'); if (performance.now() - (this.swallow || -999) < 400) { this.swallow = 0; return }
@@ -191,8 +192,8 @@ export class UI {
     const rel = me.reloadT > 0, low = !rel && me.alive && w.mag && me.mag <= Math.min(5, w.mag * 0.25)
     set('note', me.over && w.heat ? 3 : rel ? 1 : low ? 2 : 0, (v) => { E.note.hidden = !v; $('span', E.note).textContent = v === 3 ? s('hot') : v === 1 ? s('reloading') : s('low'); $('.r', E.note).hidden = v !== 1 }); if (rel) $('.r i', E.note).style.transform = `scaleX(${w.shell ? (me.mag + 1 - me.reloadT / w.shell.each) / w.mag : 1 - me.reloadT / w.reload})`
     // 准星：间隙就是真实散布
-    const show = me.alive && settings.showCross && (view.ads < 0.5 || (opt.xAds && !w.scope)); set('xs', show, (v) => { E.cross.style.display = v ? '' : 'none' })
-    const sc = me.alive && w.scope && view.ads > 0.72 ? w.scope : 0; set('sc', sc, (v) => { E.scope.hidden = !v; E.scope.className = 's' + v })
+    const by = view.by || me, sight = gunOf(by), show = by.alive && settings.showCross && (view.ads < 0.5 || (opt.xAds && !sight.scope)); set('xs', show, (v) => { E.cross.style.display = v ? '' : 'none' })
+    const sc = by.alive && sight.scope && view.ads > 0.72 ? sight.scope : 0; set('sc', sc, (v) => { E.scope.hidden = !v; E.scope.className = 's' + v })
     if (show) {
       const g = Math.round(Math.min(90, view.gap)); set('g', g + this.rev, () => drawCross(E.cross, g))
     }
@@ -200,6 +201,11 @@ export class UI {
     if (this.kt > 0) { this.kt -= dt; E.kill.style.opacity = Math.max(0, Math.min(1, this.kt * 3)) }
     this.arcs = this.arcs.filter((a) => { a.t -= dt; if (a.t <= 0) { a.e.remove(); return false } a.e.style.opacity = Math.min(1, a.t * 1.4); a.e.style.transform = `rotate(${(view.yaw - Math.atan2(-(a.p[0] - view.pos.x), -(a.p[2] - view.pos.z))) * 57.2958}deg)`; return true })
   }
+  /* 打碎了对手的护甲：准星旁一枚裂开的甲片，命中标记也亮一下 */
+  cracked() { if (!opt.marker) return; this.mk = 0.34; this.el.marker.setAttribute('class', 'broke'); this._again(this.el.crack, 'on') }
+  /* 自己的护甲碎了：护甲条闪白、碎开 */
+  bare() { this._again($('.ar', this.el.vital), 'broke') }
+  _again(e, k) { e.classList.remove(k); e.getBoundingClientRect(); e.classList.add(k) }
   hitMark(zone, kill, dmg = 0) {
     if (opt.dmg && dmg) this._hurt(zone, Math.round(dmg)); if (!opt.marker) return
     this.mk = kill ? 0.42 : 0.24; const m = this.el.marker; m.setAttribute('class', kill ? 'kill' : zone === 'head' ? 'head' : '') }
@@ -225,8 +231,9 @@ export class UI {
   /* 开局倒数：顺便看一眼操作 */
   ready(n) { this.big(String(n), s('wait'), touchy() ? `<p>${s('touchTip')}</p>` : `<dl>${this._keys(this._bound())}</dl>`) }
   /* 阵亡面板：被谁、用什么枪击倒，对方剩多少血，这条命里互相打了多少伤害 */
-  fallen(k, q, how, can) {
-    this.el.picks.classList.toggle('can', !!can)
+  /* can：可以按键立即复活了；left：还有几秒自动复活 */
+  fallen(k, q, how, can, left = 0) {
+    this.el.picks.classList.toggle('can', !!can); { const n = Math.max(1, Math.ceil(left)), e = $('.again i', this.el.picks); if (e && e.textContent !== String(n)) e.textContent = n }
     this._set('fall', k ? [k.id, how.lost, Math.ceil(k.hp), Math.ceil(k.armor), settings.lang].join() : '', () => {
       const e = this.el.fall, first = e.hidden; e.hidden = !k; this.el.hud.classList.toggle('dead', !!k); if (!k) return
       const line = (n, d) => (n ? `<b>${Math.round(d)}</b><span>${s('hitsN', { n })}</span>` : '<b>0</b>')
@@ -243,7 +250,7 @@ export class UI {
   }
   _load() {
     const key = (a, or) => (touchy() ? '' : `<kbd>${keyName(binds[a].find(Boolean) || or, settings.lang)}</kbd>`)
-    this.el.picks.innerHTML = `<button class="swap" data-do="swap">${prefs.loadout.map((g) => `<i>${icon(g)}<b>${WEAPONS[g].name}</b><small>${s(WEAPONS[g].cls)}</small></i>`).join('')}<em>${key('arms', 'KeyB')}${s('swapGun')}</em></button><p class="again">${key('fire', 'Space')}${s('again')}</p>`
+    this.el.picks.innerHTML = `<button class="swap" data-do="swap">${prefs.loadout.map((g) => `<i>${icon(g)}<b>${WEAPONS[g].name}</b><small>${s(WEAPONS[g].cls)}</small></i>`).join('')}<em>${key('arms', 'KeyB')}${s('swapGun')}</em></button><p class="again">${key('fire', 'Space')}${s('again')}<i></i></p>`
   }
   /* 鼠标锁定时自己画的光标：动了鼠标才出现 */
   point(dx, dy) {
@@ -254,6 +261,8 @@ export class UI {
   aimed() { return !!this.vc && !!document.elementFromPoint(this.vc.x, this.vc.y)?.closest('.swap') }
   /* 正要换枪：最近两秒半里指过换枪按钮，先不自动重生 */
   busy() { return performance.now() - (this.moved || -9999) < 2500 }
+  /* 压暗整个画面，0 到 1 */
+  dim(k) { k = Math.round(k * 50) / 50; if (k === (this.dk || 0)) return; this.dk = k; const e = this.el.blink; e.style.animation = 'none'; e.style.opacity = k * 0.92 }
   /* 重生：从黑里睁开眼 */
   blink() { const e = this.el.blink; e.style.animation = 'none'; e.getBoundingClientRect(); e.style.animation = 'blink .38s ease-out' }
   fps(v) { this.el.fps.hidden = !settings.showFps; this.el.fps.textContent = v + ' FPS' }

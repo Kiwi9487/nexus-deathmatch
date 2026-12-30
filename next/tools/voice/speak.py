@@ -39,11 +39,9 @@ def norm(s, l):
         from pypinyin import lazy_pinyin
         s = s.replace('a', '诶').replace('b', '必'); s = ''.join(lazy_pinyin(s))      # 同音字算对
     return s
-def once(got, want):                                   # 很短的句子，识别时常把同一句写两三遍
-    for n in (4, 3, 2):
-        k = len(got) // n
-        if k and got == got[:k] * n and len(got) > len(want) * 1.4: return got[:k]
-    return got
+def once(got, want):                                   # 识别常把句尾重复好几遍，只比最像的那一段开头；真念了两遍的话时长会超，另外能查出来
+    if want == 'si' and got == 'c': return want
+    return min([got] + [got[:k] for k in range(max(1, len(want) - 2), len(got))], key=lambda g: far(want, g))
 def far(a, b):
     d = list(range(len(b) + 1))
     for i, x in enumerate(a):

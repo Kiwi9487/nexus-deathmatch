@@ -5,60 +5,16 @@ import { clamp, lerp } from '../core/math.js'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const rnd = (a, b) => a + Math.random() * (b - a)
-const MAX = 260, HOLES = 160, TRACERS = 48
+const PHONE = globalThis.matchMedia?.('(pointer: coarse)').matches
+const MAX = 260, HOLES = PHONE ? 160 : 480, STAY = PHONE ? 45 : 75, TRACERS = 48      // STAY：弹孔留多少秒
 
 const DUST = {
   stone: { c: [0.62, 0.56, 0.48], n: 9, sparks: 3 }, brick: { c: [0.58, 0.44, 0.34], n: 9, sparks: 2 }, plaster: { c: [0.78, 0.72, 0.62], n: 11, sparks: 1 },
   concrete: { c: [0.56, 0.54, 0.50], n: 9, sparks: 3 }, metal: { c: [0.35, 0.33, 0.31], n: 3, sparks: 14 }, wood: { c: [0.42, 0.28, 0.17], n: 8, sparks: 0 }, cloth: { c: [0.35, 0.34, 0.32], n: 7, sparks: 0 }, snow: { c: [0.62, 0.66, 0.72], n: 13, sparks: 0 }, ice: { c: [0.55, 0.68, 0.76], n: 6, sparks: 0 }, rock: { c: [0.44, 0.44, 0.45], n: 9, sparks: 3 }, awning: { c: [0.5, 0.45, 0.38], n: 5, sparks: 0 },
 }
 
-/* 弹孔图集，四格：砖石崩开浅色的茬口，金属翻出一圈亮边，木头顺着纹理劈裂，布料只有一个小洞 */
-const CELL = { metal: 1, wood: 2, cloth: 3, awning: 3, snow: 5, ice: 6 }, CHIP = { brick: [0.98, 0.80, 0.66], plaster: [1.05, 1, 0.92], concrete: [0.92, 0.91, 0.88], wood: [1.5, 1.4, 1.25] }
-function holeTexture() {
-  const c = document.createElement('canvas'); c.width = 896; c.height = 128
-  const g = c.getContext('2d')
-  const blob = (n, r0, r1, sx = 1, sy = 1) => { g.beginPath(); for (let i = 0; i < n; i++) { const a = i / n * 6.283, q = rnd(r0, r1); g.lineTo(Math.cos(a) * q * sx, Math.sin(a) * q * sy) } g.closePath() }
-  const glow = (r, stops) => { const f = g.createRadialGradient(0, 0, 0, 0, 0, r); for (const [k, v] of stops) f.addColorStop(k, v); g.fillStyle = f; g.fillRect(-64, -64, 128, 128) }
-  const cell = (i, f) => { g.save(); g.beginPath(); g.rect(i * 128, 0, 128, 128); g.clip(); g.translate(i * 128 + 64, 64); f(); g.restore() }
-  cell(0, () => {
-    glow(56, [[0, 'rgba(52,46,40,.55)'], [0.5, 'rgba(70,62,54,.28)'], [1, 'rgba(80,72,64,0)']])
-    g.fillStyle = 'rgba(206,198,186,.92)'; blob(17, 19, 31); g.fill()
-    g.fillStyle = 'rgba(150,141,130,.95)'; blob(15, 14, 21); g.fill(); g.fillStyle = 'rgba(84,76,68,.95)'; blob(13, 10, 15); g.fill(); g.fillStyle = '#14110f'; blob(11, 6, 9); g.fill()
-    g.strokeStyle = 'rgba(48,42,36,.6)'
-    for (let i = 0; i < 6; i++) { const a = rnd(0, 6.28); g.lineWidth = rnd(0.8, 1.7); g.beginPath(); g.moveTo(Math.cos(a) * 22, Math.sin(a) * 22); g.lineTo(Math.cos(a + 0.18) * rnd(28, 34), Math.sin(a + 0.18) * rnd(28, 34)); g.lineTo(Math.cos(a) * rnd(38, 52), Math.sin(a) * rnd(38, 52)); g.stroke() }
-  })
-  cell(1, () => {
-    glow(44, [[0, 'rgba(20,19,18,.6)'], [0.55, 'rgba(28,26,25,.32)'], [1, 'rgba(30,28,26,0)']])
-    g.fillStyle = 'rgba(132,134,138,.9)'; blob(22, 17, 23); g.fill(); g.fillStyle = 'rgba(232,234,238,.95)'; blob(20, 13, 17); g.fill()
-    g.fillStyle = 'rgba(60,58,58,1)'; blob(18, 10.5, 12.5); g.fill(); g.fillStyle = '#060606'; blob(16, 8.5, 10); g.fill()
-    g.strokeStyle = 'rgba(225,227,230,.7)'; for (let i = 0; i < 7; i++) { const a = rnd(0, 6.28), r = rnd(22, 25); g.lineWidth = rnd(0.7, 1.6); g.beginPath(); g.moveTo(Math.cos(a) * r, Math.sin(a) * r); g.lineTo(Math.cos(a) * (r + rnd(3, 10)), Math.sin(a) * (r + rnd(3, 10))); g.stroke() }
-  })
-  cell(2, () => {
-    glow(40, [[0, 'rgba(40,26,14,.5)'], [1, 'rgba(50,34,20,0)']])
-    for (let i = 0; i < 15; i++) { const x = rnd(-13, 13), h = rnd(16, 46) * (1 - Math.abs(x) / 22), o = rnd(-6, 6); g.fillStyle = i % 4 ? `rgba(${222 + rnd(-18, 18) | 0},${182 + rnd(-14, 14) | 0},130,.95)` : 'rgba(58,36,20,.85)'; g.beginPath(); g.moveTo(x - rnd(1.8, 3.6), o); g.lineTo(x + rnd(-1, 1), o - h); g.lineTo(x + rnd(1.8, 3.6), o); g.lineTo(x + rnd(-1, 1), o + h); g.fill() }
-    g.fillStyle = 'rgba(66,42,24,.95)'; blob(14, 10, 14, 0.85, 1.15); g.fill(); g.fillStyle = '#120b06'; blob(12, 6.5, 9, 0.85, 1.15); g.fill()
-  })
-  cell(3, () => {
-    glow(24, [[0, 'rgba(24,22,20,.6)'], [1, 'rgba(30,28,26,0)']])
-    g.strokeStyle = 'rgba(150,144,134,.6)'; g.lineWidth = 1; for (let i = 0; i < 16; i++) { const a = rnd(0, 6.28); g.beginPath(); g.moveTo(Math.cos(a) * 6, Math.sin(a) * 6); g.lineTo(Math.cos(a + 0.2) * rnd(9, 14), Math.sin(a + 0.2) * rnd(9, 14)); g.stroke() }
-    g.fillStyle = '#0d0c0b'; blob(10, 5, 8); g.fill()
-  })
-  cell(4, () => {                                                    // 刀痕：两头尖的一道口子，边上翻起一点亮茬
-    const cut = (w, dy, fill, j = 0) => { g.beginPath(); g.moveTo(-60, dy); for (let i = -11; i <= 11; i++) { const x = i * 5; g.lineTo(x, dy - w * (1 - (x / 60) ** 2) ** 0.7 * rnd(1 - j, 1 + j) + Math.sin(x * 0.03) * 1.5) } g.lineTo(60, dy); for (let i = 11; i >= -11; i--) { const x = i * 5; g.lineTo(x, dy + w * (1 - (x / 60) ** 2) ** 0.7 * rnd(1 - j, 1 + j) + Math.sin(x * 0.03) * 1.5) } g.closePath(); g.fillStyle = fill; g.fill() }
-    cut(6, 0, 'rgba(60,54,48,.22)', 0.3); cut(3.4, 0.8, 'rgba(222,216,206,.8)', 0.35); cut(1.7, 0, 'rgba(24,21,19,.95)', 0.25)
-  })
-  cell(5, () => {      // 雪：一个往里塌的小坑，坑里发蓝，边上翻起一圈浮雪
-    glow(52, [[0, 'rgba(120,146,176,.85)'], [0.42, 'rgba(150,172,198,.6)'], [0.62, 'rgba(236,242,250,.5)'], [1, 'rgba(240,246,252,0)']])
-    g.fillStyle = 'rgba(92,118,150,.9)'; blob(13, 10, 15); g.fill(); g.fillStyle = 'rgba(54,74,102,.95)'; blob(11, 5, 8); g.fill(); for (let i = 0; i < 22; i++) { const a = rnd(0, 6.28), r = rnd(20, 48); g.fillStyle = i % 2 ? 'rgba(250,252,255,.8)' : 'rgba(130,154,184,.5)'; g.beginPath(); g.arc(Math.cos(a) * r, Math.sin(a) * r, rnd(1, 3.2), 0, 7); g.fill() }
-  })
-  cell(6, () => {      // 冰：发白的崩口，向外炸开的裂纹
-    glow(58, [[0, 'rgba(236,246,252,.85)'], [0.35, 'rgba(214,234,246,.5)'], [1, 'rgba(210,232,246,0)']]); g.strokeStyle = 'rgba(244,250,255,.85)'
-    for (let i = 0; i < 11; i++) { let a = rnd(0, 6.28), x = 0, y = 0; g.lineWidth = rnd(0.7, 2); g.beginPath(); g.moveTo(0, 0); for (let k = 0; k < 4; k++) { a += rnd(-0.35, 0.35); x += Math.cos(a) * rnd(8, 15); y += Math.sin(a) * rnd(8, 15); g.lineTo(x, y) } g.stroke() }
-    g.fillStyle = 'rgba(248,252,255,.95)'; blob(15, 9, 15); g.fill(); g.fillStyle = 'rgba(70,112,140,.95)'; blob(11, 4, 7); g.fill()
-  })
-  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace
-  return t
-}
+/* 弹孔图集里的第几行（tools/art/holes.py），和崩开以后露出来的颜色 */
+const ROW = { plaster: 1, metal: 2, wood: 3, cloth: 4, awning: 4, snow: 5, ice: 6 }, SLASH = 7, FRESH = { stone: [0.52, 0.48, 0.42], brick: [0.44, 0.30, 0.23], concrete: [0.50, 0.49, 0.46], plaster: [0.50, 0.46, 0.40], metal: [0.42, 0.42, 0.43], wood: [0.50, 0.33, 0.18], cloth: [0.30, 0.28, 0.25], awning: [0.30, 0.28, 0.25], snow: [0.80, 0.84, 0.90], ice: [0.78, 0.86, 0.92], rock: [0.42, 0.42, 0.43] }
 
 /* 每把枪的曳光，由枪种、威力、是否消音推出来，新加的枪不用另配。
  * c 颜色；px 屏幕上的粗细（按 1080p）；len 亮头的长度（米）；head 亮头、trail 尾迹的强度；T 尾迹留多久；haze 空气里留下的白痕；every 每几发有一发亮头 */
@@ -72,8 +28,8 @@ export function tracerOf(w) {
 }
 
 export class Effects {
-  constructor(scene, flashTex) {
-    this.scene = scene; this.p = []; this.free = 0
+  constructor(scene, flashTex, holes) {
+    this.now = 0; this.scene = scene; this.p = []; this.free = 0
     // 粒子：朝向镜头的软片；a.w 为加色程度（火星），可沿速度方向拉长
     const g = new THREE.InstancedBufferGeometry()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3])
@@ -99,15 +55,24 @@ export class Effects {
         }`,
     })
     this.pts = new THREE.Mesh(g, m); this.pts.frustumCulled = false; this.pts.renderOrder = 5; scene.add(this.pts); this.geo = g
-    // 弹孔：hc 是当地的明暗和图集里的第几格
-    const hg = new THREE.PlaneGeometry(1, 1); this.aH = new THREE.InstancedBufferAttribute(new Float32Array(HOLES * 4), 4); hg.setAttribute('hc', this.aH)
+    // 弹孔：不盖住墙面，而是乘在已经画好的墙上（所以阴影、贴图、远近都对得上），再加上新茬自己的颜色。hc：环境光和图集第几格；hf：新茬的颜色和出现的时间
+    const hg = new THREE.PlaneGeometry(1, 1), inst = (k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(HOLES * 4), 4); hg.setAttribute(k, a); return a }; this.aH = inst('hc'); this.aF = inst('hf')
+    this.hu = { map: { value: holes }, now: { value: 0 }, nxAmb: U.nxAmb, nxSunW: U.nxSunW, nxSunMap: U.nxSunMap, nxSunMat: U.nxSunMat, sun: { value: V(3, 3, 3) } }
     const hm = new THREE.ShaderMaterial({
-      uniforms: { map: { value: holeTexture() } }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
-      vertexShader: 'attribute vec4 hc; varying vec2 u; varying vec3 c; void main(){ u = vec2((uv.x + hc.w) / 7.0, uv.y); c = hc.rgb; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform sampler2D map; varying vec2 u; varying vec3 c; void main(){ vec4 t = texture2D(map, u); if (t.a < 0.01) discard; gl_FragColor = vec4(t.rgb * c, t.a);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        }`,
+      uniforms: this.hu, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      vertexShader: `attribute vec4 hc, hf; uniform float now, nxAmb; uniform vec3 sun; uniform mat4 nxSunMat; uniform highp sampler2DShadow nxSunMap; varying vec2 u, cell; varying vec3 A, S, F, P, X, Y, N; varying float k;
+        void main(){ float age = now - hf.w; k = 1.0 - smoothstep(${(STAY - 7).toFixed(1)}, ${STAY.toFixed(1)}, age); if (k <= 0.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+          u = vec2(uv.x, 1.0 - uv.y); cell = vec2(mod(hc.w, 4.0), floor(hc.w * 0.25)); vec4 w = instanceMatrix * vec4(position, 1.0); P = w.xyz; X = normalize(instanceMatrix[0].xyz); Y = normalize(instanceMatrix[1].xyz); N = normalize(instanceMatrix[2].xyz);
+          vec3 z = (nxSunMat * vec4(instanceMatrix[3].xyz + N * 0.03, 1.0)).xyz * 0.5 + 0.5; S = sun * 0.3183 * texture(nxSunMap, z - vec3(0.0, 0.0, 0.0004)); A = mix(vec3(dot(hc.rgb, vec3(0.3, 0.55, 0.15))), hc.rgb, 0.35) * nxAmb; F = hf.rgb; gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: `uniform sampler2D map; uniform vec3 nxSunW; varying vec2 u, cell; varying vec3 A, S, F, P, X, Y, N; varying float k;
+        vec3 at(vec2 q){ return texture2D(map, (cell + clamp(q, 0.01, 0.99)) * vec2(0.25, 0.125)).rgb; }
+        void main(){ vec3 e = normalize(cameraPosition - P); vec2 p = vec2(dot(e, X), -dot(e, Y)) / max(dot(e, N), 0.35) * 0.30, q = u; float far = smoothstep(9.0, 3.0, distance(cameraPosition, P));
+          for (int i = 0; i < 3; i++) q = u - p * (0.5 - at(q).r) * far;      // 斜着看时，坑底往后退
+          vec3 t = at(q); bool rock = cell.y < 0.5; float b = t.b * (rock ? 0.55 : 1.0); const float d = 0.007; vec2 g = vec2(at(q + vec2(d, 0.0)).r - at(q - vec2(d, 0.0)).r, at(q - vec2(0.0, d)).r - at(q + vec2(0.0, d)).r) * (rock ? 30.0 : 15.0); vec3 n = normalize(N - X * g.x - Y * g.y);
+          float cav = clamp(1.0 - (texture2D(map, (cell + q) * vec2(0.25, 0.125), 3.2).r - t.r) * 5.5, 0.35, 1.35), ao = mix(0.22, 1.0, smoothstep(0.12, 0.5, t.r)) * cav, l0 = max(dot(N, nxSunW), 0.0), l = max(dot(n, nxSunW), 0.0); vec3 E0 = A + S * l0, E = A * ao * clamp(1.0 + 0.9 * (n.y - N.y), 0.4, 1.6) + S * l * smoothstep(0.1, 0.42, t.r), Y3 = vec3(0.3, 0.55, 0.15);
+          vec3 h = normalize(e + nxSunW); float shine = step(1.5, cell.y) * step(cell.y, 2.5) * t.b; vec3 c = F * E * b + shine * (S * 1.6 * pow(max(dot(n, h), 0.0), 40.0) + A * 0.5 * max(n.y, 0.0));
+          gl_FragColor = vec4(c * k, mix(1.0, t.g * 2.0 * (1.0 - b) * (rock ? 1.0 + 0.3 * t.b : 1.0) * dot(E, Y3) / max(dot(E0, Y3), 1e-4), k)); }`,
     })
     this.holes = new THREE.InstancedMesh(hg, hm, HOLES); this.holes.frustumCulled = false; this.holes.count = 0; this.hi = 0; this.holes.renderOrder = 3; scene.add(this.holes)
     // 曳光：从枪口到落点的一条细带，亮头沿着它飞，后面留一道很快消失的尾迹。粗细按屏幕算，近大远小时也不会细到看不见
@@ -157,30 +122,36 @@ export class Effects {
     if (this.tr.length >= TRACERS) this.tr.shift()
     this.tr.push({ a: a.clone(), b: b.clone(), d, q, own, t: 0, s: own ? 0 : 6, head: bright ? q.head : 0, trail: q.trail * (own ? 1 : 0.6) })
   }
-  impact(at, n, mat, dir, amb, lite = false) {                 // lite：霰弹的其余弹丸，少出一点烟尘
+  /* light：这面墙受到的环境光；size：弹头大小；lite：霰弹的其余弹丸，少出一点烟尘 */
+  impact(at, n, mat, dir, amb, { light = [0.5, 0.5, 0.5], size = 1, lite = false } = {}) {
     const k0 = DUST[mat] || DUST.stone, k = lite ? { ...k0, n: 2, sparks: k0.sparks >> 2 } : k0, N = V(...n), P = V(...at).addScaledVector(N, 0.01), D = V(...dir), L = (amb || 0.5) * 1.6
-    const chip = CHIP[mat] || [1, 1, 1], refl = D.clone().addScaledVector(N, -2 * D.dot(N))
+    const refl = D.clone().addScaledVector(N, -2 * D.dot(N))
     for (let i = 0; i < k.n; i++) {
       const v = N.clone().multiplyScalar(rnd(0.5, 2.6)).add(V(rnd(-0.6, 0.6), rnd(-0.3, 0.7), rnd(-0.6, 0.6)))
       this._add({ p: P.clone(), v, drag: 5, g: 0.6, s: rnd(0.025, 0.06), grow: rnd(0.25, 0.6), c: k.c.map((x) => x * L), a: rnd(0.35, 0.6), life: rnd(0.35, 0.85), t: 0, r: rnd(0, 6.28), rv: rnd(-1, 1) })
     }
     for (let i = 0; i < (lite ? 1 : 4) && mat !== 'metal'; i++) this._add({ p: P.clone(), v: N.clone().multiplyScalar(rnd(1.5, 4)).add(V(rnd(-1.4, 1.4), rnd(0, 2), rnd(-1.4, 1.4))), drag: 0.4, g: 11, s: rnd(0.006, 0.014), grow: 0, c: k.c.map((x) => x * L * 0.7), a: 1, life: rnd(0.4, 0.7), t: 0, r: 0, rv: 9 })
     for (let i = 0; i < k.sparks; i++) this._add({ p: P.clone(), v: refl.clone().multiplyScalar(rnd(2, 7)).add(V(rnd(-2.5, 2.5), rnd(-1.5, 3), rnd(-2.5, 2.5))), drag: 1.5, g: 9, s: rnd(0.003, 0.006), c: [9, 5, 1.8], a: 1, life: rnd(0.12, 0.4), t: 0, spark: 1 })
-    const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), N).multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), mat === 'wood' ? rnd(-0.12, 0.12) : rnd(0, 6.28))), sz = { metal: rnd(0.09, 0.12), wood: rnd(0.15, 0.2), cloth: rnd(0.08, 0.11) }[mat] || rnd(0.11, 0.17)
-    this.holes.setMatrixAt(this.hi, new THREE.Matrix4().compose(P.addScaledVector(N, -0.004), q, V(sz, sz, sz))); this.aH.array.set([...chip.map((x) => x * L * 0.85), CELL[mat] || 0], this.hi * 4); this.aH.needsUpdate = true; this.hi = (this.hi + 1) % HOLES
-    this.holes.count = Math.max(this.holes.count, this.hi || HOLES); this.holes.instanceMatrix.needsUpdate = true
+    // 斜着打上去的，坑顺着弹道拉长；木头总是顺着木纹裂（木箱、木板多是横纹）
+    const row = ROW[mat] || 0, y = D.clone().addScaledVector(N, -D.dot(N)), skim = y.length(), any = mat === 'wood' ? rnd(-0.1, 0.1) : rnd(0, 6.28); if (mat === 'wood') y.set(N.z, 0, -N.x); else if (skim < 0.72) y.set(0, 1, 0).addScaledVector(N, -N.y); if (y.lengthSq() < 1e-3) y.set(1, 0, 0); y.normalize(); if (mat === 'wood' || skim < 0.72) y.applyAxisAngle(N, any)
+    const s = (mat === 'metal' ? rnd(0.11, 0.14) : mat === 'wood' ? rnd(0.15, 0.19) : row === 4 ? rnd(0.11, 0.14) : row === 5 ? rnd(0.15, 0.22) : row === 6 ? rnd(0.17, 0.26) : row === 1 ? rnd(0.10, 0.155) : rnd(0.13, 0.20)) * size, long = skim < 0.72 || mat === 'wood' ? 1 : Math.min(2, 1 / Math.max(0.4, Math.sqrt(1 - skim * skim)) * 0.8), x = V().crossVectors(y, N), i = this.hi
+    this.holes.setMatrixAt(i, new THREE.Matrix4().makeBasis(x.multiplyScalar(s), y.multiplyScalar(s * long), N).setPosition(P.addScaledVector(N, -0.004)))
+    this._mark(i, light, row * 4 + (Math.random() * 4 | 0), mat)
   }
   /* 刀划在墙上：一道口子，铁上带一溜火星；k 为 1 是捅，口子短而深 */
-  scratch(w, at, n, mat, dir, amb, k) {
+  scratch(w, at, n, mat, dir, amb, k, light = [0.5, 0.5, 0.5]) {
     const m = DUST[mat] || DUST.stone, N = V(...n), P = V(...at).addScaledVector(N, 0.006), D = V(...dir), L = (amb || 0.5) * 1.6, along = D.clone().addScaledVector(N, -D.dot(N)); if (along.lengthSq() < 0.01) along.set(N.y, N.z, N.x).addScaledVector(N, -(N.x * N.y + N.y * N.z + N.z * N.x)); along.normalize()
     // 墙角、窗边放不下整道口子：往里收，不让刀痕悬在空中
     const on = (t) => w.raycast(P.clone().addScaledVector(along, t).addScaledVector(N, 0.05).toArray(), n.map((v) => -v), 0.09).n, reach = (d) => { let t = 0; while (t < 0.16 && on((t + 0.02) * d)) t += 0.02; return t }, r1 = k ? 0.045 : reach(1), r0 = k ? 0.045 : reach(-1), len = Math.min(k ? rnd(0.07, 0.09) : rnd(0.24, 0.32), r0 + r1); P.addScaledVector(along, clamp(0, len / 2 - r0, r1 - len / 2)); if (len < 0.03) return
-    const soft = mat === 'cloth' || mat === 'awning', chip = CHIP[mat] || [1, 1, 1]
+    const soft = mat === 'cloth' || mat === 'awning'
     for (let i = 0; i < (soft ? 2 : 5); i++) this._add({ p: P.clone().addScaledVector(along, rnd(-0.4, 0.4) * len), v: N.clone().multiplyScalar(rnd(0.4, 1.4)).addScaledVector(along, rnd(0, 1.2)), drag: 5, g: 1, s: rnd(0.012, 0.03), grow: rnd(0.1, 0.25), c: m.c.map((x) => x * L), a: rnd(0.2, 0.4), life: rnd(0.3, 0.6), t: 0, r: rnd(0, 6.28), rv: rnd(-1, 1) })
     if (mat === 'metal') for (let i = 0; i < 14; i++) this._add({ p: P.clone().addScaledVector(along, rnd(-0.4, 0.5) * len), v: along.clone().multiplyScalar(rnd(1.5, 5)).addScaledVector(N, rnd(0.4, 2)).add(V(rnd(-0.8, 0.8), rnd(-0.5, 1.4), rnd(-0.8, 0.8))), drag: 1.5, g: 9, s: rnd(0.002, 0.004), c: [9, 5, 1.8], a: 1, life: rnd(0.1, 0.3), t: 0, spark: 1 })
-    const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(along, V().crossVectors(N, along), N))
-    this.holes.setMatrixAt(this.hi, new THREE.Matrix4().compose(P.addScaledVector(N, -0.003), q, V(len, k ? 0.09 : rnd(0.10, 0.14), 1))); this.aH.array.set([...chip.map((x) => x * L * 0.85), 4], this.hi * 4); this.aH.needsUpdate = true; this.hi = (this.hi + 1) % HOLES
-    this.holes.count = Math.max(this.holes.count, this.hi || HOLES); this.holes.instanceMatrix.needsUpdate = true
+    const i = this.hi; P.addScaledVector(N, -0.003)
+    this.holes.setMatrixAt(i, new THREE.Matrix4().makeBasis(along.clone().multiplyScalar(len), V().crossVectors(N, along).multiplyScalar(k ? 0.09 : rnd(0.10, 0.14)), N).setPosition(P)); this._mark(i, light, SLASH * 4 + (Math.random() * 4 | 0), mat)
+  }
+  _mark(i, light, cell, mat) {
+    this.aH.setXYZW(i, ...light, cell); this.aF.setXYZW(i, ...(FRESH[mat] || FRESH.stone), this.now); this.aH.needsUpdate = this.aF.needsUpdate = true; this.hi = (i + 1) % HOLES
+    this.holes.count = Math.max(this.holes.count, i + 1); this.holes.instanceMatrix.needsUpdate = true; this.holed = this.now
   }
   /* 水花：一圈向上溅开的细水珠，加一小团水雾 */
   splash(at, amb, k = 1) {
@@ -195,7 +166,7 @@ export class Effects {
   }
   /* muzzle：自己枪口现在的位置 */
   update(dt, muzzle = null) {
-    let n = 0
+    this.now += dt; this.hu.now.value = this.now; this.holes.visible = this.holes.count > 0 && this.now - this.holed < STAY; let n = 0
     const P = this.aP.array, C = this.aC.array, W = this.aV.array
     this.p = this.p.filter((o) => (o.t += dt) < o.life)
     for (const o of this.p) {
