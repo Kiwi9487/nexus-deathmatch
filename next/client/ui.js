@@ -166,8 +166,8 @@ export class UI {
   }
   result(me, state, five) {
     this.view = 'end'; this.el.panel.hidden = false; const bomb = !!state.rd, win = state.winner === me.team; this.el.panel.className = 'layer'
-    const list = ranked(state), place = state.winner === me.id ? 1 : Math.max(2, list.indexOf(me) + 1)
-    this.el.panel.innerHTML = `<div id="end"><header><h2 class="${bomb ? (win ? 'us' : 'them') : place === 1 ? 'win' : ''}">${bomb ? t5(win ? 'victory' : 'defeat') : place === 1 ? s('win') : s('place', { n: place })}</h2><p>${bomb ? `${state.rd.score[me.team]} : ${state.rd.score[1 - me.team]} · ${s('maps')[place()][0]}` : s('maps')[prefs.map][0]}${bomb ? ` · ${t5('skills')[LV.indexOf(prefs.level)]}` : ''}</p></header>
+    const list = ranked(state), nth = state.winner === me.id ? 1 : Math.max(2, list.indexOf(me) + 1)
+    this.el.panel.innerHTML = `<div id="end"><header><h2 class="${bomb ? (win ? 'us' : 'them') : nth === 1 ? 'win' : ''}">${bomb ? t5(win ? 'victory' : 'defeat') : nth === 1 ? s('win') : s('place', { n: nth })}</h2><p>${bomb ? `${state.rd.score[me.team]} : ${state.rd.score[1 - me.team]} · ${s('maps')[place()][0]}` : s('maps')[prefs.map][0]}${bomb ? ` · ${t5('skills')[LV.indexOf(prefs.level)]}` : ''}</p></header>
       <div class="stats">${[[me.kills, s('k')], [me.deaths, s('d')], [pct(me.heads, me.hits), s('hs')], [pct(me.hits, me.shots), s('acc')], [me.best, s('best')]].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join('')}</div>
       <div class="tab">${bomb ? five.table(state, me) : this._table(state, me)}</div>
       <div class="btns"><button class="go" data-do="play">${s('rematch')}</button>${bomb ? '' : `<button class="alt" data-do="arsenal:end">${s('arms')}</button>`}<button class="alt" data-do="quit">${s('toMenu')}</button></div></div>`

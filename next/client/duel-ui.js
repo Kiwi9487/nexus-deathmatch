@@ -37,7 +37,7 @@ export class DuelUI {
     set('cd', buy && t <= 3 && t > 0 ? t : '', (v) => { const e = this.el.cd; e.textContent = v; e.classList.remove('pop'); if (v) { e.getBoundingClientRect(); e.classList.add('pop') } })
     // 占领区
     const on = z && state.phase === 'live', who = !on ? '' : z.by === 'both' ? 'both' : z.k > 0 && z.team !== null ? (z.team === me.team ? 'us' : 'them') : ''
-    set('cap', who + lang, () => { this.el.cap.hidden = !who; this.el.cap.className = 'cap ' + (who === 'both' ? (z.team === me.team ? 'us' : 'them') : who); if (who) this.el.cap.firstChild.textContent = d(who === 'us' ? 'taking' : who === 'them' ? 'losing' : 'both') }); if (who) this.el.cap.querySelector('i').style.transform = `scaleX(${Math.min(1, z.k / DUEL.hold)})`
+    set('cap', who + lang, () => { this.el.cap.hidden = !who; this.el.cap.className = 'cap ' + (who === 'both' ? (z.team === me.team ? 'us' : 'them') : who); if (who && U.bt > 0) { U.bt = 0; E.banner.hidden = true } if (who) this.el.cap.firstChild.textContent = d(who === 'us' ? 'taking' : who === 'them' ? 'losing' : 'both') }); if (who) this.el.cap.querySelector('i').style.transform = `scaleX(${Math.min(1, z.k / DUEL.hold)})`
     this._spot(on, z, who, eye, cam)
     const seen = eye !== me && eye.alive; set('watch', seen ? eye.id + lang : me.alive ? '' : 'x', () => { E.watch.hidden = !seen; if (seen) E.watch.innerHTML = `<span>${b('watch')}</span><b>${esc(eye.name)}</b>` })
     U._tags(us, eye, rd.bomb, cam); if ((this.n = (this.n || 0) + 1) % 3 === 0) { U._map(me, eye, state, team, marks); if (on) this._mark(U, z, who) }
@@ -47,7 +47,7 @@ export class DuelUI {
   _spot(on, z, who, eye, cam) {
     const e = this.el.spot; let hide = !on; if (on) { const x = eye.pos[0] - z.pos[0], y = eye.pos[2] - z.pos[2]; hide = eye.alive && Math.max(Math.abs(x), Math.abs(y)) < z.half }
     if (e.hidden !== hide) e.hidden = hide; if (hide) return
-    const w = innerWidth, h = innerHeight, v = this.v.set(z.pos[0], z.pos[1] + 2.1, z.pos[2]).project(cam); let x = v.x, y = v.y; if (v.z > 1) { x = -x; y = -1 } const m = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.7, 1); x /= m; y /= m
+    const w = innerWidth, h = innerHeight, v = this.v.set(z.pos[0], z.pos[1] + 2.1, z.pos[2]).project(cam); let x = v.x, y = v.y; if (v.z > 1) { x = -x; y = -1 } const m = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.7, 1); x /= m; y /= m; if (m > 1 && x > 0.6 && document.body.classList.contains('touch')) y = 0.42      // 手机右边全是按钮，标记停在暂停键下面的空位
     const k = +getComputedStyle(document.documentElement).getPropertyValue('--hud') || 1; e.style.transform = `translate(${((x * 0.5 + 0.5) * w / k).toFixed(1)}px, ${((0.5 - y * 0.5) * h / k).toFixed(1)}px)`
     this._set('sc', who, (c) => { e.className = 'spot ' + c }); this._set('sk', Math.round(z.k / DUEL.hold * 40), (n) => { e.querySelector('.ring').style.strokeDashoffset = RING * (1 - n / 40) })
     this._set('sd', Math.round(Math.hypot(eye.pos[0] - z.pos[0], eye.pos[2] - z.pos[2])) + settings.lang, () => { e.lastChild.textContent = `${d('capture')} ${Math.round(Math.hypot(eye.pos[0] - z.pos[0], eye.pos[2] - z.pos[2]))} m` })

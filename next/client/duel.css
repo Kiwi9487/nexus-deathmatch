@@ -19,4 +19,5 @@ body.touch.duel .b5:not([data-btn=chat]) { display: none !important; } body.touc
 body.touch.duel #stance { bottom: calc(max(.7rem, env(safe-area-inset-bottom)) + 3.4rem); }
 @media (max-height: 520px) { #r5 .deal { top: 50%; gap: .5rem; padding: .6rem 0 .7rem; } #r5 .deal .gi { height: 3rem; } #r5 .deal figure + figure .gi { height: 2rem; } #r5 .cd { font-size: 4.4rem; top: 36%; } #r5 .deal div { gap: 2.2rem; } #r5 .deal b { font-size: 1.25rem; } }
 @media (max-width: 740px) { body.duel #r5 .score { grid-template-columns: 4.4rem 2.6rem 7rem 2.6rem 4.4rem; } body.duel #r5 .pips.solo i { width: 4rem; } body.duel #r5 .pips i { width: 2.1rem; } }
-#pause.duel table { table-layout: fixed; } #pause.duel th:nth-child(1) { width: 40%; }
+#pause.duel table { table-layout: fixed; } #pause.duel th { white-space: nowrap; } #pause.duel th:nth-child(1) { width: 34%; }
+body.touch.duel #r5 .banner b { font-size: 2.7rem; } body.touch.duel #r5 .banner span { font-size: 1.15rem; }

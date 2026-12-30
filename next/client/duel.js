@@ -43,10 +43,10 @@ export class Duel extends Bomb {
   _wall(rules) {
     if (!this.wall) {
       const g = new THREE.PlaneGeometry(1, 1, 1, 1).translate(0, 0.5, 0), mat = this.wallMat = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { c: { value: new THREE.Color() }, a: { value: 0 }, t: { value: 0 }, k: { value: 0 } },
+        transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { c: { value: new THREE.Color() }, a: { value: 0 }, t: { value: 0 }, k: { value: 0 } },
         vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
         fragmentShader: `uniform vec3 c; uniform float a, t, k; varying vec2 u;
-          void main(){ float y = u.y, foot = exp(-y * 16.0), veil = (1.0 - y) * (1.0 - y) * (0.16 + 0.05 * sin(t * 3.0)), fill = step(y, k) * 0.16; gl_FragColor = vec4(c * (foot * 1.1 + veil + fill) * a, 1.0);
+          void main(){ float y = u.y, foot = exp(-y * 16.0), veil = (1.0 - y) * (1.0 - y) * (0.16 + 0.05 * sin(t * 3.0)), fill = step(y, k) * 0.16; gl_FragColor = vec4(c * 1.15, min(0.78, foot * 0.7 + veil * 1.5 + fill * 1.3) * a);      // 不用叠加发光：大太阳下的石板地会被冲成一片白
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
           }` })
