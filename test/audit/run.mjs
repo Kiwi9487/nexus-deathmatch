@@ -76,13 +76,13 @@ const JOBS = {
   },
 }
 /* Windows 的显卡接口另跑一遍，只在 Windows 上有意义 */
-JOBS.win = async (_, url) => { const out = []; for (const { map, mode } of await places()) for (const tier of ['low', 'high']) { const b = await browser(); await play(b, url, `${map}/${mode}`, await name(map), tier, 1, out); for (const l of [...new Set(b.gpuLog)].slice(0, 3)) out.push({ k: `Windows 着色器 ${l.match(/X\d{4}/)?.[0] || '显卡进程'}`, v: 1, m: `${await name(map)} ${tier}：${l.slice(0, 300)}` }); await b.close() } return out }
+JOBS.win = async (_, url) => { const out = []; for (const { map, mode } of await places()) for (const tier of ['low', 'high']) { const b = await browser(); await play(b, url, `${map}/${mode}`, await name(map), tier, 12, out); for (const l of [...new Set(b.gpuLog)].slice(0, 3)) out.push({ k: `Windows 着色器 ${l.match(/X\d{4}/)?.[0] || '显卡进程'}`, v: 1, m: `${await name(map)} ${tier}：${l.slice(0, 300)}` }); await b.close() } return out }
 
 const errors = (bad, where) => [...new Set(bad)].filter((m) => !/^Failed to load resource/.test(m)).slice(0, 5).map((m) => ({ k: `报错 ${m.replace(/\(?https?:\S+/g, '').replace(/[\d.]+/g, '#').slice(0, 80)}`, v: 1, m: `${where}：${m.replace(/https?:\/\/127\S+\//g, '').slice(0, 220)}` }))
 async function play(b, url, id, w, tier, secs, out) {
   const [map, mode] = id.split('/'), at = `${w}${tier === 'high' ? '高画质' : ''}`, p = await open(b, url, { map, mode, tier })
   if (!p.ready) { out.push({ k: `打不开 ${id} ${tier}`, v: 1, m: `${at}打不开。${p.bad[0] || ''}` }); return p.context().close() }
-  try { await p.evaluate(code('eyes.js')); const r = await p.evaluate((s) => EYE.play(s), secs), bad = (k, m) => out.push({ k: `${k} ${id} ${tier}`, v: 1, m: `${at}：${m}` })
+  try { await p.evaluate(code('eyes.js')); const r = await p.evaluate(([s, e]) => EYE.play(s, e), [secs, CI ? 200 : 12]), bad = (k, m) => out.push({ k: `${k} ${id} ${tier}`, v: 1, m: `${at}：${m}` })
     if (r.bad) bad('对局异常', r.bad); if (r.lost) bad('显卡中断', '显卡上下文丢失'); if (r.err) bad('WebGL 报错', `WebGL 报错 ${r.err}`); if (r.broken.length) bad('着色器', `着色器编译失败：${r.broken.join('、')}`); if (r.tex?.[0] > 16) out.push({ k: `贴图单元 ${id} ${tier}`, v: r.tex[0], tol: 0, m: `${at}：“${r.tex[1]}”用了 ${r.tex[0]} 个贴图单元，很多显卡上限是 16，会整块变黑或打不开` })
     if (r.light < 12 || r.colors < 12) bad('黑屏', '画面几乎是纯色或全黑')
   } catch (e) { out.push({ k: `对局报错 ${id} ${tier}`, v: 1, m: `${at}：打到一半报错 ${e.message.split('\n')[0].slice(0, 240)}` }) }
@@ -102,14 +102,15 @@ if (job) { const [k, ...a] = job.split(':'), r = await JOBS[k](a.join(':'), opts
 /* ---- 总控 ---- */
 const t0 = Date.now(), only = opts.arg('only')?.split(','); fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT, { recursive: true })
 let dist = opts.arg('dist'); if (!dist) { dist = path.join(OUT, 'dist'); const r = await sh('node', [path.join(ROOT, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', dist, '--emptyOutDir']); if (r.code) { console.log('❌ 打包失败\n' + r.err.slice(-1200)); process.exit(1) } }
-const srv = await serve(path.resolve(dist)), maps = (await places()).map((p) => `map:${p.map}/${p.mode}`), all = process.platform === 'win32' ? ['win'] : [...maps, 'hands:0', 'hands:1', 'minds', 'ui', 'high', 'rules'], list = all.filter((j) => !only || only.some((o) => j.startsWith(o)))
+// GitHub 的 Linux 机器出一帧要好几秒：那里少出图，高画质交给 Windows 那台查
+const srv = await serve(path.resolve(dist)), maps = (await places()).map((p) => `map:${p.map}/${p.mode}`), all = process.platform === 'win32' ? ['win'] : [...maps, 'hands:0', 'hands:1', 'minds', 'ui', ...(CI ? [] : ['high']), 'rules'], list = all.filter((j) => !only || only.some((o) => j.startsWith(o)))
 const found = [], pics = [], took = {}; let next = 0
 const one = (j) => new Promise((ok) => { const f = path.join(OUT, j.replace(/\W/g, '_') + '.json'), t = Date.now(), pass = process.argv.slice(2).filter((a, i, l) => a !== '--only' && l[i - 1] !== '--only'), c = spawn(process.execPath, [import.meta.filename, ...pass, '--job', j, '--url', srv.url, '--json', f, '--out', OUT], { stdio: ['ignore', 'ignore', 'pipe'] }); let err = ''; c.stderr.on('data', (d) => { err += d; if (opts.flag('time')) process.stderr.write(d) })
   const kill = setTimeout(() => { err += '超过 10 分钟没跑完'; c.kill('SIGKILL') }, 600000)
   c.on('close', () => { clearTimeout(kill); took[j] = Math.round((Date.now() - t) / 1000); if (fs.existsSync(f)) { const r = JSON.parse(fs.readFileSync(f, 'utf8')); found.push(...r.found); pics.push(...r.pics) } else found.push({ k: `检查没跑完 ${j}`, v: 1, m: `“${j}”没跑完：${err.trim().split('\n').slice(-3).join(' ').slice(0, 400)}` }); ok() }) })
 await Promise.all(Array.from({ length: Math.min(list.length, +opts.arg('jobs', os.cpus().length)) }, async () => { while (next < list.length) await one(list[next++]) })); srv.close()
 
-const uniq = [...new Map(found.map((f) => [f.k, f])).values()], news = uniq.filter(fresh), old = uniq.filter((f) => !fresh(f)), gone = only ? [] : Object.keys(known).filter((k) => !uniq.some((f) => f.k === k) && (process.platform === 'win32') === k.startsWith('Windows'))
+const uniq = [...new Map(found.map((f) => [f.k, f])).values()], news = uniq.filter(fresh), old = uniq.filter((f) => !fresh(f)), gone = only || CI ? [] : Object.keys(known).filter((k) => !uniq.some((f) => f.k === k) && (process.platform === 'win32') === k.startsWith('Windows'))
 if (opts.flag('accept')) { const K = only ? { ...known } : {}; for (const f of uniq) K[f.k] = f.v; fs.writeFileSync(KNOWN, JSON.stringify(Object.fromEntries(Object.entries(K).sort()), null, 1) + '\n') }
 if (pics.length) { const sheet = path.join(OUT, 'sheet.jpg'), b = await browser(), p = await b.newPage({ viewport: { width: 1290, height: 400 } }), esc = (s) => s.replace(/[<&]/g, ' '); await p.setContent(`<body style="margin:0;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:#111;color:#fff;font:15px sans-serif">${pics.slice(0, 9).map((x) => `<div><img style="width:100%" src="data:image/png;base64,${fs.readFileSync(x.file, 'base64')}"><div style="padding:4px 6px">${esc(x.m)}</div></div>`).join('')}`); await p.screenshot({ path: sheet, fullPage: true, type: 'jpeg', quality: 80 }); await b.close() }
 /* 同一类的合成一行，只写最严重的一条和总数 */

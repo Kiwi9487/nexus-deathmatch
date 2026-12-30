@@ -184,9 +184,9 @@ window.EYE.deaths = (spots, { secs = 5 } = {}) => {
   n.stage.render = real; return rows
 }
 /* 真的打一局：按键乱按、转头找人、开火、换弹、换枪，AI 照常打。隔几帧才出一次图，省时间 */
-window.EYE.play = (secs = 20) => {
+window.EYE.play = (secs = 20, every = 12) => {
   const n = __nx, real = n.stage.render, key = (t, code) => dispatchEvent(new KeyboardEvent(t, { code, key: code, bubbles: true })), stage = document.getElementById('stage'), mouse = (t, button = 0) => stage.dispatchEvent(new MouseEvent(t, { button, bubbles: true })), held = new Set(), R = Math.random
-  if (n.game.state !== 'play') n.start(); let f = 0, bad = '', args, deaths = 0, was = true; n.stage.render = (...a) => { args = a; if (f % 12 === 0) real.apply(n.stage, a) }
+  if (n.game.state !== 'play') n.start(); let f = 0, bad = '', args, deaths = 0, was = true; n.stage.render = (...a) => { args = a; if (f % every === 0) real.apply(n.stage, a) }
   // 高刷新率屏幕：开局第一帧可能还没推进过一次规则
   n.step(1 / 240); n.step(1 / 240); const KEYS = ['KeyW', 'KeyW', 'KeyW', 'KeyA', 'KeyD', 'KeyS', 'ShiftLeft', 'Space', 'KeyC', 'KeyR', 'KeyY', 'KeyF', 'KeyG', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyQ', 'KeyE']
   for (; f < secs * 60; f++) {
