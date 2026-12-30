@@ -329,6 +329,10 @@ function react(e) {
   const self = ses.me, me = e.t !== 'kill' ? viewer() : self, mine = e.id === me.id, who = ses.state.players[e.id - 1], c = mine ? null : chars[e.id - 2], name = (id) => (id === self.id ? s('you') : ses.state.players.find((p) => p.id === id).name)
   const at = (p, o = {}) => ({ pos: p, muffle: covered(p) ? 1500 : 0, ...o })
   if (mine && e.t !== 'step') { const n = noiseOf(e, ses.state, ses.world); if (n && (loud.t <= 0 || n.far >= loud.far)) { loud.far = n.far; loud.t = 0.7 } }
+  if (five.on) {                                              // 东西离手：地上的那一件从手里的位置接着飞，手做出甩出去的动作
+    const id = e.t === 'drop' ? e.gun : e.t === 'bombdrop' ? 'c4' : e.out ? five.gunAt(e.out) : null, soft = !!e.out
+    if (id && e.id) { const him = chars[e.id - 2]?.release(id, soft) || null, own = mine ? vm.release(id, stage.camera, stage.vcam, soft) : null; if (e.id === self.id) body.release(id, soft); five.flung(e.uid || e.out || 'bag', own || him) }
+  }
   if (five.on && five.react(e, at)) { if (e.t === 'round') { corpses.clear(chars); dress(); fx.clear(); blood.clear(); hurt.wipe(true) } return }
   // 别人的动静：能传多远看 core/noise.js，和电脑对手听到的是同一套规则；静步、轻落地这类没有声音的返回 null。快到边缘时渐渐听不见
   const ear = () => { const c = stage.camera.position; return [c.x, c.y, c.z] }

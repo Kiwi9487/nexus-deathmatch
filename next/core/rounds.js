@@ -119,10 +119,10 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
     }
     if (had === item) return
     if (p.money + (old?.cost || 0) < cost) return ev.push({ t: 'deny', id: p.id })
-    let before = had
-    if (old) { undo(p, (b) => b === old); before = old.old } else if (slot === 0 && had) { leave(p, had, p.cur === 0 ? p.mag : p.mags[0], { force: 0.3 }); before = null }      // 换下来的旧枪留在脚边，队友可以拿
+    let before = had, out = 0
+    if (old) { undo(p, (b) => b === old); before = old.old } else if (slot === 0 && had) { const o = leave(p, had, p.cur === 0 ? p.mag : p.mags[0], { force: 0.3 }); if (p.cur === 0) out = o.uid; before = null }      // 换下来的旧枪留在脚边，队友可以拿
     if (cost) { p.bag.push({ item, cost, slot, old: before }); p.money -= cost }
-    equip(p, item); ev.push({ t: 'buy', id: p.id, item })
+    equip(p, item); ev.push({ t: 'buy', id: p.id, item, out })
   }
   function equip(p, item, mag = WEAPONS[item].mag) { const k = WEAPONS[item].slot; p.load[k] = item; if (p.cur !== k) hold(p, k); p.mags[k] = mag; hold(p, k, true); if (p.ask === item) p.ask = null }
   /* 给队友买：钱是自己的，枪直接到他手里，买了不能退。他这回合自己买的那把会退钱给他 */
@@ -160,8 +160,8 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
   const far = (p, g) => Math.hypot(p.pos[0] - g.pos[0], p.pos[2] - g.pos[2])
   function take(p, g, ev) {
     const k = WEAPONS[g.gun].slot, i = p.bag.findIndex((b) => b.slot === k); if (i >= 0) p.bag.splice(i, 1)
-    rd.drops.splice(rd.drops.indexOf(g), 1); if (p.load[k]) leave(p, p.load[k], p.cur === k ? p.mag : p.mags[k], { force: 0.22 })
-    equip(p, g.gun, g.mag); ev.push({ t: 'take', id: p.id, gun: g.gun })
+    const held = p.cur === k; let out = 0; rd.drops.splice(rd.drops.indexOf(g), 1); if (p.load[k]) { const o = leave(p, p.load[k], held ? p.mag : p.mags[k], { force: 0.22 }); if (held) out = o.uid }      // out：换下来的那把刚才就拿在手里
+    equip(p, g.gun, g.mag); ev.push({ t: 'take', id: p.id, gun: g.gun, out })
   }
 
   /* 真人队友就在枪旁边、而且更近：让他先挑几秒。他已经有主武器、又站着不拿，就不等了 */
@@ -193,7 +193,7 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
     if (c.buy) buy(p, c.buy, ev)
     const b = c.buttons, use = !!(b & BTN.USE), press = use && !p.useHeld, tap = !use && p.useHeld && p.useT < 0.25, B = rd.bomb; p.useT = use ? (press ? 0 : p.useT + DT) : p.useT || 0; p.useHeld = use
     if (b & BTN.DROP && !p.dropHeld) drop(p, ev); p.dropHeld = !!(b & BTN.DROP)
-    const bag = bagNear(p); if (!bag) p.clear = true; p.nearBag = bag
+    const bag = bagNear(p); if (!bag) p.clear = true; p.nearBag = bag && B.wait <= 0      // 刚丢出去、还在飞的不提示
     // 真人走上去就拿起炸弹（刚丢下的、出生时就在脚边的，要先离开一下，或者按拾取）；AI 要等全队的安排
     if (bag && B.wait <= 0 && state.phase !== 'after' && (press || tap || (p.isBot ? c.bag && near(p, B.pos, RULES.grab) : p.clear && near(p, B.pos, 1.1)))) { Object.assign(B, { st: 'held', id: p.id, fresh: false }); p.nearBag = false; ev.push({ t: 'bombtake', id: p.id }); return false }
     const g = reachable(p), grab = () => { p.near = g ? g.uid : 0; if (!g || !(press || tap || (!p.load[WEAPONS[g.gun].slot] && g.from !== p.id && state.phase === 'live' && near(p, g.pos, 1.1) && !(p.isBot && wanted(p, g))))) return false; take(p, g, ev); return true }
