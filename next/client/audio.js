@@ -1,9 +1,10 @@
 /* 所有声音都来自真实录音（真枪、刀剑、铃铛、脚步、海浪……，来源见 public/next/LICENSES.txt），由 tools/art/sound.py 剪好、分层、配平，
- * 接成四条音轨：core（枪声与机械、脚步、弹着，单声道）、wide（回声与击杀，立体声），以及最后才载入的 amb（环境底声）和 far（远处的鸟叫、钟声）。
+ * 接成几条音轨：core（枪声与机械、脚步、弹着，单声道）、wide（回声与击杀，立体声），以及最后才载入的 amb（环境底声）和 far（远处的鸟叫、钟声）。
  * 分三条总线：sfx（世界）进压缩器；ui（命中、击杀反馈）独立，响起时把世界声压低一点，更有冲击力；amb 是环境声。 */
 import { opt } from './options.js'
 import { settings } from '../../src/config.js'
 import { fetchAsset } from './assets.js'
+import { WEAPONS } from '../core/weapons.js'
 
 const lerp1 = (a, b, k) => a + (b - a) * k
 const rnd = (a, b) => a + Math.random() * (b - a)
@@ -14,6 +15,8 @@ const AKIN = { m8: ['r44', 1.24, 0.72], e50: ['r44', 0.86, 1.08], f18: ['b5', 1.
 const KIT = { kv7: 'ak', f7: 'ak', h6: 'big', x50: 'big', h2: 'big', s20: 'big', p9: 'pistol', r44: 'pistol', m8: 'pistol', e50: 'pistol', f18: 'pistol', m11: 'pistol', a12: 'auto' }
 const BEDS = { alpine: 1, cave: 1.5, hum: 1.1, wind: 0.9, birds: 0.8, sea: 1.3, surf: 0.8, fountain: 1.1, city: 0.8 }, REF = { sea: 9, fountain: 2.4, cave: 7, hum: 3 }
 const STREAK = 6
+/* 丢出去的东西落在哪种地面上，没写的都算硬地 */
+const GROUND = { snow: 'Snow', metal: 'Metal', rail: 'Metal', wood: 'Wood', cloth: 'Soft', awning: 'Soft', plant: 'Soft', dirt: 'Soft', grass: 'Soft', sand: 'Snow' }
 /* 同时发声的上限：交火最密时每秒有上百个声音，手机的音频线程算不过来就会断断续续 */
 const PHONE = globalThis.matchMedia?.('(pointer: coarse)').matches, VOICES = PHONE ? 32 : 80, FAINT = 0.012
 const BEAT = 500                                                         // 每隔多少毫秒检查一次声音还在不在走
@@ -93,13 +96,13 @@ export class Audio {
   async _bank() {
     if (this.ok || this.busy) return
     this.busy = true
-    try { await Promise.all([this._load('core'), this._load('wide'), this._load('knife'), this._load('feel')]); this.ok = true; this._track(); this._steps() } catch (e) { console.warn('音效载入失败', e); this.files = null }
+    try { await Promise.all([this._load('core'), this._load('wide'), this._load('knife'), this._load('feel')]); this.ok = true; this._track(); this._extra('steps'); this._extra('toss') } catch (e) { console.warn('音效载入失败', e); this.files = null }
     if (!this.ok) this.busy = false; else Promise.all([this._load('amb'), this._load('far')]).then(() => { this.bedsOk = true; this._ambience() }).catch((e) => console.warn('环境声载入失败', e)).finally(() => { this.busy = false })
   }
-  /* 各种地面的脚步；载入失败就先用 core 里的旧录音 */
-  async _steps() { try { await this._load('steps', await fetchAsset('snd/steps.json', 'json')) } catch (e) { console.warn('脚步音轨载入失败', e); if (this.files) this.files.steps = null } }
+  /* 自带索引的音轨：各种地面的脚步、丢出去的东西落地。载入失败就先用 core 里的旧录音 */
+  async _extra(k) { try { await this._load(k, await fetchAsset(`snd/${k}.json`, 'json')) } catch (e) { console.warn('音轨载入失败: ' + k, e); if (this.files) this.files[k] = null } }
   /* 提前把文件取回来，点开始时只剩解码 */
-  prefetch() { this.files ||= { index: fetchAsset('snd/index.json', 'json') }; for (const k of ['core', 'wide', 'knife', 'feel', 'steps', 'amb', 'far']) (this.files[k] ||= fetchAsset('snd/' + k + '.mp3')).catch(() => {}); this.files.index.catch(() => {}); return this.files }
+  prefetch() { this.files ||= { index: fetchAsset('snd/index.json', 'json') }; for (const k of ['core', 'wide', 'knife', 'feel', 'steps', 'toss', 'amb', 'far']) (this.files[k] ||= fetchAsset('snd/' + k + '.mp3')).catch(() => {}); this.files.index.catch(() => {}); return this.files }
   /* 解码一条音轨并按索引切开。各浏览器解 mp3 时开头补的空白不一样长，用音轨开头的定位脉冲对齐 */
   async _load(name, own = null) {
     const F = this.prefetch(), [idx, bytes] = await Promise.all([own ? { [name]: own } : F.index, F[name]]), c = this.ctx, all = await new Promise((ok, no) => { const p = c.decodeAudioData(bytes.slice(0), ok, no); p?.catch?.(no) })
@@ -247,6 +250,13 @@ export class Audio {
     out.connect(this[bus]); s.start(c.currentTime + delay)
     if (bus !== 'ui') { const v = { s, g, loud, t: c.currentTime + delay, d: s.buffer.duration }; this.live.add(v); s.onended = () => { this.live.delete(v); out.disconnect() } }
     return g
+  }
+  /* 枪、手枪、包碰到东西的一下：v 撞得多快（米/秒），slide 贴着面滑多快，mat 碰到的是什么 */
+  thud(item, { v, slide = 0, mat }, at = {}) {
+    const w = WEAPONS[item], cls = w?.cls, kind = item === 'c4' ? 'Bag' : cls === 'sidearm' || !w?.mag ? 'Pistol' : 'Gun', on = GROUND[mat] || 'Hard', name = 'toss' + kind + on, k = Math.min(1.25, (v / 5.2) ** 1.15); if (k < 0.06) return
+    if (!this.has(name)) return k > 0.4 && void this.play(kind === 'Pistol' ? 'drop_pistol' : 'drop', { ...at, gain: 1.1 * k })
+    this.play(name, { ...at, gain: 1.5 * k, rate: ({ heavy: 0.86, sniper: 0.9, shotgun: 0.95, smg: 1.06 }[cls] || (item === 'knife' ? 1.3 : item === 'r44' || item === 'e50' ? 0.92 : 1)) * (1.05 - 0.05 * Math.min(1, k)) })
+    if (slide > 1.4 && v < 7) this.play(on === 'Snow' || on === 'Soft' || kind === 'Bag' ? 'tossSlideSnow' : 'tossSlideHard', { ...at, gain: Math.min(1, slide / 5) * (kind === 'Pistol' ? 0.6 : 0.9), delay: 0.02 })
   }
   /* 声音太多时，让此刻最轻的一个（离得远，或已经快放完）给新的让位；新的比谁都轻就不放 */
   _room(loud) {

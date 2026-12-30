@@ -2,9 +2,10 @@
  * 和 rounds.js 接口相同，由 sim.js 每个 tick 调用；没有钱、没有商店、没有炸弹。
  * 每回合所有人拿到完全一样的两把枪；一队倒光就输掉这回合。40 秒没分出胜负，地图中间出现占领区：站住三秒，或者打倒对面，都算赢；还没结果就比两队剩下的血量。
  * rd.atk 固定是 1：一直由对面扮匪、我们扮警，换场地不换衣服。rd.west 是这回合从西边出发的那一队。 */
-import { BODY, DT } from './constants.js'
+import { BODY, BTN, DT } from './constants.js'
 import { WEAPONS, withKnife } from './weapons.js'
 import { rand } from './math.js'
+import { best, createLoot } from './loot.js'
 
 export const DUEL = {
   first: 6, round: 40, over: 15, hold: 3,         // 先赢几回合；一回合几秒；占领区开多久；要站住几秒
@@ -27,14 +28,14 @@ export function setupDuel(state, { size = 1, deck = null, west = 0 } = {}) {
   return state.rd
 }
 
-export function createDuel(world, state, { place, hold }) {
+export function createDuel(world, state, { place, hold, refill }) {
   const rd = state.rd, D = world.duel, [sx, sz] = world.size, X = (x) => x - sx / 2, Z = (y) => sz / 2 - y
   const alive = (t) => state.players.filter((p) => p.team === t && p.alive), endOf = (t) => (rd.west === t ? 'west' : 'east')
   const pens = Object.fromEntries(['west', 'east'].map((k) => [k, D.pens[k].map(([x0, y0, x1, y1]) => [X(x0), Z(y1), X(x1), Z(y0)])]))
   const heart = [X(D.zone[0]), world.groundAt(X(D.zone[0]), Z(D.zone[1]), 1.2, 0.1), Z(D.zone[1])], half = D.zone[2]
   const inZone = (p) => p.alive && Math.abs(p.pos[0] - heart[0]) < half && Math.abs(p.pos[2] - heart[2]) < half && Math.abs(p.pos[1] - heart[1]) < 1.6
   const inside = (team, x, z) => pens[endOf(team)].some((b) => x >= b[0] && x <= b[2] && z >= b[1] && z <= b[3])
-  const best = (p) => (p.load[0] ? 0 : p.load[1] ? 1 : 2)
+  const loot = createLoot(world, state, hold)
 
   /* 开打前只能在自己的出发区里活动，走到边上就停住，可以贴着滑 */
   function pen(p, at) {
@@ -76,8 +77,8 @@ export function createDuel(world, state, { place, hold }) {
 
   function tick(ev) {
     if (!rd.n) return begin(ev)
-    state.phaseT = Math.max(0, state.phaseT - DT)
-    if (state.phase === 'buy') { if (state.phaseT <= 0) { state.phase = 'live'; ev.push({ t: 'go' }) } } else if (state.phase === 'live') {
+    state.phaseT = Math.max(0, state.phaseT - DT); loot.tick(ev, api.canReach)
+    if (state.phase === 'buy') { if (state.phaseT <= 0) { state.phase = 'live'; for (const p of state.players) if (p.alive && !p.reloadT) refill(p); ev.push({ t: 'go' }) } } else if (state.phase === 'live') {
       const a = alive(0).length, b = alive(1).length
       if (!a || !b) return finish(a ? 0 : b ? 1 : null, 'kill', ev)
       if (rd.zone) return overtime(ev)
@@ -88,13 +89,13 @@ export function createDuel(world, state, { place, hold }) {
       if (rd.score[top] >= rd.first) { state.phase = 'end'; state.winner = top; ev.push({ t: 'end', team: top }) } else begin(ev)
     }
   }
-  /* 倒下的人手里的枪掉在脚边。大家的枪都一样，不用捡 */
-  function killed(v, by) {
-    const g = v.load[v.cur] && v.cur < 2 ? v.load[v.cur] : v.load[0] || v.load[1], y = world.groundAt(v.pos[0], v.pos[2], v.pos[1] + 0.5, 0.1), a = v.yaw + 0.8, x = v.pos[0] - Math.sin(a) * 0.5, z = v.pos[2] - Math.cos(a) * 0.5
-    if (g) rd.drops.push({ uid: rd.uid++, gun: g, mag: 0, pos: world.blocked(x, z, v.pos[1] + 0.2, v.pos[1] + 0.8, 0.1) ? [v.pos[0], y, v.pos[2]] : [x, world.groundAt(x, z, v.pos[1] + 0.5, 0.1), z], from: v.id, wait: 0, age: 0 })
-    v.use = null; if (by && by.team !== v.team) by.got = (by.got || 0) + 1
-  }
+  /* 倒下的人手里的枪掉在地上，2v2 里别人可以捡 */
+  function killed(v, by) { loot.spill(v, v.load[v.cur] && v.cur < 2 ? v.cur : v.load[0] ? 0 : 1); v.use = null; if (by && by.team !== v.team) by.got = (by.got || 0) + 1 }
   /* 快捷消息和 5v5 一样由 chat.js 处理 */
-  function act(p, c, ev) { if (c.say && typeof c.say.k === 'string' && state.tick - (p.said ?? -99) > 20) { p.said = state.tick; ev.push({ t: 'say', id: p.id, k: c.say.k, at: c.say.at }) } return false }
-  return { duel: true, tick, act, killed, pen, pens, inside, inZone, heart, wanted: () => false, siteAt: () => null, box: {}, carries: () => false }
+  function act(p, c, ev) {
+    if (c.say && typeof c.say.k === 'string' && state.tick - (p.said ?? -99) > 20) { p.said = state.tick; ev.push({ t: 'say', id: p.id, k: c.say.k, at: c.say.at }) }
+    const key = loot.useKey(p, c.buttons), throwing = !!(c.buttons & BTN.DROP); if (throwing && !p.dropHeld) loot.drop(p, ev); p.dropHeld = throwing; loot.grab(p, key, ev); return false
+  }
+  const api = { duel: true, tick, act, killed, pen, pens, inside, inZone, heart, wanted: loot.wanted, siteAt: () => null, box: {}, carries: () => false, canReach: null }
+  return api
 }

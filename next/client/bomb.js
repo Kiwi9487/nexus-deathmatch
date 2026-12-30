@@ -1,10 +1,11 @@
 /* 5v5 爆破在客户端的部分：把规则事件变成画面和声音，管商店、指令和观战。main.js 只在几个固定的地方叫它。 */
 import * as THREE from 'three'
 import { settings } from '../../src/config.js'
-import { BTN } from '../core/constants.js'
+import { BTN, DT } from '../core/constants.js'
+import { shapeOf } from '../core/toss.js'
 import { WEAPONS } from '../core/weapons.js'
 import { PRICE, RULES, isAtk } from '../core/rounds.js'
-import { clamp } from '../core/math.js'
+import { clamp, lerp } from '../core/math.js'
 import { eyeHeight } from '../core/sim.js'
 import { BombUI } from './bomb-ui.js'
 import { b, kindText, lang } from './bomb-text.js'
@@ -17,13 +18,14 @@ import { CUTS, PRESS, TURNS, screen } from './c4.js'
 import { bomb as c4 } from './props.js'
 
 const US = [0.12, 0.5, 1]
+const TQ = new THREE.Quaternion(), TV = new THREE.Vector3()
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2])
 
 export class Bomb {
   /* base：单挑模式（duel.js）接着用同一套界面和快捷消息，不另建一份 */
   constructor({ ui, audio, stage, fx, kit, probes, amb, skin }, base = null) {
     Object.assign(this, { audio, stage, fx, kit, probes, amb, on: false }); this.ui = base?.ui || new BombUI(ui.el.hud, ui.root, () => audio.play('click', { bus: 'ui', gain: 0.16, rate: 1.6 })); this.chat = base?.chat || new Chat({ ui: this.ui, audio, stage, skin })
-    this.jobs = []; this.world = new THREE.Group(); this.world.visible = false; stage.scene.add(this.world); this.guns = new Map(); if (base) Object.assign(this, { box: base.box, ball: base.ball, led: base.led, halo: base.halo, probe: base.probe }); else { this._model(); this._blast() }
+    this.jobs = []; this.world = new THREE.Group(); this.world.visible = false; stage.scene.add(this.world); this.guns = new Map(); if (base) Object.assign(this, { box: base.box, ball: base.ball, led: base.led, halo: base.halo, probe: base.probe }); else { this.from = new Map(); this._model(); this._blast() }
   }
   /* back 为真时是接回一局 */
   start(ses, layout) { this.ses = ses; this.on = this.world.visible = true; this.layout = layout; this.eyeId = ses.me.id; this.wait = 0; this.send = null; this.boomT = 0; this.shake = 0; this.tapped = 0; this.ui.siteAt = (p) => ses.sim.rules.siteAt(p); this.ui.show(true, layout); this.chat.start(ses, layout); this.clear(); if (ses.state.phase === 'buy') this._fence() }
@@ -49,7 +51,7 @@ export class Bomb {
     })); this.gate.frustumCulled = false; this.gate.renderOrder = 4; this.world.add(this.gate)
   }
   stop() { if (!this.on) return; this.on = this.world.visible = false; this.ui.show(false); this.chat.stop(); this.clear() }
-  clear() { for (const g of this.guns.values()) this.world.remove(g.root); this.guns.clear(); this.box.visible = false; this.ball.visible = false; this.boomT = 0 }
+  clear() { for (const g of this.guns.values()) this.world.remove(g.root); this.guns.clear(); this.from.clear(); this.box.visible = false; this.ball.visible = false; this.boomT = 0 }
 
   /* ---------- 看谁 ---------- */
   /* 活着看自己；倒下后先放完倒地镜头，再接到队友的第一视角 */
@@ -67,8 +69,22 @@ export class Bomb {
     this.skip = 0; return was !== this.eyeId
   }
 
-  /* 有人倒下：掉在地上的枪和尸体手里松开的是同一把，跟着它落地 */
-  fell(p, corpse) { const g = this.ses.state.rd.drops.findLast((g) => g.from === p.id && g.age < 0.1); if (g && corpse?.gunId === g.gun) { (this.falls ||= new Map()).set(g.uid, corpse); corpse.gun.visible = false } }
+  /* 有人倒下：掉在地上的枪和尸体手里松开的是同一把，从他手里的位置接着往下落 */
+  fell(p, corpse) {
+    if (!corpse?.gunId) return; const g = this.ses.state.rd.drops.findLast((g) => g.from === p.id && g.age < 0.1), bag = corpse.gunId === 'c4'; if (!bag && corpse.gunId !== g?.gun) return
+    corpse.gun.visible = false; this.flung(bag ? 'bag' : g.uid, { p: corpse.gunP.clone(), q: corpse.gunQ.clone() })
+  }
+  /* 从手里出去的东西：from 是它离手那一刻在画面里的位置和朝向，和模拟算出来的差一点，在零点几秒里慢慢抹平 */
+  flung(key, from) { if (from) this.from.set(key, { ...from, t: 0 }); else this.from.delete(key) }
+  gunAt(uid) { return this.ses.state.rd.drops.find((g) => g.uid === uid)?.gun }
+  /* 这一帧它在哪：两个 tick 之间插值，再加上离手时的那点差。lift：画面里的模型原点比模拟用的低多少 */
+  _place(o, g, id, key, dt, lift = 0) {
+    const k = g.still ? 1 : clamp(this.ses.acc / DT, 0, 1), O = shapeOf(id).o, q = o.quaternion.set(...g.q0).slerp(TQ.set(...g.q), k); o.position.set(-O[0], -O[1] - lift, -O[2]).applyQuaternion(q)
+    o.position.x += lerp(g.c0[0], g.c[0], k); o.position.y += lerp(g.c0[1], g.c[1], k); o.position.z += lerp(g.c0[2], g.c[2], k)
+    const f = this.from.get(key); if (!f) return; if (!f.dq) { f.dp = f.p.clone().add(TV.set(0, -lift, 0).applyQuaternion(f.q)).sub(o.position); f.dq = f.q.clone().multiply(q.clone().invert()) }
+    f.t += dt; const u = clamp(f.t / 0.2, 0, 1), w = 1 - u * u * (3 - 2 * u); if (w <= 0) return void this.from.delete(key)
+    q.premultiply(TQ.identity().slerp(f.dq, w)); o.position.addScaledVector(f.dp, w)
+  }
 
   /* ---------- 输入 ---------- */
   buyable() { return this.on && this.ses.state.phase === 'buy' && this.ses.me.alive }
@@ -114,7 +130,9 @@ export class Bomb {
       case 'ask': return true
       case 'sold': if (own(e.id)) ui('gear', { gain: 0.6 }); return true
       case 'deny': if (own(e.id)) ui('dry', { gain: 0.6 }); return true
-      case 'drop': case 'bombdrop': A.play('drop', at(e.pos, { gain: 1.1, delay: 0.2 })); return true
+      // 出手时只有衣料和背带的声音，落地的声音等它真的碰到东西那一刻
+      case 'drop': case 'bombdrop': if (e.id) { const mine = e.id === this.eyeId; A.play('cloth', mine ? { gain: 0.8 } : at(e.pos, { gain: 1.2 })); A.play('gear', mine ? { gain: 0.45 } : at(e.pos, { gain: 0.8 })) } return true
+      case 'thud': A.thud(e.item, e, at(e.pos)); return true
       case 'take': case 'bombtake': if (who) A.play('gear', own(e.id) ? { gain: 0.7 } : at(who.pos)); if (e.t === 'bombtake' && own(e.id)) ui('beep', { gain: 0.35, rate: 1.3 }); return true
       case 'planting': case 'defusing': {
         // 每一下按键、拧面板和剪线都有自己的声音，时刻和手上的动作是同一张表；中途停下就不再响
@@ -187,25 +205,27 @@ export class Bomb {
     for (let i = 0; i < 26; i++) { const a = Math.random() * 6.28, r = 0.4 + 0.6 * Math.random(), e = Math.random(); up.set(Math.cos(a) * (3 + 11 * r), 0.4 + 2.2 * e, Math.sin(a) * (3 + 11 * r)); this.fx._add({ p: V(this.at).add(new THREE.Vector3(0, 0.4, 0)), v: up.clone(), drag: 2.6, g: -0.5, s: 0.5, grow: 1.6 + e * 1.8, c: [0.32 * L, 0.3 * L, 0.28 * L], a: 0.4, life: 1.6 + e * 2.2, t: 0, r: a, rv: (r - 0.5) * 1.2 }) }
   }
   /* 地上的枪和炸弹 */
-  _items(cam) {
+  _items(cam, dt) {
     const rd = this.ses.state.rd, B = rd.bomb, keep = new Set()
     for (const g of rd.drops) {
       keep.add(g.uid); if (this.guns.has(g.uid)) continue
       const src = this.kit.arsenal.get(g.gun, 'tp'); if (!src) continue
       const root = new THREE.Group(), probe = probeUniform(); this.probes.sample(g.pos[0], g.pos[2], probe.value, g.pos[1]); for (const o of src.children) { const c = o.clone(); c.material = rifleMaterial(o.material, this.stage.q, probe); root.add(c) }
-      root.rotation.set(0, g.uid * 2.4, Math.PI / 2, 'YXZ'); root.position.set(g.pos[0], g.pos[1] + 0.035, g.pos[2]); this.world.add(root); this.guns.set(g.uid, { root })
+      this.world.add(root); this.guns.set(g.uid, { root, probe })
     }
-    if (this.falls) for (const [k, c] of this.falls) { const r = this.guns.get(k)?.root; if (!r || !c.rag) { this.falls.delete(k); continue } r.position.copy(c.gunP); r.quaternion.copy(c.gunQ) }
+    // 飞着的每帧摆一次，躺稳以后就不用再动了
+    for (const g of rd.drops) { const m = this.guns.get(g.uid); if (!m || !g.q || m.done) continue; this._place(m.root, g, g.gun, g.uid, dt); this.probes.sample(g.c[0], g.c[2], m.probe.value, g.c[1]); m.done = g.still && !this.from.has(g.uid) }
     for (const [k, g] of this.guns) if (!keep.has(k)) { this.world.remove(g.root); g.root.traverse((o) => o.isMesh && o.material.dispose()); this.guns.delete(k) }
-    const on = B.st === 'loose' || B.st === 'live' || B.st === 'safe'; this.box.visible = on; if (on) { this.box.position.set(...B.pos); this.box.rotation.y = this.work.yaw; this.probes.sample(B.pos[0], B.pos[2], this.probe.value, B.pos[1]) }
+    const on = B.st === 'loose' || B.st === 'live' || B.st === 'safe'; this.box.visible = on; if (on) { if (B.st === 'loose' && B.q) this._place(this.box, B, 'c4', 'bag', dt, 0.0435); else { this.box.position.set(...B.pos); this.box.rotation.set(0, this.work.yaw, 0) } this.probes.sample(B.pos[0], B.pos[2], this.probe.value, B.pos[1]) }
     this.flash = Math.max(0, (this.flash || 0) - 0.09); const f = B.st === 'live' ? this.flash : 0; this.led.material.emissiveIntensity = 0.2 + f * 12; this.halo.scale.setScalar(0.02 + f * 0.55); this.halo.material.opacity = f; void cam
   }
   /* 包现在的位置和朝向：拆包的手照着它伸过去 */
-  get work() { const B = this.ses.state.rd.bomb; return { pos: B.pos, yaw: B.st === 'loose' ? B.pos[0] * 3 : B.yaw || 0 } }
-  shadows() { return this.box.visible ? [this.box] : [] }
+  get work() { const B = this.ses.state.rd.bomb; return { pos: B.pos, yaw: B.yaw || 0 } }
+  /* 飞着的和近处地上的也有影子 */
+  shadows() { const l = this.box.visible ? [this.box] : [], c = this.stage.camera.position; for (const g of this.guns.values()) if (!g.done || g.root.position.distanceToSquared(c) < 64) l.push(g.root); return l }
   /* 每帧：画面、报点、界面 */
   frame(dt, cam, fresh) {
-    const st = this.ses.state, me = this.ses.me; if (fresh) this._spot(cam); this._items(cam)
+    const st = this.ses.state, me = this.ses.me; if (fresh) this._spot(cam); this._items(cam, dt)
     if (this.jobs.length) { const now = st.tick / 64; this.jobs = this.jobs.filter((j) => { if (j.t > now) return true; const p = st.players.find((q) => q.id === j.id); if (p?.alive && p.use) this.audio.play(j.n, j.id === this.eyeId ? j.o : this.put(p.pos, j.o)); return false }) }
     if (this.boomT) { this.boomT += dt; const t = this.boomT; if (t > 0.3 && this.dust) this._dust(); this.ball.material.uniforms.t.value = t; if (t < 0.45) this.fx.light(this.ball.position, 60 * (1 - t / 0.5)); if (t > 5) { this.boomT = 0; this.ball.visible = false } }
     if (this.gate) { const u = this.gateMat.uniforms; u.t.value += dt; u.a.value = st.phase === 'buy' ? 1 : Math.max(0, u.a.value - dt * 2.5); this.gate.visible = u.a.value > 0 }

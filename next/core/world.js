@@ -23,7 +23,7 @@ export function createWorld(layout) {
   boxes.forEach((b, i) => { b.i = i; for (let v = cz(b.z0 - 0.5); v <= cz(b.z1 + 0.5); v++) for (let u = cx(b.x0 - 0.5); u <= cx(b.x1 + 0.5); u++) { grid[v * GW + u].push(b); if (b.mat !== 'water') solid[v * GW + u].push(b) } })
   const near = (x, z) => solid[cz(z) * GW + cx(x)]                               // 半径不超过 0.5 的查询只需要一格；水面只挡子弹，人会踩进去
   const pen = layout.clip ? createClip(layout.clip, ox, oy) : null                                // 能玩的范围（player clip）
-  const w = { boxes, spawns, size: [sx, sz], navY: layout.navY || 0.8, climbY: layout.climbY || 99, hopY: layout.hopY || 99, land, pen, start: layout.start || [-8, 1], raycast, groundAt, ceilAt, blocked, resolve, hurdle }
+  const w = { boxes, spawns, size: [sx, sz], navY: layout.navY || 0.8, climbY: layout.climbY || 99, hopY: layout.hopY || 99, land, pen, start: layout.start || [-8, 1], raycast, groundAt, ceilAt, blocked, resolve, hurdle, around, clip: pen }
   if (layout.mode === 'bomb') w.bomb = { size: w.size, sites: layout.sites, teams: layout.teams, bombAt: layout.bombAt, buyArea: layout.buyArea }
   if (layout.mode === 'duel') w.duel = layout.duel
   for (const s of spawns) {                                  // 朝向地图中部开阔处
@@ -31,6 +31,13 @@ export function createWorld(layout) {
     s.y = groundAt(s.x, s.z, layout.spawnY || Math.max(1.5, w.navY + 0.1), BODY.radius)
   }
   return w
+
+  /* (x, y, z) 四周 r 米以内的盒子，水面不算 */
+  function around(x, y, z, r) {
+    const out = []; stamp++
+    for (let v = cz(z - r); v <= cz(z + r); v++) for (let u = cx(x - r); u <= cx(x + r); u++) for (const b of solid[v * GW + u]) { if (mark[b.i] === stamp) continue; mark[b.i] = stamp; if (b.x0 < x + r && b.x1 > x - r && b.z0 < z + r && b.z1 > z - r && b.y0 < y + r && b.y1 > y - r) out.push(b) }
+    return out
+  }
 
   /* 世界 → 盒子局部（绕 Y 旋转 yaw 的逆） */
   function raycast(o, d, max) {

@@ -168,6 +168,8 @@ THE SOFTWARE.
      Fantozzi (stone and sand footsteps), "68 workshop sounds" (scrapes); collected at https://github.com/zuujis-cc0
    - Footsteps per surface: Kenney, rubberduck, Fantozzi (stone, sand), Thimras (boots on concrete), [kdd] ("Different steps", wood),
      from the two collections linked here
+   - Dropped guns and bomb: Ben Jaszczak (gun parts), Kenney (leather, belts, planks, plates), Ben Burnes (plastic case), Fantozzi, rubberduck,
+     "68 workshop sounds" (scrapes), and Michael Klier (rucksack, Freesound 264653, via FSD50K)
    - Snow map: Kenney (snow and concrete footsteps, glass impacts), Fantozzi (sand and stone footsteps), and from OpenGameArt the
      avalanche minigame sounds, metal footsteps on concrete, wind ambiences and water drops, from the two collections linked here
    - Five-kill run (drums, timpani, anvil, tubular bells, piano, brass, cymbals): VSCO 2 Community Edition by Versilian Studios

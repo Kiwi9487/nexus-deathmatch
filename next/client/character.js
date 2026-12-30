@@ -182,7 +182,8 @@ export class Character {
   /* s: 模拟里的玩家状态（可插值） */
   update(s, dt, time) {
     this.t += dt
-    // 换枪：先压低，换上新枪再举起来
+    // 换枪：先压低，换上新枪再举起来；旧的是丢出去的，手里已经空了，直接掏新的
+    if (this.out && s.gun && !this.dead) { this.out = false; if (s.gun !== this.gunId) { this.hold(s.gun); this.swapT = 0.3 } }
     if (s.gun && !this.dead) { if (!this.root.visible || this.swapT > 0.16 || s.gun === this.gunId) { if (s.gun !== this.gunId) this.hold(s.gun) } this.swapT = s.gun === this.gunId ? Math.max(0, this.swapT - dt * 0.7) : this.swapT + dt }
     const w = this.w; if (this.L.hot) { const on = !this.dead && s.gun === this.gunId; this.glow.value = damp(this.glow.value, on ? glowOf(s) : 0, on && s.over ? 9 : 3, dt); this.rotor.step(dt, on ? s.spin : 0, s.rev); this.rotor.turn(this.guns[this.gunId].userData.whirl, this.L.whirl, dt) } else this.glow.value = this.rotor.v = 0
     if (this.dead) return this.lie(dt)
@@ -301,7 +302,7 @@ export class Character {
     if (s.gaze) { R.setD('Neck', up(s.gaze[0] * 0.45, 0.10 + s.gaze[1] * 0.4)); R.setD('Head', up(s.gaze[0], s.gaze[1])) } else R.setD('Head', wv(up(-0.05, 0.1 + bow - pitch * (1 - ku) - fl * 2 - this.lo * 0.04 + sl * 0.10 + kn.p * 1.1, -0.14 - roll * 0.6 + kn.r * 0.9), We))
     R.setD('LClavicle', wv(up(blade * 0.8, tilt - pitch * 0.6, 0.06), W)); R.setD('RClavicle', wv(up(blade * 0.9, tilt - pitch * 0.6, -0.04), W))
     R.fk()
-    if (kf) return this._stab(s, kf, pitch, Wh, dash, cl, ck)
+    if (kf) return this._stab(s, kf, pitch, Wh, dash, cl, ck, dt)
     // 枪：瞄具贴着眼睛，奔跑时略微放低
     const sw = clamp(this.swapT / 0.16, 0, 1), low = lerp(0.055, 0.02, s.ads) + this.lean * 0.035 + sw * 0.20, head = R.by.Head
     const eye = V(-0.032, 0.075, 0.09).applyQuaternion(head.D).add(head.p)
@@ -325,7 +326,21 @@ export class Character {
     const q = s.reloadT > 0 ? Math.sin(clamp(w.shell ? 1 - s.reloadT / w.shell.each : (w.reload - s.reloadT) / w.reloadCommit, 0, 1) * Math.PI) : 0
     const hold = q > 0 ? mixPose(this.support, this.magHand, Math.min(1, q * 1.6)) : cy?.kind === 'pump' && pull > 0 ? { ...this.support, p: [this.support.p[0], this.support.p[1], this.support.p[2] + pull * cy.travel] } : this.support, pole = V(0.55, -0.85, 0.1)
     if ((one > 0.02 && s.reloadT <= 0) || (cl > 0.02 && s.climb)) this._free(s, R, M, one, cl, ck, beat, hold, pole); else R.hand('L', hold, M, pole)
-    if (!this._work(s)) R.write()
+    if (!this._work(s) && !this._fling(s, dt)) R.write()
+  }
+  /* 手里的东西出去了：返回它在世界里的位置和朝向；手臂顺着视线甩出去，再收回来掏下一把 */
+  release(id, soft = false) {
+    if (this.gunId !== id || this.dead) return null
+    this.root.updateMatrixWorld(true); const p = V(), q = Q(); this.root.matrixWorld.clone().multiply(this.gun.matrix).decompose(p, q, V())
+    this.out = true; this.cast = { t: 0, soft, two: id === 'c4', r: this.rig.held('R', this.grip), l: this.rig.held('L', this.L.knife ? POSES.guard : this.support) }; return { p, q }
+  }
+  _fling(s, dt) {
+    const c = this.cast; if (!c) return false; c.t += dt; const t = c.t, end = c.soft ? 0.30 : 0.52; this.gun.visible = t > end * 0.45; if (t >= end) { this.cast = null; return false }
+    const R = this.rig, e = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x) }, go = 1 - (1 - clamp(t / 0.12, 0, 1)) ** 3, away = e((t - 0.15) / (end * 0.45)), k = 1 - e((t - end * 0.5) / (end * 0.5)), tip = Q().setFromAxisAngle(X, -s.pitch * 0.85), at = R.by.Spine2.p, none = new THREE.Matrix4(); R.fk()
+    const put = (x, y, z, f, n) => ({ ...POSES.palm, p: V(x, y, z).applyQuaternion(tip).add(at).toArray(), f: V(...f).applyQuaternion(tip).toArray(), n: V(...n).applyQuaternion(tip).toArray() })
+    const way = (from, a, b) => mixPose(mixPose(from, a, go), b, away), y = c.soft ? -0.22 : 0.12, z = c.soft ? 0.36 : 0.56
+    const r = way(c.r, put(c.two ? -0.12 : -0.09, y, z, [0.2, 0.3, 0.93], c.two ? [0.62, 0.70, -0.34] : [0.86, -0.42, -0.1]), put(-0.26, -0.22, 0.24, [0.1, -0.2, 0.97], [0.85, -0.5, 0])), l = way(c.l, c.two ? put(0.12, y, z, [-0.2, 0.3, 0.93], [-0.62, 0.70, -0.34]) : put(0.20, -0.14, 0.30, [-0.3, 0.2, 0.93], [-0.85, -0.5, 0]), put(0.24, -0.22, 0.24, [-0.1, -0.2, 0.97], [-0.85, -0.5, 0]))
+    R.hand('R', R.held('R', this.grip), none, V(-0.75, -0.75, -0.1), r, k); R.hand('L', R.held('L', this.L.knife ? POSES.guard : this.support), none, V(0.55, -0.85, 0.1), l, k); R.write(); return true
   }
   /* 装包、拆包时的手：装包捧着 C4 按键盘再放到地上；拆包把枪甩到背后，双手伸向地上的包 */
   _work(s) {
@@ -354,7 +369,7 @@ export class Character {
     if (g) { if (this.gn !== g.n) { this.gn = g.n; this.from = this.pose || K } const k = clamp(g.t / (g.k ? 0.12 : 0.06), 0, 1), S = strike(g); K = k < 1 ? mix(this.from, S, k) : S } else this.gn = null
     this.pose = K; return onBody(K)
   }
-  _stab(s, kf, pitch, Wh, dash, cl, ck) {
+  _stab(s, kf, pitch, Wh, dash, cl, ck, dt) {
     const R = this.rig, c = R.by.Spine2.p, beat = this.beat, run = Math.max(this.lo * 0.7, dash) * (s.swing ? 0 : 1), sw = clamp(this.swapT / 0.16, 0, 1), tip = Q().setFromAxisAngle(X, -pitch * 0.85), hub = V(0, 0.16, 0)
     const at = (p) => p.clone().sub(hub).applyQuaternion(tip).add(hub).applyQuaternion(Wh).add(c)
     const M = new THREE.Matrix4().compose(at(kf.p.clone().add(V(0, -sw * 0.25, -sw * 0.08))), Wh.clone().multiply(tip).multiply(kf.q), V(1, 1, 1))
@@ -364,7 +379,7 @@ export class Character {
     R.hand('R', this.grip, M, V(-0.75, -0.75, -0.1))
     const f = [-0.30, 0.62, 0.72], n = [-0.80, -0.35, -0.10], hold = { ...POSES.guard, p: at(V(...kf.l)).toArray(), f: V(...f).applyQuaternion(tip).toArray(), n }, ID4 = new THREE.Matrix4(), pole = V(0.55, -0.85, 0.1)
     if (run > 0.02 || (cl > 0.02 && s.climb)) this._free(s, R, ID4, run, cl, ck, beat, hold, pole); else R.hand('L', hold, ID4, pole)
-    if (!this._work(s)) R.write()
+    if (!this._work(s) && !this._fling(s, dt)) R.write()
   }
   /* 空出来的左手：冲刺时前后摆臂，攀爬时撑住边沿 */
   _free(s, R, M, dash, cl, ck, beat, hold, pole) {
@@ -408,13 +423,13 @@ export class Character {
   fire() { this.kick = Math.min(2.2, this.L.kick ** 0.7) }
   muzzle(out) { return out.set(...this.L.muzzle).applyMatrix4(this.gun.matrix).applyMatrix4(this.root.matrixWorld) }
   setVisible(v) { this.root.visible = v }
-  revive() { this.hurts = []; if (this.next) this._dress(this.next); this.dead = false; this.face = null; this.swapT = this.dip = this.wasAir = 0; this.sway = { x: 0, z: 0, vx: 0, vz: 0 }; this.pv = [0, 0]; this.turnT = 9; this.speed = this.dir = this.trav = this.drop = this.beat = this.kick = this.flinch = this.lean = 0; this.lo = this.up = this.sl = this.cl = this.air = 0; this.knock = { p: 0, r: 0, y: 0, vp: 0, vr: 0, vy: 0 }; this.legs.reset(); this.join.p = null; this.join.dq.identity(); this.join.dp.set(0, 0, 0); this.pole.L.set(0, 0, 0); this.pole.R.set(0, 0, 0); this.gun.visible = true; this.rag = null; this.melt(0); this.shield(0) }
+  revive() { this.hurts = []; this.cast = null; this.out = false; if (this.next) this._dress(this.next); this.dead = false; this.face = null; this.swapT = this.dip = this.wasAir = 0; this.sway = { x: 0, z: 0, vx: 0, vz: 0 }; this.pv = [0, 0]; this.turnT = 9; this.speed = this.dir = this.trav = this.drop = this.beat = this.kick = this.flinch = this.lean = 0; this.lo = this.up = this.sl = this.cl = this.air = 0; this.knock = { p: 0, r: 0, y: 0, vp: 0, vr: 0, vy: 0 }; this.legs.reset(); this.join.p = null; this.join.dq.identity(); this.join.dp.set(0, 0, 0); this.pole.L.set(0, 0, 0); this.pole.R.set(0, 0, 0); this.gun.visible = true; this.rag = null; this.melt(0); this.shield(0) }
 
   /* ---------- 倒下：物理在 core/ragdoll.js，这里把结果写回骨架 ---------- */
   /* s 是死亡瞬间的玩家状态，dir 子弹方向，how 是 { gun, zone, at, dist, heavy } */
   die(world, s, dir, how) {
     if (this.dead) return
-    this.root.updateMatrixWorld(true); this.dead = true; this.age = 0; this.how = how; this.gone = 0
+    if (this.cast) { this.cast = null; this.gun.visible = true } this.out = false; this.clack = this.clacks = this.fallV = 0; this.gunY = undefined; this.root.updateMatrixWorld(true); this.dead = true; this.age = 0; this.how = how; this.gone = 0
     const R = this.rig, m = this.root.matrixWorld, rq = this.root.quaternion.clone(), at = this.root.position, rest = this.skin.rest ||= Object.fromEntries(R.bones.map((b) => [b.name, b.p0.toArray()]))
     const pose = (n) => ({ p: R.by[n].p.clone().applyMatrix4(m).toArray(), q: rq.clone().multiply(R.by[n].D).toArray() })
     const D = this.D0 = {}; for (const b of R.bones) D[b.name] = b.D.clone()
@@ -426,7 +441,12 @@ export class Character {
     this.P = {}; for (const k in JOINTS) this.P[k] = { p: V(), r: 0.08 }; this.settled = false; void at; this._limp()
   }
   /* 每帧推进：停稳以后不再计算，只剩淡出 */
-  lie(dt) { this.age += dt; const live = this.rag.step(dt); if (live || !this.settled) { this._limp(); this.settled = !live; const p = this.root.position; this.probes.body([p.x, p.y, p.z], this.probe) } this._bleed(dt, false) }
+  lie(dt) { this.age += dt; const live = this.rag.step(dt); if (live || !this.settled) { this._limp(); this.settled = !live; const p = this.root.position; this.probes.body([p.x, p.y, p.z], this.probe) } this._clack(dt); this._bleed(dt, false) }
+  /* 手里松开的枪掉到地上：往下落的速度一下子没了，就是碰到了，记下撞得多快，main.js 去出声 */
+  _clack(dt) {
+    if (!dt || !this.gun.visible || this.clacks > 2) return; const y = this.gunP.y, v = (y - (this.gunY ?? y)) / dt, was = this.fallV || 0; this.gunY = y; this.fallV = v
+    if (was < -1.3 && v > was * 0.45) { this.clack = Math.min(6, -was); this.clacks++; this.fallV = 0 }
+  }
   poke(at, dir, k) { this.rag.poke(at, dir, k); this.settled = false }
   _limp() {
     const R = this.rig, g = this.rag, W = (k) => Q().fromArray(g.q(k)), at = V().fromArray(g.joint('pel')), k = clamp(this.age / 0.35, 0, 1), e = k * k * (3 - 2 * k), slack = 1 - Math.exp(-this.age * 2.2)

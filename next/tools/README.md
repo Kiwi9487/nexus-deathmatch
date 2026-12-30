@@ -25,12 +25,14 @@
 4. 枪：`python3 guns.py <枪> 2048 16` 建模并烘焙一把，`python3 guns.py <枪> 0 48 side,top` 只出预览图。一把枪一个函数，零件库在 `gunkit.py`，材质、磨损和烘焙在 `gunfin.py`；4 核同时跑 3 把，每把约 5 分钟。M8 RELIC、M91 VETERAN 的主体取自 Poly Haven 的 `service_pistol`、`bolt_action_rifle_7_62`，脚本从 `src/ph/m/<模型>/` 读它们的 glTF。`node packguns.mjs <枪>` 压缩成 `public/next/gun/<枪>.{hi,lo,tp}.glb`；`lab.html` 控制台的 `icon('枪')` 渲染菜单图标。加新枪还要改：`next/core/weapons.js`（数值）、`next/client/arsenal.js` 的 `LOOK`（瞄准高度、枪口、手的位置）、`strings.js`（说明）、`audio.js`（枪声）、`next/core/bot.js`（敌人用枪表）。`chartex.py`、`char.py` 处理 Rocketbox 的 `Police_Male_02` 角色与动作。
    外观（`next/client/assets.js` 的 `CAST`）由 `cast.py` 处理 Rocketbox 的其他角色，`packcast.mjs` 压缩成 `public/next/cast/`。
    刀单独一个脚本：`python3 knife.py 2048 16`，同样由 `packguns.mjs knife` 压缩；第一人称的动作关键帧在 `client/blade.js`，别人看到的动作由同一套关键帧换算。
+   枪模型改了大小、换了模型或增减了枪以后，要重跑 `node next/tools/toss-shapes.mjs`：丢在地上的枪按它算出来的外形碰撞，不重跑会陷进地里或浮起来，`node test/toss.mjs` 会查出来。
 5. `map.mjs`（几何与分级贴图）、`geo.mjs`（只更新几何）、`pack.mjs`（角色、手臂、步枪）压缩到 `public/next/`。
 6. 楼层：地图脚本里 `deck()` 铺楼板、`flight()` 放楼梯、`guard()` 围栏杆（材质 `rail`：挡人不挡子弹）；`finish(..., spawnY=)` 写明一层地面的最高处，`bakemap.py` 会烘两层探针，`next/core/nav.js` 按“格子加高度”生成多层路网。楼梯每级不超过 0.36 米。
 7. `painttex.py <输出目录> <粗体字体.ttf>`：自己画的贴图（各色厚漆、老铜皮、报亭海报）；`mapx.mjs` 的 `SWAP` 表决定哪种材质换成哪套贴图，不影响已烘焙的光照。`exportmap.py` 的 `DRESS` 表按物体名给已烘焙的面换材质。旧厂院只换贴图：`node mapx.mjs yard swap`。`maplo.mjs` 最后生成低档画质用的简模。
 8. 声音：`sound.py <素材目录> <输出目录>`（工具函数在 `dsp.py`，五杀连击在 `ace.py`）把 CC0 实录剪成 `public/next/snd/` 的四条长音轨和 `index.json`。素材仓库和授权见 `public/next/LICENSES.txt`。五杀每一下的秒数在 `ace.py` 的 `DEF` 和 `next/client/audio.js` 的 `ACE` 里各写一份，要一起改。 喘息、倒吸气和碎甲的声音另在 `feel.mp3`，由 `feelsnd.py <素材目录> <输出目录>` 生成；重跑 `sound.py` 会重写 `index.json`，之后要再跑一次它。
    刀的声音是另一条音轨：`knifesnd.py <素材目录> public/next/snd`。`sound.py` 会重写整个 `index.json`，重跑它之后要再跑一次 `knifesnd.py`，否则刀没有声音。
    脚步和落地声也是单独一条：`stepsnd.py <素材目录> public/next/snd` 写 `steps.mp3` 和 `steps.json`，每种地面 8 个变体；载入失败时退回 `core` 里的旧脚步。
+   丢出去的枪和包落地的声音也是单独一条：`tosssnd.py <素材目录> public/next/snd` 写 `toss.mp3` 和 `toss.json`（枪、手枪、包 × 五种地面）。
    雪山的声音也是单独一条：`snowsnd.py <素材目录> public/next/snd` 写 `snow.mp3` 和 `snow.json`，进雪山才下载。
 9. 血：`python3 blood.py <输出目录> [spatter|spray]`（要 numpy、scipy、pillow，约 40 秒）离线算出飞溅、流痕的图集和喷血的连续画面，复制到 `public/next/blood/`。红色通道是厚度，绿色通道是血流到该处的时刻；上色在 `next/client/shading.js` 的 `GORE`。 地上的血泊不用素材，由 `next/client/flow.js` 当场算流动：128×128 的薄层，从伤口流出、绕开身体，结果写进同一张查找表。
 10. 弹孔：`python3 holes.py <输出目录>` 算出砖石、灰泥、金属、木头各几种弹孔的高度图，复制到 `public/next/fx/`；坑里的明暗、视差和新茬颜色在 `next/client/fx.js`。

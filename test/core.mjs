@@ -214,13 +214,13 @@ test('确定性：同样的指令重放，结果逐字节一致；快照可以�
 })
 test('AI 对战 4 分钟：双方都有击杀，不出界、不卡死', () => {
   let weak = 0, strong = 0
-  for (const seed of [21, 22, 23]) {
+  for (const seed of [21, 22, 23, 24, 25, 26]) {
     const { s, log } = duel(240, seed), c = (k) => log.filter((x) => x === k).length
     console.log('   击杀', s.players.map((p) => `${p.name}:${p.kills}`).join(' '), '开枪', c('shot'), '命中率', s.players.map((p) => (p.hits / p.shots * 100).toFixed(0) + '%').join(' '), '爆头', s.players.map((p) => p.heads).join('/'))
     weak += s.players[1].kills; strong += s.players[0].kills; assert.ok(s.players[0].kills > 5); assert.equal(s.players[0].deaths, s.players[1].kills)
   }
-  assert.ok(strong >= 33, `强的一方三局只有 ${strong} 次击杀`)      // 单局起伏很大（16 局里最少 10 次），看三局合计
-  assert.ok(weak >= 9, `弱的一方三局只有 ${weak} 次击杀`)
+  assert.ok(strong >= 66, `强的一方六局只有 ${strong} 次击杀`)      // 单局起伏很大（弱的一方 20 局里 0 到 10 次，平均 4.5），看六局合计
+  assert.ok(weak >= 18, `弱的一方六局只有 ${weak} 次击杀`)
 })
 test('复活：3 秒自动，半秒后能提前按；无敌 1 秒，一开枪就结束，AI 也一样', () => {
   const { s, sim, a, b } = fresh(); let q = 0; const wait = (f) => { b.pos = [...world.spawns[0].x !== undefined ? [world.spawns[0].x, world.spawns[0].y, world.spawns[0].z] : b.pos]; b.alive = false; b.free = false; b.respawnT = MATCH.respawn; let t = 0; while (!b.alive && t < 400) { sim.step({ 1: { seq: ++q, buttons: 0, yaw: 0, pitch: 0 }, 2: { seq: q, buttons: f(t * DT), yaw: 0, pitch: 0 } }); t++ } return t * DT }

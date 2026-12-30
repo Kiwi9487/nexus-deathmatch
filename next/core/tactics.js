@@ -354,7 +354,7 @@ export function createTeam(sim, nav, layout, team, level = 'normal', seed = 5) {
   /* 附近最想要的那把。刚打死的人身边、路过的地方都会看一眼；离得越远越不值得绕路 */
   function loot(p, skip) {
     if (state.phase === 'buy' || (rd.bomb.st === 'live' && !isAtk(state, p) && rd.bomb.t < 22) || (rd.bomb.id === p.id && state.timeLeft < 35)) return null; const far = state.phase === 'after' ? 22 : p.load[0] ? 9 : 14; let best = null, bs = 0
-    for (const g of rd.drops) { const d = D2(g.pos, p.pos); if (d > far || Math.abs(g.pos[1] - p.pos[1]) > 2.5 || g.wait > 0 || skip?.(g) || sim.rules.wanted(p, g)) continue; const v = worth(p, g); if (!v || v - d * 90 <= bs || (d > 4 && !sees(p.pos, g.pos, 1.5, 0.2))) continue; bs = v - d * 90; best = g }
+    for (const g of rd.drops) { const d = D2(g.pos, p.pos); if (d > far || Math.abs(g.pos[1] - p.pos[1]) > 2.5 || g.wait > 0 || g.off || skip?.(g) || sim.rules.wanted(p, g)) continue; const v = worth(p, g); if (!v || v - d * 90 <= bs || (d > 4 && !sees(p.pos, g.pos, 1.5, 0.2))) continue; bs = v - d * 90; best = g }
     return best
   }
   /* 这一队最近看见的敌人，给小地图用 */
