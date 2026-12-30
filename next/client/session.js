@@ -9,6 +9,8 @@ import { withKnife } from '../core/weapons.js'
 import { tell } from '../core/noise.js'
 import { NAKED, RULES, setupRounds } from '../core/rounds.js'
 import { createTeam } from '../core/tactics.js'
+import { setupDuel } from '../core/duel.js'
+import { createPair } from '../core/pair.js'
 import { RAD, wrap } from '../core/math.js'
 
 /* 接回旧存档：那时还没有刀，也没有这些新字段 */
@@ -26,6 +28,18 @@ export class LocalSession {
     if (back) { Object.assign(this.state, back); this.me = this.state.players[0]; this.state.players.forEach(renew); this.state.rd.bag ||= [null, null] }
     this.sim = createSim(this.world, this.state)
     this.teams = [0, 1].map((t) => createTeam(this.sim, this.nav, this.layout, t, level, seed + 31 * t))
+    this.bots = all.map(([, t], i) => createBot(this.sim, this.nav, i + 2, level, seed + i * 77, this.teams[t]))
+    this.events = []; this.acc = 0
+  }
+  /* 单挑：1v1 或者带一个 AI 队友的 2v2。id 1 是自己，接着是队友，再后面是对手。deck 是上一局没发完的枪，接着发 */
+  startDuel({ name, mates, enemies, level, west, deck }, back = null) {
+    const seed = (Math.random() * 2 ** 31) | 0, all = [...mates.map((n) => [n, 0]), ...enemies.map((n) => [n, 1])]
+    this.state = createState(seed); setupDuel(this.state, { size: enemies.length, west, deck })
+    this.me = addPlayer(this.state, 1, name, false, NAKED); this.me.team = 0
+    all.forEach(([n, t], i) => { addPlayer(this.state, i + 2, n, true, NAKED).team = t })
+    if (back) { Object.assign(this.state, back); this.me = this.state.players[0]; this.state.players.forEach(renew) }
+    this.sim = createSim(this.world, this.state)
+    this.teams = [0, 1].map((t) => createPair(this.sim, this.nav, this.layout, t, level, seed + 31 * t))
     this.bots = all.map(([, t], i) => createBot(this.sim, this.nav, i + 2, level, seed + i * 77, this.teams[t]))
     this.events = []; this.acc = 0
   }

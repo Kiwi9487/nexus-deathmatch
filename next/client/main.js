@@ -11,6 +11,7 @@ import { WEAPONS, gunOf } from '../core/weapons.js'
 import { RAD, clamp, damp, lerp, wrap } from '../core/math.js'
 import { eyeHeight, rayPlayer, spreadDeg } from '../core/sim.js'
 import { Bomb } from './bomb.js'
+import { Duel } from './duel.js'
 import { Audio, beats } from './audio.js'
 import { Alive } from './alive.js'
 import { CAST, loadAssets, loadMap, loadSkin, texturesOf } from './assets.js'
@@ -44,7 +45,7 @@ for (const t of ['pointerup', 'touchend', 'keydown']) addEventListener(t, () => 
 const game = { state: 'load', pause }                       // touch.js 读取 state 与 pause()
 const avatar = { alive: false }
 const probes = new Probes()
-let five, weather, lobby, stage, vm, fx, blood, hurt, alive, ses, kit, mapId, chars = [], body, poser, arsenal, slot = -1, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, dcam = new DeathCam(), tally = {}, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0, low = 0
+let five, sides = {}, deck = null, weather, lobby, stage, vm, fx, blood, hurt, alive, ses, kit, mapId, chars = [], body, poser, arsenal, slot = -1, last = 0, time = 0, look = { yaw: 0, pitch: 0 }, dcam = new DeathCam(), tally = {}, latch = 0, camS = { step: 0, dead: 0, fov: 70 }, fpsN = 0, fpsT = 0, count = 0, low = 0
 
 const ui = new UI(document.getElementById('ui'), {
   click: () => { audio.start(); audio.play('click', { bus: 'ui', gain: 0.6 }) },
@@ -66,7 +67,7 @@ function noGpu(e, last) {
 
 /* 显卡中断（驱动重置、显存不足）：先停住对局并记下来，等显卡恢复后重新载入，接回同一局 */
 const inMatch = () => (game.state === 'play' || game.state === 'pause') && ses?.state?.phase !== 'end'
-const record = () => ({ map: mapId, mode: five.on ? 'bomb' : 'dm', tier: stage.tier, level: prefs.level, tally, state: ses.state })
+const record = () => ({ map: mapId, mode: ses.state.mode || 'dm', tier: stage.tier, level: prefs.level, tally, state: ses.state })
 let broken = false
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault(); if (broken) return; broken = true
@@ -88,7 +89,7 @@ async function boot() {
     setTimeout(() => audio.prefetch(), 0)
     const [a, m] = await Promise.all([loadAssets(stage.q, (p) => { pa = p; show() }, undefined, [...prefs.loadout, 'knife']), loadMap(place(), layoutOf(place()), stage.q, probes, (p) => { pm = p; show() })])
     kit = { ...a, probes }; arsenal = a.arsenal; vm = new ViewModel(kit, stage.q, stage.view); fx = new Effects(stage.scene, vm.flashTex); blood = new Blood(stage.scene, glow, a.blood); hurt = stage.hurt = new Hurt(blood.map); alive = new Alive(stage.scene, stage.q, stage.suns[0]); ses = new LocalSession()
-    five = new Bomb({ ui, audio, stage, fx, kit, probes, amb, skin: (id) => skinOf(id - 2)?.id }); ui.five = five
+    { const ctx = { ui, audio, stage, fx, kit, probes, amb, skin: (id) => skinOf(id - 2)?.id }; sides.bomb = five = ui.five = new Bomb(ctx); sides.duel = new Duel(ctx, five) }
     body = new Character(kit, stage.q, true); body.root.visible = false; stage.scene.add(body.root)
     input.attach(canvas); touch.init({ game, player: avatar })
     pick(stage.q.tex === 'hi' ? 3 : 2); await enter(m, place())
@@ -119,7 +120,7 @@ async function skins() {
 /* 进入一张已下载的地图：换场景、碰撞与导航，补足敌人，预编译着色器并各画一帧，避免第一次开枪时卡顿 */
 async function enter(m, id) {
   const map = layoutOf(id); mapId = id; stage.setMap(m); blood.u.sun.value.set(...m.view.sun.slice(1)).multiplyScalar(m.view.sun[0]); lobby ||= new Lobby(stage); lobby.set(map.menu); audio.scene(map.sound); ses.setMap(map); weather ||= new Weather(stage.scene, stage.q); weather.set(m.map.userData.snow, m.view, ses.world); resize()
-  while (chars.length < (map.mode === 'bomb' ? 9 : Math.max(...map.enemies))) { const c = new Character(kit, stage.q); stage.scene.add(c.root); chars.push(c) }
+  while (chars.length < ({ bomb: 9, duel: 3 }[map.mode] || Math.max(...map.enemies))) { const c = new Character(kit, stage.q); stage.scene.add(c.root); chars.push(c) }
   for (const c of [...chars, body]) c.ground = (x, z, y) => ses.world.groundAt(x, z, y)                        // 上楼梯时脚踩在台阶上
   apply(); dress(); poser = chars[0]; IDLE.pos = [map.menu.at[0], map.floorAt?.(...map.pose) || 0, map.menu.at[1]]
   for (const c of [...chars, body]) c.root.visible = true
@@ -136,7 +137,7 @@ async function switchMap(id) {
   if (game.state !== 'menu' || id === mapId) return
   game.state = 'load'; ui.menu(false); ui.cover()
   try { await enter(await loadMap(id, layoutOf(id), stage.q, probes, (p) => ui.loading(p * 0.92)), id); ui.loaded() } catch (e) {
-    console.error(e); if (MAPS[mapId]) { prefs.map = mapId; prefs.mode = 'dm' } else prefs.mode = 'bomb'; savePrefs(); ui.loading(0, s('mapFail')); await new Promise((r) => setTimeout(r, 1600)); ui.loaded()      // 断网等：留在原来的地图
+    console.error(e); prefs.mode = layoutOf(mapId).mode || 'dm'; if (MAPS[mapId]) prefs.map = mapId; savePrefs(); ui.loading(0, s('mapFail')); await new Promise((r) => setTimeout(r, 1600)); ui.loaded()      // 断网等：留在原来的地图
   }
   toMenu()
 }
@@ -160,8 +161,8 @@ function toMenu() {
 }
 /* back：崩溃前记下的对局状态，有就从那里接着打 */
 function start(back) {
-  slot = -1; picking = rise = false; const bomb = prefs.mode === 'bomb'
-  if (bomb) ses.startRounds({ name: s('you'), mates: NAMES.slice(0, 4), enemies: NAMES.slice(4, 9), level: prefs.level, first: prefs.long ? 13 : 7, atk: Math.random() < 0.5 ? 0 : 1 }, back)
+  slot = -1; picking = rise = false; const bomb = !!sides[prefs.mode]; if (bomb && five !== sides[prefs.mode]) { five.stop(); five = ui.five = sides[prefs.mode] }
+  if (prefs.mode === 'duel') { const n = back ? back.rd.size : prefs.duo ? 2 : 1, l = NAMES.slice(0, n * 2 - 1); ses.startDuel({ name: s('you'), mates: l.slice(0, n - 1), enemies: l.slice(n - 1), level: prefs.level, west: Math.random() < 0.5 ? 0 : 1, deck }, back); deck = ses.state.rd.deck } else if (bomb) ses.startRounds({ name: s('you'), mates: NAMES.slice(0, 4), enemies: NAMES.slice(4, 9), level: prefs.level, first: prefs.long ? 13 : 7, atk: Math.random() < 0.5 ? 0 : 1 }, back)
   else ses.start({ name: s('you'), enemies: back ? back.players.slice(1).map((p) => p.name) : NAMES.slice(0, enemies()), load: prefs.loadout }, back); body.revive(); body.ghost(false); slot = -1; low = 0
   chars.forEach((c, i) => { c.revive(); c.root.visible = i < ses.state.players.length - 1 })
   look.yaw = ses.me.yaw; look.pitch = back ? ses.me.pitch : 0; latch = 0; camS = { step: 0, dead: 0, fov: 70 }; count = 0; fx.clear(); blood.clear(); hurt.wipe(true)
@@ -352,7 +353,7 @@ function react(e) {
       camS.dead = 0.0001; camS.killer = e.by; camS.shut = camS.out = false; camS.how = { gun: e.gun, head: e.zone === 'head' }; camS.tally = { ...tally[e.by] }; body.pool = 0.9; audio.fall(e.zone === 'head')
       const w = { ...who, yaw: look.yaw, pitch: look.pitch }; body.update(w, 0, time); body.die(ses.world, w, e.dir, e.zone); dcam.start(stage.camera, body.P.pel.p, ses.state.players.find((p) => p.id === e.by), e.dir, e.zone === 'head', ses.world)
       audio.play('body', { gain: 0.8, delay: 0.3 }) }
-  } else if (e.t === 'spawn') { if (e.id !== self.id) { chars[e.id - 2].revive(); delete tally[e.id] } else { tally = {}; body.revive(); body.ghost(false); ui.fallen(null); ui.blink(); audio.clear(); look.yaw = five.on ? (me.team === ses.state.rd.atk ? -Math.PI / 2 : Math.PI / 2) : me.yaw; look.pitch = 0; camS.dead = 0; camS.step = 0; hurt.wipe(true); audio.play('gear', { gain: 0.8 }); audio.play('draw', { gain: 0.6, delay: 0.1 }) } } else if (e.t === 'step') {
+  } else if (e.t === 'spawn') { if (e.id !== self.id) { chars[e.id - 2].revive(); delete tally[e.id] } else { tally = {}; body.revive(); body.ghost(false); ui.fallen(null); ui.blink(); audio.clear(); look.yaw = five.on && !five.duel ? (me.team === ses.state.rd.atk ? -Math.PI / 2 : Math.PI / 2) : me.yaw; look.pitch = 0; camS.dead = 0; camS.step = 0; hurt.wipe(true); audio.play('gear', { gain: 0.8 }); audio.play('draw', { gain: 0.6, delay: 0.1 }) } } else if (e.t === 'step') {
     if (mine && e.loud) { const n = noiseOf(e, ses.state, ses.world); loud.far = n.far; loud.t = 0.55 }
     const m = ground(e.pos), wet = wetAt(e.pos), n = wet ? 'stepWet' : STEP[m] || 'step'
     if (wet && e.loud) fx.splash(e.pos, amb(e.pos), 0.35); if (weather.on) { const p = ses.state.players.find((q) => q.id === e.id); if (p) weather.step(e.id, e.pos, Math.hypot(p.vel[0], p.vel[2]) > 0.8 ? Math.atan2(-p.vel[0], -p.vel[2]) : p.yaw, e.loud) }

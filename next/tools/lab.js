@@ -3,6 +3,7 @@ import { ENV_MAX, loadAssets, loadMap, loadSkin } from '../client/assets.js'
 import { Probes } from '../client/shading.js'
 import { MAPS } from '../core/maps/index.js'
 import { BOMB_MAPS } from '../core/maps/bomb.js'
+import { DUEL_MAPS } from '../core/maps/duel.js'
 import { Weather } from '../client/snowfx.js'
 import { Effects } from '../client/fx.js'
 import { createWorld as worldOf } from '../core/world.js'
@@ -12,7 +13,7 @@ const P = new URLSearchParams(location.search)
 const st = new Stage(document.getElementById('c'), P.get('t') || 'high')
 window.st = st; window.THREE = THREE
 const t0 = performance.now()
-const probes = new Probes(), id = P.get('map') || 'yard', MAP = MAPS[id] || BOMB_MAPS[id]
+const probes = new Probes(), id = P.get('map') || 'yard', MAP = MAPS[id] || BOMB_MAPS[id] || DUEL_MAPS[id]
 Promise.all([loadAssets(st.q, () => {}, '/next/'), loadMap(id, MAP, st.q, probes, () => {})]).then(([a, m]) => {
   window.a = { ...a, probes }; st.setMap(m); window.fx = new Effects(st.scene, null); window.wx = new Weather(st.scene, st.q); wx.set(m.map.userData.snow, m.view, worldOf(MAP));
   window.blow = (p, t, n = 200) => { st.camera.position.set(...p); st.camera.lookAt(...t); st.camera.updateMatrixWorld(); for (let i = 0; i < n; i++) { wx.update(1 / 30, st.camera, [], fx, 1); fx.update(1 / 30) } }      // 让雪飘一会儿再拍 window.alive = new Alive(st.scene, st.q, st.suns[0]); alive.update(3); st.resize(innerWidth, innerHeight)

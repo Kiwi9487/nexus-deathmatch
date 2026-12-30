@@ -34,7 +34,7 @@ export class BombUI {
   _set(k, v, f) { if (this.c[k] !== v) { this.c[k] = v; f(v) } }
   key(a) { return document.body.classList.contains('touch') ? (a === 'use' || a === 'slot4' ? `<kbd>${b('use')}</kbd>` : '') : `<kbd>${keyName(binds[a].find(Boolean) || '', settings.lang)}</kbd>` }
   show(on, layout) {
-    this.el.r5.hidden = !on; document.body.classList.toggle('bomb', on); this.c = {}; this.el.talk.innerHTML = this.el.tags.innerHTML = ''; this.names = []; this.el.banner.hidden = true; this.open(false); if (on) this._base(layout)
+    this.el.r5.hidden = !on; document.body.classList.toggle('bomb', on); document.body.classList.toggle('duel', on && !!layout.duel); this.c = {}; this.el.talk.innerHTML = this.el.tags.innerHTML = ''; this.names = []; this.el.banner.hidden = true; this.open(false); if (on) this._base(layout)
   }
 
   /* ---------- 每帧 ---------- */
@@ -73,6 +73,7 @@ export class BombUI {
   }
   /* 小地图：底图画一次，人和炸弹每隔几帧画 */
   _base(layout) {
+    if (layout.duel) return this.yard(layout)      // 单挑模式的小地图由 duel-ui.js 画
     const [sx, sz] = layout.size, k = Math.min(2, devicePixelRatio || 1) * 2.1, c = document.createElement('canvas'), g = c.getContext('2d'); this.mk = k; this.sz = [sx, sz]; this.el.map.width = c.width = sx * k; this.el.map.height = c.height = sz * k
     const rect = (r, m = 0) => [(r[0] - m) * k, (sz - r[3] - m) * k, (r[2] - r[0] + m * 2) * k, (r[3] - r[1] + m * 2) * k]
     if (layout.plan) this._plan(g, layout.plan, k, sz)

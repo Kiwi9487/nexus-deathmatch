@@ -1,6 +1,6 @@
 # 光照贴图与探针 → 运行时文件（sqrt 编码，上限 SC，单位 E/π）
 import bpy,bmesh,sys,numpy as np; from PIL import Image; from mathutils import Matrix
-OUT='/home/user/art/out'; PUB='/home/user/nexus-deathmatch/public/next/map'; SC=3.0
+OUT='/home/user/art/out'; PUB='/home/user/nexus-deathmatch/public/next/map/yard'; SC=3.0
 d=np.load(f'{OUT}/lm_raw.npz'); a=(d['b_ind']+d['b_sky']).astype(np.float32); print('lm',a.shape,np.percentile(a,[50,90,99,99.9]),a.max())
 # 填充岛外黑边，避免 mip 与双线性渗黑
 m=a.sum(2)>0

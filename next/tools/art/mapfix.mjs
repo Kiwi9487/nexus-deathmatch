@@ -5,11 +5,13 @@
 import fs from 'node:fs'; import sharp from 'sharp'
 import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions'
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer'
-import { MAPS } from '../../core/maps/index.js'
+import { MAPS as DM } from '../../core/maps/index.js'
+import { DUEL_MAPS } from '../../core/maps/duel.js'
 
 await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready])
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder })
 const POOL = process.env.POOL || new URL('../../../public/next/map', import.meta.url).pathname
+const MAPS = { ...DM, ...DUEL_MAPS }
 const CELL = 1.5, BLACK = 26, FLOOR = /^(ground|floor|street|cobble|pave|sidewalk)/, SKIP = /cloth|safety/      // SKIP：薄布和镂空件，两面本来就叠着
 const sub = (a, b) => a.map((x, i) => x - b[i]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]

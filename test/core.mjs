@@ -1,5 +1,6 @@
 /* 核心模拟测试：不需要浏览器。node test/core.mjs */
 import { MAPS } from '../next/core/maps/index.js'
+import { DUEL_MAPS } from '../next/core/maps/duel.js'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createWorld } from '../next/core/world.js'
@@ -14,7 +15,7 @@ import { heard, noiseOf, tell } from '../next/core/noise.js'
 import { LocalSession } from '../next/client/session.js'
 
 const RIFLE = WEAPONS.nx4
-const layout = MAPS.yard
+const layout = { ...DUEL_MAPS.yard, mode: undefined }      // 旧厂院地方小、掩体全，规则都在这里测
 const world = createWorld(layout), nav = createNav(world)
 let n = 0
 const test = (name, f) => { f(); n++; console.log('✅', name) }
@@ -282,7 +283,7 @@ test('老城的碰撞和画面对得上：海面没有空气墙，栏杆缝能�
   assert.ok(act(0, 0, 21.8, Math.PI, 200, hop).p[2] < 23, '翻进了海里')
 })
 test('翻过栏杆、窗台、矮墙之后，不管落在哪里都走得出来，也出不了地图', () => {
-  for (const [id, map] of Object.entries(MAPS)) {
+  for (const [id, map] of Object.entries({ ...MAPS, yard: layout })) {
     const w = createWorld(map), v = createNav(w), s = createState(3), sim = createSim(w, s), a = addPlayer(s, 1, 'A'), b = addPlayer(s, 2, 'B'), fall = new Map(); s.phase = 'live'; s.timeLeft = 1e9; let over = 0
     const run = (pos, yaw) => { sim.spawn(a); a.equipT = 0; a.pos = [...pos]; a.vel = [0, 0, 0]; a.climb = null; b.pos = [0, -50, 0]; for (let i = 0; i < 170; i++) { for (const e of sim.step({ 1: { seq: s.tick + 1, buttons: i > 125 ? 0 : BTN.FWD | (i % 32 < 16 ? BTN.JUMP : 0), yaw, pitch: 0 } })) if (e.t === 'climb' && a.climb?.hop) over++; b.pos = [0, -50, 0]; b.vel = [0, 0, 0] } return [...a.pos] }
     const back = (p) => { const j = v.nearest(p[0], p[2], p[1]); return j >= 0 && Math.hypot(v.X(j) - p[0], v.Z(j) - p[2]) < 0.6 && Math.abs(v.h[j] - p[1]) < 0.5 }

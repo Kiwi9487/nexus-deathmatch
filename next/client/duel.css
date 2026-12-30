@@ -1,0 +1,22 @@
+/* 单挑模式：比分、名牌、小地图沿用 bomb.css，这里只有它自己的东西 */
+body.duel #r5 :is(.cash, .earn) { display: none; }
+body.duel #r5 .score { grid-template-columns: 6rem 3.2rem 8.6rem 3.2rem 6rem; }
+body.duel #r5 .clock.zone b { color: var(--amb); } body.duel #r5 .clock small { color: rgba(244, 239, 230, .9); }
+body.duel #r5 .pips i { width: 3.1rem; height: .62rem; border-radius: .12rem; align-self: center; } body.duel #r5 .pips.solo i { width: 5.6rem; } body.duel #r5 .pips u { top: 0; bottom: 0; right: auto; height: auto !important; width: var(--w); transition: width .2s; } body.duel #r5 .pips.us u { left: auto; right: 0; } body.duel #r5 .pips.them i { background: rgba(12, 14, 17, .5); } body.duel #r5 .pips.them u { background: var(--them); left: 0; } body.duel #r5 .pips .me { box-shadow: 0 0 0 1px var(--ink); }
+body.duel #stance { bottom: calc(var(--b) + 5.1rem); }
+/* 开打前：这回合拿什么枪 */
+#r5 .deal { position: absolute; left: 0; right: 0; top: 57%; display: grid; justify-items: center; gap: .9rem; padding: 1.1rem 0 1.25rem; background: linear-gradient(90deg, transparent 16%, rgba(12, 14, 17, .6) 36%, rgba(12, 14, 17, .6) 64%, transparent 84%); animation: ban .28s cubic-bezier(.2, .9, .2, 1); } #r5 .deal[hidden] { display: none; }
+#r5 .deal p { margin: 0; font-size: 1.15rem; font-weight: 500; color: rgba(244, 239, 230, .88); } #r5 .deal div { display: flex; align-items: flex-end; gap: 3.4rem; } #r5 .deal figure { margin: 0; display: grid; justify-items: center; gap: .5rem; } #r5 .deal .gi { height: 4.4rem; max-width: 17rem; object-fit: contain; filter: brightness(0) invert(.96); } #r5 .deal figure + figure .gi { height: 2.9rem; } #r5 .deal b { font-size: 1.5rem; font-weight: 600; line-height: 1; } #r5 .deal small { font-size: 1rem; font-weight: 500; color: rgba(244, 239, 230, .78); }
+#r5 .cd { position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); font-size: 6.4rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; } #r5 .cd:empty { display: none; } #r5 .cd.pop { animation: cd .32s cubic-bezier(.2, .9, .2, 1); } @keyframes cd { from { transform: translate(-50%, -50%) scale(1.35); opacity: .2; } }
+/* 占领区：场景里的标记和进度环 */
+#r5 .spot { position: absolute; left: 0; top: 0; width: 0; height: 0; color: var(--amb); } #r5 .spot[hidden] { display: none; } #r5 .spot svg { position: absolute; left: -1.7rem; top: -1.7rem; width: 3.4rem; height: 3.4rem; stroke: none; filter: drop-shadow(0 0 .18rem rgba(0, 0, 0, .7)); } #r5 .spot .bg { fill: rgba(12, 14, 17, .55); } #r5 .spot .ring { fill: none; stroke: currentColor; stroke-width: 3; transform: rotate(-90deg); transform-origin: 50% 50%; } #r5 .spot .rail { fill: none; stroke: rgba(244, 239, 230, .3); stroke-width: 3; } #r5 .spot b { position: absolute; top: 1.95rem; left: 0; transform: translateX(-50%); font-size: 1.05rem; font-weight: 600; white-space: nowrap; }
+#r5 .spot.us { color: var(--us); } #r5 .spot.them { color: var(--them); } #r5 .spot.both { color: var(--ink); } #r5 .spot.both svg { animation: pulse .5s infinite; }
+#r5 .cap { position: absolute; left: 50%; top: 24%; width: 19rem; margin-left: -9.5rem; text-align: center; font-size: 1.25rem; font-weight: 600; } #r5 .cap[hidden] { display: none; } #r5 .cap div { height: .5rem; margin-top: .5rem; background: rgba(12, 14, 17, .55); } #r5 .cap i { display: block; height: 100%; background: currentColor; transform-origin: left; } #r5 .cap.us { color: var(--us); } #r5 .cap.them { color: var(--them); } #r5 .cap span { color: var(--ink); }
+body:has(#board:not([hidden])) #r5 :is(.deal, .cd, .spot, .cap), body.open #r5 :is(.deal, .cd, .spot, .cap) { visibility: hidden; }
+#hud.dead #r5 .cap { visibility: hidden; }
+/* 触屏：没有拾取、买枪和丢下；1v1 也没有队友可以喊话 */
+body.touch.duel .b5:not([data-btn=chat]) { display: none !important; } body.touch.duel.solo .b5 { display: none !important; }
+body.touch.duel #stance { bottom: calc(max(.7rem, env(safe-area-inset-bottom)) + 3.4rem); }
+@media (max-height: 520px) { #r5 .deal { top: 50%; gap: .5rem; padding: .6rem 0 .7rem; } #r5 .deal .gi { height: 3rem; } #r5 .deal figure + figure .gi { height: 2rem; } #r5 .cd { font-size: 4.4rem; top: 36%; } #r5 .deal div { gap: 2.2rem; } #r5 .deal b { font-size: 1.25rem; } }
+@media (max-width: 740px) { body.duel #r5 .score { grid-template-columns: 4.4rem 2.6rem 7rem 2.6rem 4.4rem; } body.duel #r5 .pips.solo i { width: 4rem; } body.duel #r5 .pips i { width: 2.1rem; } }
+#pause.duel table { table-layout: fixed; } #pause.duel th:nth-child(1) { width: 40%; }

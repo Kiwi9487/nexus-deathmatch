@@ -20,9 +20,10 @@ const US = [0.12, 0.5, 1]
 const V = (a) => new THREE.Vector3(a[0], a[1], a[2])
 
 export class Bomb {
-  constructor({ ui, audio, stage, fx, kit, probes, amb, skin }) {
-    Object.assign(this, { audio, stage, fx, kit, probes, amb, on: false }); this.ui = new BombUI(ui.el.hud, ui.root, () => audio.play('click', { bus: 'ui', gain: 0.16, rate: 1.6 })); this.chat = new Chat({ ui: this.ui, audio, stage, skin })
-    this.jobs = []; this.world = new THREE.Group(); this.world.visible = false; stage.scene.add(this.world); this.guns = new Map(); this._model(); this._blast()
+  /* base：单挑模式（duel.js）接着用同一套界面和快捷消息，不另建一份 */
+  constructor({ ui, audio, stage, fx, kit, probes, amb, skin }, base = null) {
+    Object.assign(this, { audio, stage, fx, kit, probes, amb, on: false }); this.ui = base?.ui || new BombUI(ui.el.hud, ui.root, () => audio.play('click', { bus: 'ui', gain: 0.16, rate: 1.6 })); this.chat = base?.chat || new Chat({ ui: this.ui, audio, stage, skin })
+    this.jobs = []; this.world = new THREE.Group(); this.world.visible = false; stage.scene.add(this.world); this.guns = new Map(); if (base) Object.assign(this, { box: base.box, ball: base.ball, led: base.led, halo: base.halo, probe: base.probe }); else { this._model(); this._blast() }
   }
   /* back 为真时是接回一局 */
   start(ses, layout) { this.ses = ses; this.on = this.world.visible = true; this.layout = layout; this.eyeId = ses.me.id; this.wait = 0; this.send = null; this.boomT = 0; this.shake = 0; this.tapped = 0; this.ui.siteAt = (p) => ses.sim.rules.siteAt(p); this.ui.show(true, layout); this.chat.start(ses, layout); this.clear(); if (ses.state.phase === 'buy') this._fence() }
@@ -208,6 +209,7 @@ export class Bomb {
     if (st.phase === 'buy') { const t = Math.ceil(st.phaseT); if (t !== this.cd && t <= 3 && t > 0) this.audio.play('beep', { bus: 'ui', gain: 0.6 }); this.cd = t }
     this.ui.frame(me, this.eye(), st, this.ses.teams[me.team], cam, dt, this.chat.marks()); this.chat.frame(dt, cam, this.eye(), fresh)
   }
+  table(state, me) { return this.ui.table(state, me) }
   rim(p) { return p.team === this.ses.me.team ? US : null }
 }
 function glow() { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, '#fff'); r.addColorStop(0.3, 'rgba(255,255,255,.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c) }

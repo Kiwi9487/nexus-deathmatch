@@ -30,6 +30,7 @@ ICON.bagme = ICON.bag; ICON.keep = ICON.hold
 
 /* 从正上方开始顺时针。A 总在左、B 总在右，肌肉记得住 */
 const SETS = {
+  duel: ['go', 'enemy', 'wait', 'help', 'hold', 'back', 'free', 'follow'],
   live: ['go', 'enemy', 'b', 'help', 'hold', 'back', 'a', 'follow'], down: ['go', 'enemy', 'quiet', 'help', 'hold', 'back', 'wait', 'follow'],
   buyAtk: ['gun', 'go', 'b', 'save', 'hold', 'bag', 'a', 'follow'], buyDef: ['gun', 'go', 'b', 'save', 'hold', 'quiet', 'a', 'follow'],
   talk: ['nice', 'thanks', 'yes', 'wait', 'sorry', 'quiet', 'no', 'free'], talkLate: ['nice', 'thanks', 'yes', 'keep', 'sorry', 'quiet', 'no', 'free'],
@@ -51,6 +52,7 @@ export class Wheel {
   /* 现在该给哪八条：看阶段、攻守、炸弹在谁手上，正在执行的命令变成“自由行动” */
   _keys() {
     const { st, me } = this, B = st.rd.bomb, buy = st.phase === 'buy', atk = isAtk(st, me), now = st.rd.order?.[me.team]?.k, cur = ORDER[now] || now
+    if (st.mode === 'duel' && !this.page && st.phase !== 'after') return { list: SETS.duel, cur: SETS.duel.indexOf(cur) }
     if (this.page || st.phase === 'after') return { list: this.page && st.phase === 'after' ? SETS.live : B.st === 'live' ? SETS.talkLate : SETS.talk }
     const list = (buy ? (atk ? SETS.buyAtk : SETS.buyDef) : B.st === 'live' ? SETS.down : SETS.live).map((k) => (k === 'bag' && B.st === 'held' && B.id !== me.id ? 'bagme' : k)), i = list.indexOf(cur)
     if (i >= 0) list[i] = 'free'; return { list, cur: i }

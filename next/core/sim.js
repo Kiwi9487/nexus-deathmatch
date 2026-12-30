@@ -2,6 +2,7 @@
  * 同样的初始状态和指令序列必然得到同样的结果，因此以后可以原样搬到服务器上跑。 */
 import { AIM, BODY, BTN, CLIMB, DT, HISTORY_TICKS, HOP, MATCH, MOVE, RUN, SLIDE, WEIGHT } from './constants.js'
 import { DEFAULT_LOADOUT, WEAPONS, damageAt, gunAt, gunOf, validLoadout, withKnife } from './weapons.js'
+import { createDuel } from './duel.js'
 import { createRounds } from './rounds.js'
 import { RAD, approach, clamp, dirFrom, lerp, rand, rayCapsule, raySphere, wrap } from './math.js'
 import { separate } from './crowd.js'
@@ -67,7 +68,7 @@ const pull = (held, rec, d) => { const h = (held || 0) - d / RAD; return rec > 0
 
 export function createSim(world, state) {
   const history = []                         // 每 tick 的可命中姿态
-  const rules = state.mode === 'bomb' ? createRounds(world, state, { place, hold, refill, hurt: damage }) : null      // 5v5 爆破：回合、经济、装弹拆弹
+  const make = { bomb: createRounds, duel: createDuel }[state.mode], rules = make ? make(world, state, { place, hold, refill, hurt: damage }) : null      // 按回合打的模式：5v5 爆破（rounds.js）、单挑（duel.js）
   return { world, state, step, spawn, rules }
 
   function spawn(p) {

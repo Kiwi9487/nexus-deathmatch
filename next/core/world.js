@@ -24,6 +24,7 @@ export function createWorld(layout) {
   const near = (x, z) => solid[cz(z) * GW + cx(x)]                               // 半径不超过 0.5 的查询只需要一格；水面只挡子弹，人会踩进去
   const w = { boxes, spawns, size: [sx, sz], navY: layout.navY || 0.8, climbY: layout.climbY || 99, hopY: layout.hopY || 99, land, start: layout.start || [-8, 1], raycast, groundAt, ceilAt, blocked, resolve, hurdle }
   if (layout.mode === 'bomb') w.bomb = { size: w.size, sites: layout.sites, teams: layout.teams, bombAt: layout.bombAt, buyArea: layout.buyArea }
+  if (layout.mode === 'duel') w.duel = layout.duel
   for (const s of spawns) {                                  // 朝向地图中部开阔处
     s.yaw = Math.atan2(s.x, s.z)
     s.y = groundAt(s.x, s.z, layout.spawnY || Math.max(1.5, w.navY + 0.1), BODY.radius)

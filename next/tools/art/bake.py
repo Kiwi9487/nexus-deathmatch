@@ -70,7 +70,7 @@ for o in (V,P):
 S.render.engine='CYCLES'; S.cycles.use_denoising=False; S.cycles.max_bounces=5; S.cycles.diffuse_bounces=5; S.cycles.glossy_bounces=2; S.cycles.caustics_reflective=False; S.cycles.use_adaptive_sampling=False
 S.cycles.sample_clamp_indirect=6
 bpy.ops.wm.save_as_mainfile(filepath=f'{OUT}/map_uv.blend')
-sun=bpy.data.objects['sun']; lamp=bpy.data.objects['lamp']; bg=S.world.node_tree.nodes['Background']; sky=bg.inputs[1].default_value
+sun=bpy.data.objects['sun']; lamps=[o for o in S.objects if o.name.startswith('lamp')]; bg=S.world.node_tree.nodes['Background']; sky=bg.inputs[1].default_value
 ims={k:bpy.data.images.new(k,RES,RES,float_buffer=True,alpha=False) for k in ('b_ind','b_sky','b_sun')}
 
 def run(k,ob,lightmap,spp,direct,indirect):
@@ -85,9 +85,9 @@ def run(k,ob,lightmap,spp,direct,indirect):
     if indirect: f.add('INDIRECT')
     bpy.ops.object.bake(type='DIFFUSE',pass_filter=f,use_clear=True,margin=3 if lightmap else 0,margin_type='EXTEND',target='IMAGE_TEXTURES' if lightmap else 'VERTEX_COLORS'); print('bake',k,ob.name,round(time.time()-t,1),flush=True)
 def three(ob,lightmap,q):
-    sun.hide_render=False; lamp.hide_render=False; bg.inputs[1].default_value=sky; run('b_ind',ob,lightmap,int(SPP*q),False,True)
+    sun.hide_render=False; [setattr(o,'hide_render',False) for o in lamps]; bg.inputs[1].default_value=sky; run('b_ind',ob,lightmap,int(SPP*q),False,True)
     sun.hide_render=True; run('b_sky',ob,lightmap,int(SPP*q),True,False)
-    sun.hide_render=False; lamp.hide_render=True; bg.inputs[1].default_value=0; run('b_sun',ob,lightmap,max(8,int(SPP*q/3)),True,False)
+    sun.hide_render=False; [setattr(o,'hide_render',True) for o in lamps]; bg.inputs[1].default_value=0; run('b_sun',ob,lightmap,max(8,int(SPP*q/3)),True,False)
 three(P,False,4); three(V,False,1.5); three(L,True,1)
 A={}
 for k,i in ims.items():

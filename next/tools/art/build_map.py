@@ -26,7 +26,7 @@ def load(kit):
     return d
 
 RATIO={'large_iron_gate':.35,'street_lamp_02':.14,'hand_truck':.2,'modular_industrial_pipes_01':.4,'barrel_03':.8,'exterior_aircon_unit':.35,'concrete_road_barrier':.05,'concrete_road_barrier_02':.09,
- 'covered_car':1,'metal_trash_can':.5,'street_lamp_01':.45,'cardboard_box_01':.12,'security_camera_01':.3,'wooden_military_crate':.5,'power_box_01':.3,
+ 'covered_car':1,'metal_trash_can':.5,'street_lamp_01':.45,'cardboard_box_01':.12,'security_camera_01':.3,'wooden_military_crate':.2,'power_box_01':.3,
  'planter_box_02':.5,'modular_fire_escape':.7,'outdoor_table_chair_set_01':.6,'modular_airduct_circular_01':.5,'metal_jerrycan_green':.4,'shrub_03':.6}
 def simplify(me,kit):
     if kit in (F,A):
@@ -284,13 +284,17 @@ for (cx,cy,hx,hy) in ((X1-.2,Y0+.25,.2,.25),(X1-.2,12,.2,.5),(X1-.2,Y1-.25,.2,.2
 for (cx,cy,hx,hy) in ((X1-.2,12,.2,3),(X0+.2,12,.2,3),(15,Y1-.2,3,.2)): box(cx,cy,2.95,hx,hy,.35,0,'brick')
 
 # ===== 青绿色隔墙（西南） =====
-def lowwall(x,y,hx,hy,h):
-    cube('teal',x,y,h/2,hx,hy,h/2,TEAL,dens=1,uv=2.4); cube('cap',x,y,h+.05,hx+.05,hy+.05,.05,CON,dens=.6,uv=2,bev=.015); box(x,y,(h+.1)/2,hx,hy,(h+.1)/2,0,'plaster')
+def lowwall(x,y,hx,hy,h,mat=None):
+    cube('teal',x,y,h/2,hx,hy,h/2,mat or TEAL,dens=1,uv=2.4); cube('cap',x,y,h+.05,hx+.05,hy+.05,.05,CON,dens=.6,uv=2,bev=.015); box(x,y,(h+.1)/2,hx,hy,(h+.1)/2,0,'plaster')
     cube('foot',x,y,.09,hx+.03,hy+.03,.09,CON,dens=.6,uv=2,bev=.012)
 lowwall(8.2,5.55,3.8,.16,2.5); lowwall(12.0,4.55,.16,1.16,2.5)
+# 单挑模式的隔墙：西边一队用青绿，东边一队用土黄，一眼知道自己在哪头。两道长墙挡住出生点，其余三道截断贯穿全场的视线（test/duel.mjs 量）
+lowwall(4.9,12.1,.16,3.2,2.5); lowwall(25.1,12.1,.16,3.2,2.5,PLW)
+lowwall(14.8,7.0,.16,1.98,2.5); lowwall(20.4,16.2,.16,1.2,2.5,PLW); lowwall(18.2,2.4,.16,2.4,2.3,PLW)
 
 # ===== 集装箱（原创建模，西北） =====
-def container(x,y,r):
+def container(x,y,r,mat=None):
+    P=mat or IRONF
     M=T(x,y,0,r); L,W,H=6.06,2.44,2.59; o0=len(INST)
     def corr(name,p0,ux,uz,n,length,height,pitch=.278,depth=.036):
         k=int(length/pitch); pts=[]
@@ -304,12 +308,12 @@ def container(x,y,r):
             for lp,(u,v) in zip(f.loops,((V[i][2],0),(V[i+1][2],0),(V[i+1][2],height),(V[i][2],height))): lp[uvl].uv=(u/2.3,v/2.3)
         bm.normal_update()
         if bm.faces[:] and sum((f.normal.dot(Vector(n)) for f in bm.faces))<0: bmesh.ops.reverse_faces(bm,faces=bm.faces)
-        me=bpy.data.meshes.new(name); bm.to_mesh(me); bm.free(); me.materials.append(IRONF); o=bpy.data.objects.new(name,me); S.collection.objects.link(o); o.matrix_world=M; o['dens']=.8; INST.append(o)
+        me=bpy.data.meshes.new(name); bm.to_mesh(me); bm.free(); me.materials.append(P); o=bpy.data.objects.new(name,me); S.collection.objects.link(o); o.matrix_world=M; o['dens']=.8; INST.append(o)
     e=.08
     corr('c_s',(-L/2+e,-W/2+.03,.16),(1,0,0),(0,0,1),(0,-1,0),L-2*e,H-.28); corr('c_n',(-L/2+e,W/2-.03,.16),(1,0,0),(0,0,1),(0,1,0),L-2*e,H-.28)
     corr('c_w',(-L/2+.03,-W/2+e,.16),(0,1,0),(0,0,1),(-1,0,0),W-2*e,H-.28)
     def b(px,py,pz,hx,hy,hz,m=None,bev=.008):
-        o=cube('c_b',0,0,0,hx,hy,hz,m or IRONF,dens=.6,uv=2.3,bev=bev); o.matrix_world=M@Matrix.Translation((px,py,pz))
+        o=cube('c_b',0,0,0,hx,hy,hz,m or P,dens=.6,uv=2.3,bev=bev); o.matrix_world=M@Matrix.Translation((px,py,pz))
     for sx in (-1,1):
         for sy in (-1,1):
             b(sx*(L/2-e/2),sy*(W/2-e/2),H/2,e/2,e/2,H/2)
@@ -331,17 +335,17 @@ def fixiron():
     from PIL import Image; import numpy as np
     a=np.asarray(Image.open(f'{PH}/t/rusty_painted_metal/Diffuse.jpg').convert('RGB')).astype(np.float32)/255; print('IRON mean',a.mean((0,1)))
 fixiron()
-container(6.0,18.3,8)
+container(6.0,18.3,8); container(15.0,19.9,93,flat('container_teal',(.06,.20,.24),.55))
 
 # ===== 掩体与道具 =====
 prop('covered_car',23.6,6.9,0,82,mat='cloth',shrink=.12,dens=.8)
 prop('concrete_road_barrier',20.9,11.6,0,88,mat='concrete',shrink=.04,dens=.8,s=1.15); prop('concrete_road_barrier',21.0,13.5,0,93,mat='concrete',shrink=.04,dens=.8,s=1.15)
-prop('concrete_road_barrier_02',7.6,11.3,0,4,mat='concrete',shrink=.03,dens=.8,s=1.1); prop('concrete_road_barrier_02',5.8,11.5,0,-6,mat='concrete',shrink=.03,dens=.8,s=1.1)
+prop('concrete_road_barrier',9.1,11.0,0,92,mat='concrete',shrink=.04,dens=.8,s=1.15); prop('concrete_road_barrier',9.0,13.0,0,87,mat='concrete',shrink=.04,dens=.8,s=1.15)
 def crates(x,y,z,r,n,s=1.35):
     k=0
     for lv,row in enumerate(n):
         for i in range(row): prop('wooden_military_crate',x+random.uniform(-.03,.03),y+(i-(row-1)/2)*.74*math.cos(math.radians(r)),z+lv*.625,r+random.uniform(-3,3)+(180 if k%2 else 0),s=s,mat='wood',dens=.6); k+=1
-crates(26.6,20.4,.75,0,[2,2]); crates(10.0,21.9,0,0,[2,1]); crates(16.6,10.4,.015,0,[1,1])
+crates(26.6,20.4,.75,0,[2,2]); crates(10.0,21.9,0,0,[2,1]); crates(15.0,12.0,.015,0,[2,2,2]); crates(9.7,16.2,0,0,[3,3,3]); crates(8.0,2.4,0,0,[2,2])
 prop('barrel_03',3.0,21.6,0,20,mat='metal',shrink=.03); prop('barrel_03',3.75,21.9,0,70,mat='metal',shrink=.03); prop('Barrel_01',3.3,22.5,0,200,mat='metal',shrink=.03)
 prop('barrel_03',19.0,8.2,0,120,mat='metal',shrink=.03); prop('Barrel_01',19.2,7.45,0,10,mat='metal',shrink=.03)
 prop('utility_box_02',29.55,13.5+2.0,0,-90,mat='metal',shrink=.0,wall=1); prop('utility_box_01',16.5,.4,0,180,mat='metal'); prop('utility_box_02',17.6,.4,0,180,mat='metal')
@@ -371,7 +375,7 @@ on('N',24,12.0,2.75,'security_camera_01',s=1.1,off=.08); on('E',30,18.2,3.1,'sec
 on('N',14.6,17.2,1.0,'power_box_01',s=1.0); on('W',0,4.6,1.1,'power_box_01')
 fe=load('modular_fire_escape')
 for (n,z) in (('platform_middle',3.2),('railing_middle',3.2),('platform_middle',6.2),('railing_middle',6.2)): put('modular_fire_escape',n,T(30-.52,13.4,z,-90),dens=.3)
-on('N',14.6,16.9,2.15,'industrial_wall_lamp',s=1.0)
+on('N',14.6,16.9,2.15,'industrial_wall_lamp',s=1.0); on('S',9.4,13.1,2.15,'industrial_wall_lamp',s=1.0)
 # 管道与落水管
 pi=load('modular_industrial_pipes_01'); print('pipes',list(pi))
 def pipe(x0,y0,z0,x1,y1,z1,rad,mat):
@@ -420,7 +424,7 @@ decal('decal_nx',stencil('decal_nx','NX-04',512,128,(238,230,214),118),T(6.0,18.
 decal('decal_a',stencil('decal_a','B2',256,256,(240,200,70),190),T(18.012,12,2.2,90)@Matrix.Translation((0,-.09,.25)),.5,.5)
 
 # ===== 出生点（中心化前坐标） =====
-SP=[(2.2,8.2,0),(2.0,2.0,0),(12.8,22.0,180),(27.5,4.2,90),(27.6,16.0,120),(23.6,22.2,200),(21.5,2.2,60),(1.6,23.0-1.2,230),(9.0,14.5,-90),(25.5,10.2,80)]
+SP=[(2.2,8.2,0),(2.0,2.0,0),(12.8,22.0,180),(27.5,4.2,90),(27.6,16.0,120),(23.6,22.2,200),(21.5,2.2,60),(1.6,23.0-1.2,230),(9.0,14.5,-90),(27.0,10.2,80)]
 json.dump(dict(colliders=COL,spawns=SP),open(f'{OUT}/layout.json','w'))
 bpy.context.view_layer.update()
 tri=0; by={}
@@ -428,6 +432,7 @@ for o in INST:
     n=sum(len(p.vertices)-2 for p in o.data.polygons); tri+=n; k=o.data.name.split('|')[0][:26]; by[k]=by.get(k,0)+n
 print('INST',len(INST),'TRI',tri,'COL',len(COL)); print(sorted(by.items(),key=lambda t:-t[1])[:22])
 lp=bpy.data.objects.new('lamp',bpy.data.lights.new('lamp','POINT')); lp.data.energy=45; lp.data.color=(1,.72,.42); lp.data.shadow_soft_size=.12; lp.location=(16.9,13.6,2.6); S.collection.objects.link(lp)
+l2=lp.copy(); l2.name='lamp2'; l2.location=(13.1,10.4,2.6); S.collection.objects.link(l2)
 # 天空与太阳
 w=bpy.data.worlds.new('w'); S.world=w; w.use_nodes=True; nt=w.node_tree
 im=bpy.data.images.load(f'{PH}/h/kloofendal_48d_partly_cloudy_puresky_1k.hdr'); e=nt.nodes.new('ShaderNodeTexEnvironment'); e.image=im

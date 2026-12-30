@@ -2,17 +2,19 @@
 import { loadSettings, settings } from '../../src/config.js'
 import { DEFAULT_MAP, MAPS } from '../core/maps/index.js'
 import { BOMB_MAPS } from '../core/maps/bomb.js'
+import { DUEL_MAPS } from '../core/maps/duel.js'
 import { binds, loadBinds, loadOptions, opt, set } from './options.js'
 import { DEFAULT_LOADOUT, validLoadout } from '../core/weapons.js'
 import { keep } from './keep.js'
 const KEY = 'nexus-next-settings'
 const FIELDS = ['lang', 'touchSens', 'sens', 'fov', 'volume', 'volSfx', 'volUI', 'volMusic', 'crossColor', 'showCross', 'invertY', 'showFps']
-export const prefs = { mode: 'dm', long: false, level: 'normal', quality: 'auto', map: DEFAULT_MAP, crowd: {}, loadout: [...DEFAULT_LOADOUT] }
+export const prefs = { mode: 'dm', long: false, duo: false, level: 'normal', quality: 'auto', map: DEFAULT_MAP, crowd: {}, loadout: [...DEFAULT_LOADOUT] }
 /* 试玩文件可以只带一种模式，见 tools/standalone.mjs */
 export const ONLY = globalThis.__nxOnly || ''
-/* 现在要玩的地图：5v5 用自己的一套 */
-export const place = () => (prefs.mode === 'bomb' ? Object.keys(BOMB_MAPS)[0] : prefs.map)
-export const layoutOf = (id) => MAPS[id] || BOMB_MAPS[id]
+/* 现在要玩的地图：5v5 和单挑各用自己的一套 */
+const OWN = { bomb: BOMB_MAPS, duel: DUEL_MAPS }
+export const place = () => (OWN[prefs.mode] ? Object.keys(OWN[prefs.mode])[0] : prefs.map)
+export const layoutOf = (id) => MAPS[id] || BOMB_MAPS[id] || DUEL_MAPS[id]
 /* 每张地图各记各的敌人数量 */
 export const enemies = () => { const m = MAPS[prefs.map], n = prefs.crowd[prefs.map]; return m.enemies.includes(n) ? n : m.crowd }
 
@@ -31,7 +33,7 @@ export function loadPrefs() {
     if (!validLoadout(prefs.loadout)) prefs.loadout = [...DEFAULT_LOADOUT]
     if (!['easy', 'normal', 'hard', 'elite'].includes(prefs.level)) prefs.level = 'normal'
     if (!MAPS[prefs.map]) prefs.map = DEFAULT_MAP
-    if (prefs.mode !== 'bomb') prefs.mode = 'dm'
+    if (!OWN[prefs.mode]) prefs.mode = 'dm'
   } catch { /* 存档损坏时用默认值 */ }
   if (ONLY) prefs.mode = ONLY
 }
