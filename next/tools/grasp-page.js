@@ -85,6 +85,13 @@ const place = (H, B, v, o, t) => { o.set(0, 0, 0); for (const [n, w, r] of v.w) 
 const LIM = [1.35, 1.75, 1.15], RATE = [1, 1.15, 0.8], TOL = 0.7
 const _o = V3(), _t = V3(), _u = V3()
 const groups = (H) => H.g ||= (() => { const g = {}; for (const v of H.verts) (g[v.b.startsWith('Finger') ? v.b : 'Hand'] ||= []).push(v); return g })()
+/* 手掌肉里面的点：细铁条整根穿过手掌时，手掌表面的点碰不到它，要从里面量 */
+const flesh = (H) => H.core ||= (() => {
+  const c = V3().crossVectors(H.h.f, H.h.n).normalize(), G = {}, h = 0.007, out = [], w = (v) => v.w[0][2].clone().add(H.j[v.w[0][0]]).sub(H.P0)
+  for (const v of groups(H).Hand) { const q = w(v), i = Math.round(q.dot(H.h.f) / h), j = Math.round(q.dot(c) / h), z = q.dot(H.h.n), g = G[i + ',' + j] ||= [i, j, 9, -9]; g[2] = Math.min(g[2], z); g[3] = Math.max(g[3], z) }
+  for (const [i, j, lo, hi] of Object.values(G)) for (let z = lo + 0.004; z < hi - 0.004; z += 0.005) out.push(V3().addScaledVector(H.h.f, i * h).addScaledVector(c, j * h).addScaledVector(H.h.n, z))
+  return out
+})()
 const most = (H, B, vs, S, st = 1) => { let d = -99; for (let i = 0; i < vs.length; i += st) { const x = depth(S, place(H, B, vs[i], _o, _t), _u); if (x > d) d = x } return d }
 
 /* 一根手指从张开合到碰上为止 */
@@ -112,7 +119,7 @@ function thumbOf(H, W, S, x0, n, goal, others) {
 }
 /* 手腕到肘的走向：和游戏里同一套算法 */
 window.armOf = (side, pose, M) => {
-  const L = vm.rig.arm[side.toUpperCase()], A = V3(0, -1.6, 0.1), q = vm.arms.quaternion, S = L.A.p0.clone().applyQuaternion(q).add(A), T = V3(...pose.p).applyMatrix4(M), d = T.clone().sub(S), over = d.length() - (L.l1 + L.l2) * 0.975
+  const L = vm.rig.arm[side.toUpperCase()], A = V3(0, -1.6, 0.1), q = vm.arms.quaternion, S = L.A.p0.clone().add(V3(0, 0, pose.shrug || 0)).applyQuaternion(q).add(A), T = V3(...pose.p).applyMatrix4(M), d = T.clone().sub(S), over = d.length() - (L.l1 + L.l2) * 0.975
   if (over > 0) S.addScaledVector(d.clone().normalize(), over); d.copy(T).sub(S); const len = d.length(); d.normalize()
   const pole = (side === 'r' ? V3(-0.65, -1, -0.25) : V3(0.55, -1, -0.1)).applyQuaternion(q).applyAxisAngle(d, (pose.pole || 0) * Math.PI / 180), sd = pole.addScaledVector(d, -pole.dot(d)).normalize(), cos = (L.l1 ** 2 + len * len - L.l2 ** 2) / (2 * L.l1 * len), an = Math.acos(Math.max(-1, Math.min(1, cos)))
   const E = S.clone().addScaledVector(d, Math.cos(an) * L.l1).addScaledVector(sd, Math.sin(an) * L.l1), inv = M.clone().invert(); return { E: E.applyMatrix4(inv), H: V3(...pose.p), S: S.applyMatrix4(inv), over: Math.max(0, over) }
@@ -133,6 +140,7 @@ window.grasp = (side, o) => {
   const cost = (x, fine) => {
     const ps = make(x), W = wrist(H, ps), B = { Hand: W }; let c = 0, dp = []
     for (const v of palm) { const e = depth(S, place(H, B, v, _o, _t), _u); if (e > pt) c += Math.min(e - pt, 12) ** 1.4 * (o.firm || 0.35) }
+    if (o.core) for (const v of flesh(H)) { const e = depth(S, _o.copy(v).applyQuaternion(W.D).add(W.p), _u) + 1.5; if (e > 0) c += Math.min(e, 10) * o.core }
     for (const v of facing) dp.push(depth(want, place(H, B, v, _o, _t), _u)); dp.sort((a, b) => b - a); const near = dp.slice(0, Math.ceil(dp.length * 0.35)).reduce((s, d) => s + Math.max(0, -d - 0.5), 0) / Math.ceil(dp.length * 0.35)
     c += Math.min(near, 60) * (kind === 'full' ? 2.2 : kind === 'flat' ? 4 : 0)
     const F = fingers(W, fine); F.forEach((f, j) => { if (!f) return; c += f.bad ** 1.3 * 5; if (j === 0 && trig) return; let gp = 99; for (const k of [1, 2]) { const vs = g['Finger' + (j + 1) + k]; let d = -99; for (let i = 0; i < vs.length; i += 2) d = Math.max(d, depth(want, place(H, f.B, vs[i], _o, _t), _u)); gp = Math.min(gp, Math.max(0, -d - 0.3)); if (k === 2) c += Math.min(30, Math.max(0, -d - 0.3)) * wt[j] * 0.35 } c += Math.min(gp, 40) * wt[j] * 0.6 })
@@ -182,9 +190,9 @@ window.holdGrip = (id, base, S, M, n) => {
   const L = vm.L, inv = vm.gun.matrixWorld.clone().invert(), b = new THREE.Box3().setFromObject(vm.parts.trigger || vm.parts.body).applyMatrix4(inv), c = b.getCenter(V3()), gy = c.y + (L.pistol ? 0.004 : 0.008), SB = S.filter((s) => s.k !== 'mag')
   // 握把前沿、后沿在哪：在扳机护圈下面，从扳机往后找，进到实心里再出来
   const y1 = c.y - 0.045; let z0 = c.z, back; for (let k = 0; k < 3; k++) { while (z0 < c.z + 0.12 && depth(SB, _o.set(0, y1, z0), _u) < 1) z0 += 0.001; back = z0; while (back < z0 + 0.062 && depth(SB, _o.set(0, y1, back), _u) > 0) back += 0.001; if (back - z0 > 0.018) break; z0 = back + 0.001 } back -= 0.014      // 护圈那一条很细，跳过去才是握把
-  const at = () => leftOf(S, gy + 0.004, back - 0.034); let best = null
-  for (const [yaw, dx, dy] of [[0.30, 0.012, 0], [0.50, 0.002, 0], [0.45, 0.004, -0.014], [0.20, 0.018, -0.006]]) {
-    const f = V3(Math.sin(yaw), -0.28, -Math.cos(yaw)).normalize(), nn = V3(-Math.cos(yaw), 0.05, -Math.sin(yaw)), g = grasp('r', { seed: { ...base, p: [dx, gy - 0.004 + dy, back + 0.056], f: f.toArray(), n: nn.toArray() }, S, Ms: [M], trig: base.fingers[0], n, runs: 1, soft: 1.2, firm: 0.8, reach: [26, 30, 26, 0.4], thumbAt: at })
+  const at = () => leftOf(S, gy + 0.004, back - 0.034); let best = null; const ring = L.cycle?.kind === 'lever' // 杠杆的握环是细铁条，手掌要让在它右边，只有手指穿过去
+  for (const [yaw, dx, dy] of [[0.30, 0.012, 0], [0.50, 0.002, 0], [0.45, 0.004, -0.014], [0.20, 0.018, -0.006], ...(ring ? [[0.7, 0.036, -0.004], [0.9, 0.044, -0.01], [0.6, 0.040, 0.004]] : [])]) {
+    const f = V3(Math.sin(yaw), -0.28, -Math.cos(yaw)).normalize(), nn = V3(-Math.cos(yaw), 0.05, -Math.sin(yaw)), g = grasp('r', { seed: { ...base, p: [dx, gy - 0.004 + dy, back + 0.056], f: f.toArray(), n: nn.toArray() }, S, Ms: [M], trig: base.fingers[0], n, runs: 1, soft: 1.2, firm: 0.8, reach: [26, 30, 26, 0.4], thumbAt: at, core: ring && 0.6 })
     g.total = g.cost + Math.min(g.thumb, 200) * 1.3; if (!best || g.total < best.total) best = g
   }
   const g = best, on = indexOf('r', g.pose, SB, [0.004, c.y - 0.004, b.min.z - 0.004], base.fingers[0]), off = indexOf('r', g.pose, SB, [0.030, c.y + 0.016, c.z - 0.035], [0.06, 0.12, 0.10])
@@ -217,15 +225,16 @@ window.fitkeys = async (id, n = 160, only = null) => {
     const a = R.get(h.when ? (j.t0 + j.t1) / 2 : j.t0), on = h.on && a.X[h.on], S = around(id, a.X).filter((s) => !h.free || h.grab[1].includes(s.k)), g0 = on ? carry(h, on) : h, Ms = [j.t0, (j.t0 + j.t1) / 2, j.t1].map((t) => R.get(t)).filter((r) => !r.spun).map((r) => (on ? r.M.clone().multiply(r.X[h.on]).multiply(on.clone().invert()) : r.M))
     const holdR = !C.r || (() => { let k = 0; while (k < C.r.length - 1 && C.r[k + 1][0] <= j.t0) k++; return C.r[k][1] === 'hold' && (C.r[k + 1]?.[1] ?? 'hold') === 'hold' })(); if (j.side === 'l' && holdR && !h.free) S.push(rh)
     if (h.grab[0] === 'thumb') { const H = hand(j.side), W = wrist(H, h), T = thumbOf(H, W, S.filter((s) => s.k !== 'ham'), h.thumb, 260, V3(...h.grab[1]), null); F[j.side + ':' + j.key] = { thumb: T.a.map((x) => Math.round(x * 1e3) / 1e3) }; log.push(`${j.side}:${j.key} 拇${Math.round(T.c)}`); continue }
-    const r = grasp(j.side, { seed: g0, S, want: h.grab[1], kind: h.grab[0], Ms, n, reach: h.reach || [30, 30, 30, 0.6] }), ps = on ? back(r.pose, on) : r.pose, q = (v, d) => v.map((x) => Math.round(x * d) / d)
+    const r = grasp(j.side, { seed: g0, S, want: h.grab[1], kind: h.grab[0], Ms, n, reach: h.reach || [30, 30, 30, 0.6], core: j.side === 'r' && C.boltC && j.key !== 'knob' && 0.6 }), ps = on ? back(r.pose, on) : r.pose, q = (v, d) => v.map((x) => Math.round(x * d) / d)
     F[j.side + ':' + j.key] = { p: q(ps.p, 1e4), f: q(ps.f, 1e3), n: q(ps.n, 1e3), fingers: ps.fingers, thumb: ps.thumb, spread: ps.spread, pole: ps.pole }; log.push(`${j.side}:${j.key} ${r.from}→${r.cost} 拇${r.thumb} ${r.gap}`)
   }
   return { fit: F, log }
 }
 /* 一只手（连小臂）现在插进枪里多少 */
-const bury = (side, pose, S, M) => {
+const bury = (side, pose, S, M, core) => {
   const H = hand(side), W = wrist(H, pose), B = { Hand: W }; for (let i = 0; i < 5; i++) chain(H, W, i, i ? pose.fingers[i - 1] : pose.thumb, i ? pose.spread?.[i - 1] || 0 : 0, B)
   let c = 0; for (let i = 0; i < H.verts.length; i += 5) c += Math.max(0, depth(S, place(H, B, H.verts[i], _o, _t), _u) - 1.2)
+  if (core) for (const v of flesh(H)) c += Math.max(0, depth(S, _o.copy(v).applyQuaternion(W.D).add(W.p), _u) + 1.5) * core
   if (M) { const A = armOf(side, pose, M), dir = A.E.clone().sub(A.H).normalize(); for (let s = 0.05; s < 0.26; s += 0.03) c += Math.max(0, depth(S, _o.copy(A.H).addScaledVector(dir, s), _u) + 30 + Math.min(1, (s - 0.05) / 0.06) * 14) * 1.2 } return c
 }
 /* 从一个手型走到下一个，中途往哪边绕才不穿过枪 */
@@ -235,7 +244,7 @@ window.fitarcs = async (id, only = null) => {
   const R = record(jobs.flatMap((j) => j.ts)); I.reset(); for (let i = 0; i < 30; i++) vm.update(G, { dx: 0, dy: 0 }, st.camera, 1 / 60, i / 60); I.clip = C; I.id = id; const base = { r: vm.grip, l: vm.support }
   for (const j of jobs) {
     const key = j.side + '>' + j.i, fr = j.ts.map((t) => R.get(t)).filter((r) => !r.spun); if (!fr.length) continue; for (const r of fr) r.S ||= around(id, r.X)
-    const cost = (o) => { F[key] = o; let c = 0; for (const r of fr) c += bury(j.side, I.plan(vm, r.M, base, r.t, r.X, null)[j.side].pose, r.S, r.M); return c / fr.length + Math.hypot(...o) * 260 }
+    const cost = (o) => { F[key] = o; let c = 0; for (const r of fr) c += bury(j.side, I.plan(vm, r.M, base, r.t, r.X, null)[j.side].pose, r.S, r.M, j.side === 'r' && C.boltC && 0.5); return c / fr.length + Math.hypot(...o) * 260 }
     const L = j.side === 'l' ? -1 : 1, c0 = [[0.02 * L, -0.01, 0.005], [0.05 * L, -0.035, 0.015], [0.09 * L, -0.02, 0.02], [0.10 * L, 0.03, 0.02], [0.05 * L, 0.05, 0.02], [0.05 * L, -0.09, 0.02], [0, -0.07, 0.03], [0.04 * L, 0, 0.06], [0.13 * L, -0.05, 0.05], [0.07 * L, 0.02, -0.04]]
     let b = null, fb = 1e9; for (const o of c0) { const q = cost(o); if (q < fb) { fb = q; b = o } } const f0 = fb; let s = 0.022; for (let i = 0; i < 45; i++) { const o = b.map((v) => v + gauss() * s), q = Math.hypot(...o) < 0.17 ? cost(o) : 1e9; if (q < fb) { fb = q; b = o } else s = Math.max(0.005, s * 0.96) }
     F[key] = b.map((v) => Math.round(v * 1e3) / 1e3); log.push(`${key} ${Math.round(f0)}→${Math.round(fb)}`)
@@ -243,15 +252,28 @@ window.fitarcs = async (id, only = null) => {
   return { fit: F, log }
 }
 
-/* 整段动作里肘部往哪边摆：每隔一小会儿试一圈，挑一条既不碰枪、又不来回甩的路线 */
+/* 整段动作里肘部往哪边摆、肩膀往前送多少：每隔一小会儿试一圈，挑一条既不碰枪、又不来回甩的路线 */
 window.fitpoles = async (id) => {
   const { CLIPS } = await load('inspect-clips'), { FIT } = await load('inspect-fit'); await setup(id); const C = CLIPS[id], F = FIT[id] ||= {}, I = vm.insp, out = {}, step = 0.2, ts = []; for (let t = 0.05; t < C.T - 0.05; t += step) ts.push(t); ts.push(C.T - 0.02)
-  delete F.lp; delete F.rp; delete I.fn; I.reset(); const R = record(ts); I.reset(); for (let i = 0; i < 30; i++) vm.update(G, { dx: 0, dy: 0 }, st.camera, 1 / 60, i / 60); const rh = limb('r', id + ':rh'); I.clip = C; I.id = id; const base = { r: vm.grip, l: vm.support }, AN = []; for (let a = -80; a <= 80; a += 10) AN.push(a)
-  const log = []; for (const side of ['l', 'r']) {
-    const b0 = base[side].pole || 0, cost = ts.map((t, i) => { const r = R.get(t), S = r.S ||= around(id, r.X), pl = I.plan(vm, r.M, base, r.t, r.X, null), ps = pl[side].pose, SS = side === 'l' && pl.r.w < 0.05 ? [...S, rh] : S; if (r.spun && side === 'r') return AN.map((a) => Math.abs(a - b0) * 0.05); if (i === 0 || i === ts.length - 1) return AN.map((a) => Math.abs(a - b0) * 5)
-      return AN.map((a) => { const A = armOf(side, { ...ps, pole: a }, r.M), dir = A.E.clone().sub(A.H).normalize(), f = V3(...ps.f), ang = Math.max(0, f.angleTo(dir.clone().negate()) * 57.3 - 45); let c = 0; for (let s = 0.045; s < 0.27; s += 0.022) { const e = depth(SS, _o.copy(A.H).addScaledVector(dir, s), _u) + 26 + Math.min(1, (s - 0.045) / 0.06) * 17; if (e > 0) c += Math.min(50, e) } return c + ang * 0.6 + Math.abs(a - b0) * 0.06 }) })
-    let D = cost[0].slice(); const from = []; for (let i = 1; i < ts.length; i++) { const N = [], P = []; for (let k = 0; k < AN.length; k++) { let b = 1e9, p = 0; for (let q = 0; q < AN.length; q++) { const d = Math.abs(AN[k] - AN[q]), v = D[q] + d * d * 0.02 + (d > 40 ? 1e3 : 0); if (v < b) { b = v; p = q } } N.push(b + cost[i][k]); P.push(p) } D = N; from.push(P) }
-    let k = D.indexOf(Math.min(...D)); const path = [k]; for (let i = from.length - 1; i >= 0; i--) path.unshift(k = from[i][k]); const left = path.map((k, i) => cost[i][k]); out[side + 'p'] = [[0, b0], ...ts.slice(1, -1).map((t, i) => [Math.round(t * 100) / 100, AN[path[i + 1]]]), [C.T, b0]].filter((r, i, A) => !i || i === A.length - 1 || A[i - 1][1] !== r[1] || A[i + 1][1] !== r[1]); const w = left.indexOf(Math.max(...left)); log.push(`${side}肘 最差 ${Math.round(left[w])} @${ts[w].toFixed(1)}`)
+  for (const k of ['lp', 'rp', 'ls', 'rs']) delete F[k]; delete I.fn; I.reset(); const R = record(ts); I.reset(); for (let i = 0; i < 30; i++) vm.update(G, { dx: 0, dy: 0 }, st.camera, 1 / 60, i / 60)
+  const rh = limb('r', id + ':rh'); I.clip = C; I.id = id; const base = { r: vm.grip, l: vm.support }, log = []
+  for (const side of ['l', 'r']) {
+    const AN = []; for (const s of [0, 0.06, 0.12, 0.18, 0.24, 0.30, 0.36]) for (let a = -80; a <= 80; a += 10) AN.push([a, s])
+    const b0 = base[side].pole || 0, far = ([a, s]) => Math.abs(a - b0) + s * 80
+    const cost = ts.map((t, i) => {
+      const r = R.get(t), S = r.S ||= around(id, r.X), pl = I.plan(vm, r.M, base, r.t, r.X, null), ps = pl[side].pose, SS = side === 'l' && pl.r.w < 0.05 ? [...S, rh] : S
+      if (r.spun && side === 'r') return AN.map((k) => far(k) * 0.05); if (i === 0 || i === ts.length - 1) return AN.map((k) => far(k) * 5)
+      return AN.map((k) => {
+        const A = armOf(side, { ...ps, pole: k[0], shrug: k[1] }, r.M), dir = A.E.clone().sub(A.H).normalize(), ang = Math.max(0, V3(...ps.f).angleTo(dir.clone().negate()) * 57.3 - 45); let c = 0
+        for (let s = 0.045; s < 0.27; s += 0.022) { const e = depth(SS, _o.copy(A.H).addScaledVector(dir, s), _u) + 31 + Math.min(1, (s - 0.045) / 0.06) * 18; if (e > 0) c += Math.min(56, e) * 2.5 } return c + ang * 0.6 + far(k) * 0.06 + A.over * 400
+      })
+    })
+    let D = cost[0].slice(); const from = []
+    for (let i = 1; i < ts.length; i++) { const N = [], P = []; for (let k = 0; k < AN.length; k++) { let b = 1e9, p = 0; for (let q = 0; q < AN.length; q++) { const d = Math.abs(AN[k][0] - AN[q][0]), e = Math.abs(AN[k][1] - AN[q][1]) * 200, v = D[q] + (d * d + e * e) * 0.02 + (d > 40 || e > 25 ? 1e3 : 0); if (v < b) { b = v; p = q } } N.push(b + cost[i][k]); P.push(p) } D = N; from.push(P) }
+    let k = D.indexOf(Math.min(...D)); const path = [k]; for (let i = from.length - 1; i >= 0; i--) path.unshift(k = from[i][k]); const left = path.map((k, i) => cost[i][k])
+    const line = (c, z) => [[0, z], ...ts.slice(1, -1).map((t, i) => [Math.round(t * 100) / 100, AN[path[i + 1]][c]]), [C.T, z]].filter((r, i, A) => !i || i === A.length - 1 || A[i - 1][1] !== r[1] || A[i + 1][1] !== r[1])
+    out[side + 'p'] = line(0, b0); { const q = line(1, 0); if (q.length > 2) out[side + 's'] = q }
+    const w = left.indexOf(Math.max(...left)); log.push(`${side}肘 最差 ${Math.round(left[w])} @${ts[w].toFixed(1)} 合计 ${Math.round(left.reduce((a, b) => a + b, 0))}`)
   }
   Object.assign(F, out); return { fit: out, log }
 }

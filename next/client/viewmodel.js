@@ -469,7 +469,7 @@ export class ViewModel {
     let left = mixPose(POSES.guard, POSES.fist, up); left.p = [lx + this.swayX.x * 0.06 + Math.cos(ph) * 0.006 * B, ly + this.land.x * 0.8 + this.air.x * 0.8 + Math.sin(time * 1.6 + 0.7) * 0.002 - eq * 0.12 + Math.sin(ph) * 0.007 * B - s.crouch * 0.006, lz + sw * 0.01]
     if (vault > 0.01 && this.clb) { const c = this._ledge(); left = mixPose(left, { ...POSES.palm, p: c.at.toArray(), f: c.f, n: c.n }, vault) }
     const A = this.arms; A.position.set(0, -1.60, 0.10 - (reach || 0)); A.updateMatrix(); const inv = new THREE.Matrix4().copy(A.matrix).invert(); this.armsM.copy(inv).multiply(H)
-    const R = this.rig; R.begin(null); for (const n of ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head']) R.setD(n, new THREE.Quaternion()); R.fk()
+    const R = this.rig; R.arm.R.A.off = R.arm.L.A.off = null; R.begin(null); for (const n of ['Pelvis', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head']) R.setD(n, new THREE.Quaternion()); R.fk()
     R.hand('R', open > 0 ? mixPose(this.grip, POSES.loose, open) : this.grip, this.armsM, V(-0.65, -1, -0.25)); R.hand('L', left, inv, V(0.65, -1, -0.1)); if (!this._defuse(s, dt, camera)) R.write()
     for (const o of [...this.shells, ...this.ghosts]) o.visible = false
   }

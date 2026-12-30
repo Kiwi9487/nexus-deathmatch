@@ -65,7 +65,7 @@ const MOVE = {
 }
 export { MOVE as MOVEX }
 const TRACKS = Object.keys(MOVE), PART = { swing: 'arm', cyl: 'mag', lever: 'charge', brk: 'charge', rack: 'charge' }, built = {}
-const build = (id) => (built[id] ||= (() => { const C = CLIPS[id], o = { g: curve(C.g, 0.55) }; for (const k of TRACKS) if (C[k]) o[k] = k === 'rnd' ? turned(C[k]) : curve(C[k]); if (C.spin) o.spin = C.spin.fn; if (C.whirl) o.whirl = curve(C.whirl); for (const k of ['lp', 'rp']) if (FIT[id]?.[k]) o[k] = curve(FIT[id][k]); return o })())
+const build = (id) => (built[id] ||= (() => { const C = CLIPS[id], o = { g: curve(C.g, 0.55) }; for (const k of TRACKS) if (C[k]) o[k] = k === 'rnd' ? turned(C[k]) : curve(C[k]); if (C.spin) o.spin = C.spin.fn; if (C.whirl) o.whirl = curve(C.whirl); for (const k of ['lp', 'rp', 'ls', 'rs']) if (FIT[id]?.[k]) o[k] = curve(FIT[id][k]); return o })())
 const wrap = (d) => d - Math.round(d / 360) * 360
 const N3 = (i, t, s) => Math.sin(t * (1.13 + i * 0.31) + i * 2.1 + s) * 0.55 + Math.sin(t * (2.37 + i * 0.47) + i * 4.7 + s * 2) * 0.3 + Math.sin(t * (4.9 + i * 0.83) + i) * 0.15      // 手不可能完全不动：慢晃加一点点细颤
 /* 五根手指各自的快慢，食指最灵活 */
@@ -134,7 +134,7 @@ export class Inspect {
       const grip = 1 - 0.62 * Math.sin(Math.PI * clamp(u * 1.05, 0, 1) ** 1.25); o.fingers = o.fingers.map((f, j) => f.map((x) => x * Math.min(1, grip + j * 0.03)))
       return { pose: o, w: (a[1] === 'hold' ? 0 : 1) * (1 - s) + (b[1] === 'hold' ? 0 : 1) * s, at: u < 0.5 ? A : B, far: 1 }
     }
-    const o = { l: walk('l'), r: walk('r') }; for (const s of ['l', 'r']) if (this.fn[s + 'p']) o[s].pose = { ...o[s].pose, pole: this.fn[s + 'p'](t)[0] }
+    const o = { l: walk('l'), r: walk('r') }; for (const s of ['l', 'r']) if (this.fn[s + 'p']) o[s].pose = { ...o[s].pose, pole: this.fn[s + 'p'](t)[0], ...(this.fn[s + 's'] ? { shrug: this.fn[s + 's'](t)[0] } : {}) }
     return o
   }
   /* 某个手型：动作里写的大概位置，加上量好的贴合结果 */
@@ -164,10 +164,10 @@ export class Inspect {
   pole(base, S, h, M) { return h.pole ? base.applyAxisAngle(V(...h.p).applyMatrix4(M).sub(S).normalize(), h.pole * RAD) : base }
   /* 够不到时肩膀跟着往前送：手离开了枪比肩膀动一动难看得多 */
   lean(vm, pose, M) {
-    const A = vm.arms, R = vm.rig
-    for (let i = 0; i < 2; i++) for (const [s, h] of [['L', pose.l], ['R', pose.r]]) {
-      const S = R.arm[s], sh = S.A.p0.clone().applyQuaternion(A.quaternion).add(A.position), d = V(...h.p).applyMatrix4(M).sub(sh), over = d.length() - (S.l1 + S.l2) * 0.975
-      if (over > 0) A.position.addScaledVector(d.normalize(), over)
+    const A = vm.arms, R = vm.rig, q = A.quaternion.clone().invert()
+    for (const [s, h] of [['L', pose.l], ['R', pose.r]]) {
+      const S = R.arm[s], off = V(0, 0, h.shrug || 0), d = V(...h.p).applyMatrix4(M).sub(S.A.p0.clone().add(off).applyQuaternion(A.quaternion).add(A.position)), over = d.length() - (S.l1 + S.l2) * 0.975
+      if (over > 0) off.add(d.normalize().multiplyScalar(over).applyQuaternion(q)); S.A.off = off
     }
   }
   /* 活动零件：在换弹、开火摆好的位置上覆盖，按 k 过渡 */
