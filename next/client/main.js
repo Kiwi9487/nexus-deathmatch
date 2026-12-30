@@ -524,7 +524,7 @@ function battle(dt, over) {
   stage.dead = damp(stage.dead, eyes ? 0 : 0.2, 9, dt)
   // 界面
   const gap = gunOf(me).light ? innerHeight * 0.007 : Math.tan(spreadDeg(me) * RAD) / Math.tan(cam.fov * RAD / 2) * innerHeight / 2
-  loud.t = Math.max(0, loud.t - dt); audio.rush(me.alive && !watch ? camS.rush || 0 : 0, me.alive ? vm.gait.wind : 0, dt)
+  loud.t = Math.max(0, loud.t - dt); { const v = me.alive && !watch ? Math.hypot(me.vel[0], me.vel[2], Math.min(0, me.vel[1] + 3)) / gunOf(me).speed : 0; audio.rush(clamp((v - 1.04) / 0.41, 0, 1.15), vm.bob, wrap(look.yaw - (camS.yaw0 ?? look.yaw)) / (dt || 1) * 0.12, me.alive && !watch ? vm.gait.wind : 0, weak >= 0, dt); camS.yaw0 = look.yaw }
   ui.frame(five.on ? seen : ses.me, ses.state, { by: seen, loud: loud.t > 0 ? loud.far : 0, ads: m.ads, gap, yaw: cam.rotation.y, pos: cam.position }, dt)
   const cd = Math.ceil(ses.state.phaseT)
   if (ses.state.phase === 'countdown') { if (cd !== count) { count = cd; audio.play('beep', { bus: 'ui', gain: 0.8 }) } ui.ready(cd) } else if (five.on) { const q = !ses.me.alive && camS.dead && dcam.t > 0.35 && camS.how?.gun ? ses.state.players.find((p) => p.id === camS.killer) : null; ui.fallen(q, camS.tally, q && { ...camS.how, lost: dcam.lost }, false) } else if (!ses.me.alive && game.state !== 'end') { const me = ses.me; ui.fallen(dcam.t > 0.35 ? ses.state.players.find((p) => p.id === me.killer) : null, camS.tally, { ...camS.how, lost: dcam.lost }, me.respawnT < MATCH.respawn - MATCH.skip, me.respawnT); const on = dcam.t > 0.35; if (on !== picking) { picking = on; ui.picks(on) } ui.big('') } else ui.big('')

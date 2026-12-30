@@ -27,7 +27,7 @@
 5. `map.mjs`（几何与分级贴图）、`geo.mjs`（只更新几何）、`pack.mjs`（角色、手臂、步枪）压缩到 `public/next/`。
 6. 楼层：地图脚本里 `deck()` 铺楼板、`flight()` 放楼梯、`guard()` 围栏杆（材质 `rail`：挡人不挡子弹）；`finish(..., spawnY=)` 写明一层地面的最高处，`bakemap.py` 会烘两层探针，`next/core/nav.js` 按“格子加高度”生成多层路网。楼梯每级不超过 0.36 米。
 7. `painttex.py <输出目录> <粗体字体.ttf>`：自己画的贴图（各色厚漆、老铜皮、报亭海报）；`mapx.mjs` 的 `SWAP` 表决定哪种材质换成哪套贴图，不影响已烘焙的光照。`exportmap.py` 的 `DRESS` 表按物体名给已烘焙的面换材质。旧厂院只换贴图：`node mapx.mjs yard swap`。`maplo.mjs` 最后生成低档画质用的简模。
-8. 声音：`sound.py <素材目录> <输出目录>`（工具函数在 `dsp.py`，五杀连击在 `ace.py`）把 CC0 实录剪成 `public/next/snd/` 的四条长音轨和 `index.json`。素材仓库和授权见 `public/next/LICENSES.txt`。五杀每一下的秒数在 `ace.py` 的 `DEF` 和 `next/client/audio.js` 的 `ACE` 里各写一份，要一起改。 喘息、倒吸气和碎甲的声音另在 `feel.mp3`，由 `feelsnd.py <素材目录> <输出目录>` 生成；重跑 `sound.py` 会重写 `index.json`，之后要再跑一次它。
+8. 声音：`sound.py <素材目录> <输出目录>`（工具函数在 `dsp.py`，五杀连击在 `ace.py`）把 CC0 实录剪成 `public/next/snd/` 的四条长音轨和 `index.json`。素材仓库和授权见 `public/next/LICENSES.txt`。五杀每一下的秒数在 `ace.py` 的 `DEF` 和 `next/client/audio.js` 的 `ACE` 里各写一份，要一起改。 喘息、倒吸气和碎甲的声音另在 `feel.mp3`，由 `feelsnd.py <素材目录> <输出目录>` 生成；重跑 `sound.py` 会重写 `index.json`，之后要再跑一次它。 冲刺时耳边的风在 `rush.mp3` 和 `rush.json`，由 `rushsnd.py <素材目录> <输出目录>` 生成，不受影响。
    刀的声音是另一条音轨：`knifesnd.py <素材目录> public/next/snd`。`sound.py` 会重写整个 `index.json`，重跑它之后要再跑一次 `knifesnd.py`，否则刀没有声音。
    脚步和落地声也是单独一条：`stepsnd.py <素材目录> public/next/snd` 写 `steps.mp3` 和 `steps.json`，每种地面 8 个变体；载入失败时退回 `core` 里的旧脚步。
    雪山的声音也是单独一条：`snowsnd.py <素材目录> public/next/snd` 写 `snow.mp3` 和 `snow.json`，进雪山才下载。

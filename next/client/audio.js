@@ -93,13 +93,13 @@ export class Audio {
   async _bank() {
     if (this.ok || this.busy) return
     this.busy = true
-    try { await Promise.all([this._load('core'), this._load('wide'), this._load('knife'), this._load('feel')]); this.ok = true; this._track(); this._steps() } catch (e) { console.warn('音效载入失败', e); this.files = null }
+    try { await Promise.all([this._load('core'), this._load('wide'), this._load('knife'), this._load('feel')]); this.ok = true; this._track(); this._extra('steps'); this._extra('rush') } catch (e) { console.warn('音效载入失败', e); this.files = null }
     if (!this.ok) this.busy = false; else Promise.all([this._load('amb'), this._load('far')]).then(() => { this.bedsOk = true; this._ambience() }).catch((e) => console.warn('环境声载入失败', e)).finally(() => { this.busy = false })
   }
-  /* 各种地面的脚步；载入失败就先用 core 里的旧录音 */
-  async _steps() { try { await this._load('steps', await fetchAsset('snd/steps.json', 'json')) } catch (e) { console.warn('脚步音轨载入失败', e); if (this.files) this.files.steps = null } }
+  /* 自带索引的音轨：各种地面的脚步、耳边的风。载入失败就先用 core 里的旧录音 */
+  async _extra(k) { try { await this._load(k, await fetchAsset(`snd/${k}.json`, 'json')) } catch (e) { console.warn('音轨载入失败: ' + k, e); if (this.files) this.files[k] = null } }
   /* 提前把文件取回来，点开始时只剩解码 */
-  prefetch() { this.files ||= { index: fetchAsset('snd/index.json', 'json') }; for (const k of ['core', 'wide', 'knife', 'feel', 'steps', 'amb', 'far']) (this.files[k] ||= fetchAsset('snd/' + k + '.mp3')).catch(() => {}); this.files.index.catch(() => {}); return this.files }
+  prefetch() { this.files ||= { index: fetchAsset('snd/index.json', 'json') }; for (const k of ['core', 'wide', 'knife', 'feel', 'steps', 'rush', 'amb', 'far']) (this.files[k] ||= fetchAsset('snd/' + k + '.mp3')).catch(() => {}); this.files.index.catch(() => {}); return this.files }
   /* 解码一条音轨并按索引切开。各浏览器解 mp3 时开头补的空白不一样长，用音轨开头的定位脉冲对齐 */
   async _load(name, own = null) {
     const F = this.prefetch(), [idx, bytes] = await Promise.all([own ? { [name]: own } : F.index, F[name]]), c = this.ctx, all = await new Promise((ok, no) => { const p = c.decodeAudioData(bytes.slice(0), ok, no); p?.catch?.(no) })
@@ -177,18 +177,24 @@ export class Audio {
     for (let i = 0; i < N; i++) { put(this.buf.dry[i % this.buf.dry.length], i * step, i % 6 ? 0.42 : 0.6, step * 1.6 | 0, 1.25); put(this.buf.gear[i % this.buf.gear.length], i * step + (step >> 1), 0.2, step * 2, 0.7) }
     return (this.whir = b)
   }
-  /* 冲刺时耳边的风和喘气，都取自风声录音：风随速度起来，喘气随体力掉下去，吸短呼长。k、tired 都是 0 到 1 */
-  rush(k, tired, dt) {
-    const l = this.buf.bed_wind; if (!this.ok || !l || this.ctx.state !== 'running') return
-    const c = this.ctx, t = c.currentTime
-    if (!this.air2 || this.air2.c !== c) {
-      if (k < 0.05 && tired < 0.05) return
-      const src = (rate, ...fs) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = l[0]; s.loop = true; s.playbackRate.value = rate; g.gain.value = 0; let out = s; for (const [type, f, q] of fs) { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; out.connect(b); out = b } out.connect(g).connect(this.sfx); s.start(0, Math.random() * l[0].duration); return { g, s, f: out } }
-      this.air2 = { c, wind: src(1.9, ['highpass', 260, 0.5], ['lowpass', 1500, 0.6]), lung: src(2.6, ['highpass', 420, 0.7], ['bandpass', 1250, 0.9]), u: 0 }
+  /* 耳边的风：三层实录（低频扑动、气流、衣带抖动），按真实速度一层层推起来，跑步时就有一点，冲刺才厚，停下来慢慢散掉。
+   * k 是速度比平时快出多少（0 到 1），beat 是步子的相位，turn 是转头的快慢；tired 是喘的程度，busy 时别处已经在喘了 */
+  rush(k, beat, turn, tired, busy, dt) {
+    if (!this.ok || !this.buf.rushAir || this.ctx.state !== 'running') return
+    const c = this.ctx, t = c.currentTime; let A = this.air2
+    if (A && A.c !== c) A = this.air2 = null
+    if (!A) {
+      if (k < 0.02 && tired < 0.3) return
+      const pan = c.createStereoPanner ? c.createStereoPanner() : c.createGain(), lay = (n) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.buf[n][0]; s.loop = true; g.gain.value = 0; s.connect(g); s.start(0, Math.random() * s.buffer.duration); return { s, g, out: g } }
+      const low = lay('rushLow'), air = lay('rushAir'), flap = lay('rushFlap'), f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.4; f.frequency.value = 700; air.g.connect(f).connect(pan); low.g.connect(pan); flap.g.connect(pan); pan.connect(this.sfx)
+      A = this.air2 = { c, low, air, flap, f, pan, v: 0, gust: 1, want: 1, gt: 0, turn: 0, idle: 0, breath: 0.4 }
     }
-    const A = this.air2; A.u += dt * lerp1(0.42, 0.78, tired); const u = A.u % 1, breath = u < 0.36 ? Math.sin(u / 0.36 * Math.PI) * 0.7 : u < 0.44 ? 0 : Math.sin((u - 0.44) / 0.56 * Math.PI)
-    A.wind.g.gain.setTargetAtTime(k * k * 0.85, t, 0.06); A.wind.f.frequency.setTargetAtTime(900 + 900 * k, t, 0.1)
-    A.lung.g.gain.setTargetAtTime(Math.max(0, tired - 0.12) * breath * 1.5, t, 0.035); A.lung.f.frequency.setTargetAtTime(u < 0.4 ? 1700 : 1050, t, 0.05)
+    if (!dt) { for (const l of [A.low, A.air, A.flap]) l.g.gain.setTargetAtTime(0, t, 0.15); return }      // 暂停
+    A.v += (k - A.v) * (1 - Math.exp(-dt / (k > A.v ? 0.30 : 0.48))); if ((A.gt -= dt) < 0) { A.gt = rnd(0.45, 1.3); A.want = rnd(0.70, 1.22) } A.gust += (A.want - A.gust) * (1 - Math.exp(-dt / 0.32)); A.turn += (Math.max(-1, Math.min(1, turn)) - A.turn) * (1 - Math.exp(-dt / 0.12))
+    const v = A.v, w = v * A.gust, step = 0.5 + 0.5 * Math.cos(beat * 2), set = (p, x, u = 0.05) => p.setTargetAtTime(x, t, u)
+    set(A.low.g.gain, 0.34 * w ** 1.4 * (0.75 + 0.35 * step)); set(A.air.g.gain, 0.34 * w ** 1.15 * (1 + 0.35 * Math.abs(A.turn))); set(A.flap.g.gain, 0.21 * w ** 2 * (0.45 + 0.75 * step), 0.03); set(A.f.frequency, 650 + 3300 * Math.min(1, w) ** 1.3 + 700 * Math.abs(A.turn)); if (A.pan.pan) set(A.pan.pan, A.turn * 0.3)
+    if (tired < 0.3 || busy) A.breath = Math.max(A.breath, 0.3); else if ((A.breath -= dt) < 0) { const x = Math.min(1, (tired - 0.3) / 0.6); this.play('pant', { gain: lerp1(0.18, 0.48, x), rate: lerp1(0.95, 1.06, x) }); A.breath = lerp1(1.45, 1.0, x) * rnd(0.94, 1.08) }
+    A.idle = v < 0.004 && tired < 0.3 ? A.idle + dt : 0; if (A.idle > 1) { for (const l of [A.low, A.air, A.flap]) { l.s.stop(); l.g.disconnect() } A.f.disconnect(); A.pan.disconnect(); this.air2 = null }
   }
   /* 枪管过热：一阵蒸汽声，取海浪录音里的高频 */
   hiss(pos = null) {
