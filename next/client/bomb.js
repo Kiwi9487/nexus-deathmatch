@@ -28,22 +28,43 @@ export class Bomb {
   }
   /* back 为真时是接回一局 */
   start(ses, layout) { this.ses = ses; this.on = this.world.visible = true; this.layout = layout; this.eyeId = ses.me.id; this.wait = 0; this.send = null; this.boomT = 0; this.shake = 0; this.tapped = 0; this.ui.siteAt = (p) => ses.sim.rules.siteAt(p); this.ui.show(true, layout); this.chat.start(ses, layout); this.clear(); if (ses.state.phase === 'buy') this._fence() }
-  /* 买枪阶段的边界：沿着活动范围的边，凡是能走过去的地方立一道半透明的光幕，走近才明显，开打时散掉 */
+  /* 开打前的光幕（无畏契约的 barrier）：沿着活动范围的边，把能走过去的口子整个封住。
+   * 一段一段连续的幕：底边埋进地面，两头埋进墙和岩石，碰到东西的地方由画面深度裁出来，所以没有缺口；多远、多斜看过去都一样看得见 */
   _fence() {
     if (this.gate) { this.world.remove(this.gate); this.gate.geometry.dispose() } this.gate = null
-    const W = this.ses.world, P = [], S = 0.5, pens = this.ses.sim.rules.pens, floor = (x, z) => W.groundAt(x, z, W.navY + 3, 0.05), ok = (x, z) => { const y = floor(x, z); return Number.isFinite(y) && y > -5 && !W.blocked(x, z, y + 0.5, y + 1.6, 0.05) ? y : null }
+    const W = this.ses.world, S = 0.5, pens = this.ses.sim.rules.pens, floor = (x, z) => W.groundAt(x, z, W.navY + 3, 0.05), pos = [], at = [], shut = (x, z, y) => W.blocked(x, z, y + 0.5, y + 1.6, 0.05), ok = (x, z) => { const y = floor(x, z); return Number.isFinite(y) && y > -5 && !shut(x, z, y) ? y : null }
     for (const k in pens) { const has = (x, z) => pens[k].some((b) => x > b[0] && x < b[2] && z > b[1] && z < b[3])
       for (const [x0, z0, x1, z1] of pens[k]) for (const [ax, az, bx, bz, nx, nz] of [[x0, z0, x1, z0, 0, -1], [x0, z1, x1, z1, 0, 1], [x0, z0, x0, z1, -1, 0], [x1, z0, x1, z1, 1, 0]]) {
-        const l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / S)), dx = (bx - ax) / n, dz = (bz - az) / n
-        for (let i = 0; i < n; i++) { const x = ax + dx * (i + 0.5), z = az + dz * (i + 0.5); if (has(x + nx * 0.3, z + nz * 0.3)) continue; const a = ok(x - nx * 0.35, z - nz * 0.35), c = ok(x + nx * 0.35, z + nz * 0.35); if (a === null || c === null || Math.abs(a - c) > 1) continue; const y = Math.min(a, c), h = 3.1, u = [x - dx / 2, z - dz / 2], v = [x + dx / 2, z + dz / 2]; P.push(u[0], y, u[1], 0, v[0], y, v[1], 0, v[0], y + h, v[1], 1, u[0], y, u[1], 0, v[0], y + h, v[1], 1, u[0], y + h, u[1], 1) } } }
-    if (!P.length) return; const g = new THREE.BufferGeometry(), n = P.length / 4; g.setAttribute('position', new THREE.Float32BufferAttribute(Array.from({ length: n * 3 }, (_, i) => P[(i / 3 | 0) * 4 + i % 3]), 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(Array.from({ length: n }, (_, i) => P[i * 4 + 3]), 1))
+        const l = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(l / S)), dx = (bx - ax) / n, dz = (bz - az) / n, y = []
+        for (let i = 0; i < n; i++) { const x = ax + dx * (i + 0.5), z = az + dz * (i + 0.5); if (has(x + nx * 0.3, z + nz * 0.3)) { y[i] = NaN; continue } const a = ok(x - nx * 0.35, z - nz * 0.35), c = ok(x + nx * 0.35, z + nz * 0.35); y[i] = a === null || c === null || Math.abs(a - c) > 1 ? null : Math.min(a, c) }      // NaN：里面，不立；null：这一格被挡住了
+        for (let i = 0; i < n; i++) {
+          if (typeof y[i] !== 'number' || y[i] !== y[i]) continue
+          let e = i, u = i; for (let q = i + 1; q < n && q - e <= 8 && y[q] === y[q]; q++) if (y[q] !== null) e = q      // 中间隔着箱子、柱子不到 4 米的，算同一道
+          const H = []; for (let q = i, h = y[i]; q <= e; q++) H.push(h = y[q] ?? h)
+          const top = Math.max(...H) + 5.2, solid = (q) => { const x = ax + dx * (q + 0.5), z = az + dz * (q + 0.5); return shut(x, z, H[q < i ? 0 : H.length - 1]) }
+          let a = i, b = e; while (i - a < 4 && (a > 0 ? y[a - 1] === null : solid(a - 1))) a--; while (b - e < 4 && (b < n - 1 ? y[b + 1] === null : solid(b + 1))) b++      // 两头伸进墙里，末端淡出，碰撞比石头鼓出来的地方也看不到一条直边
+          const lv = (q) => H[clamp(q - i, 0, H.length - 1)], edge = (q) => (lv(q - 1) + lv(q)) / 2
+          for (let q = a; q <= b; q++) { const p = [ax + dx * q, az + dz * q, edge(q)], r = [ax + dx * (q + 1), az + dz * (q + 1), edge(q + 1)], tail = (c) => Math.min(a < i ? (c - a) * S : 9, b > e ? (b + 1 - c) * S : 9), put = (c, f, hi) => { pos.push(c[0], hi ? top : c[2] - 0.6, c[1]); at.push(hi ? top - c[2] : -0.6, top - c[2], f) }, f = tail(q), g = tail(q + 1); put(p, f, 0); put(r, g, 0); put(r, g, 1); put(p, f, 0); put(r, g, 1); put(p, f, 1) }
+          i = Math.max(e, u)
+        } } }
+    if (!pos.length) return; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('k', new THREE.Float32BufferAttribute(at, 3))
     this.gate = new THREE.Mesh(g, this.gateMat ||= new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: { value: 0 }, a: { value: 1 } },
-      vertexShader: 'attribute float k; varying float h; varying vec3 w; void main(){ h = k; w = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: `uniform float t; uniform float a; varying float h; varying vec3 w;
-        void main(){ float d = distance(cameraPosition, w), near = 1.0 - smoothstep(2.0, 16.0, d), y = h * 3.1, line = fract(y * 7.0 - t * 0.35), e = fwidth(y * 7.0);
-          float s = smoothstep(0.5 - e, 0.5, line) * (1.0 - smoothstep(0.5, 0.5 + e, line)), foot = exp(-y * 9.0), al = (0.10 + 0.20 * near + s * 0.30 * near + foot * 0.7) * (1.0 - smoothstep(0.55, 1.0, h)) * a;
-          gl_FragColor = vec4(mix(vec3(0.10, 0.42, 0.92), vec3(0.45, 0.8, 1.0), foot), al);
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: { value: 0 }, a: { value: 1 }, me: { value: new THREE.Vector3() }, beat: { value: 0 } },
+      vertexShader: 'attribute vec3 k; varying vec3 h; varying vec3 w; void main(){ h = k; w = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `uniform float t; uniform float a; uniform float beat; uniform vec3 me; varying vec3 h; varying vec3 w;
+        float r2(vec2 p){ p = fract(p * vec2(0.3183, 0.3679)); p += dot(p, p.yx + 19.19); return fract(p.x * p.y * 95.43); }
+        float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(r2(i), r2(i + vec2(1, 0)), f.x), mix(r2(i + vec2(0, 1)), r2(i + vec2(1, 1)), f.x), f.y); }
+        void main(){
+          vec2 p = vec2(w.x + w.z, w.y); float d = distance(cameraPosition, w), y = max(h.x, 0.0), up = clamp(h.x / h.y, 0.0, 1.0);
+          float warp = vn(p * 0.55 + vec2(t * 0.10, -t * 0.22)), veil = vn(vec2(p.x * 0.9 + warp * 1.8, p.y * 0.35 - t * 0.30)), silk = 1.0 - abs(2.0 * vn(vec2(p.x * 1.7 + warp * 2.6, p.y * 0.6 - t * 0.45)) - 1.0);
+          silk = pow(silk, 6.0) * (1.0 - smoothstep(14.0, 34.0, d));
+          vec3 v = normalize(cameraPosition - w), n = normalize(cross(dFdx(w), dFdy(w))); float rim = 1.0 - abs(dot(v, n));
+          float foot = exp(-y * 5.0), line = 1.0 - smoothstep(0.03, 0.05 + fwidth(h.x) * 1.5, abs(h.x - 0.03)), q = distance(me, w), ring = exp(-q * 1.5) + 0.5 * exp(-abs(q - fract(t * 0.8) * 2.6) * 9.0) * (1.0 - smoothstep(1.0, 2.6, q));
+          float gone = 1.0 - a, cut = up + (veil - 0.5) * 0.30 + (vn(p * 3.2 + t) - 0.5) * 0.12, keep = smoothstep(gone * 1.5 - 0.25, gone * 1.5 - 0.17, 1.0 - cut + 0.0001), burn = gone > 0.0 ? (1.0 - smoothstep(0.0, 0.07, abs(1.0 - cut - gone * 1.5 + 0.17))) : 0.0;
+          float glow = foot * 0.75 + line * 0.9 + silk * 0.42 + ring * 0.55 + beat * 0.30 + burn * 1.6;
+          float al = (0.21 + 0.16 * veil + 0.14 * rim * rim + glow * 0.42) * (1.0 - smoothstep(0.62, 1.0, up)) * smoothstep(0.0, 1.4, h.z) * mix(1.0, keep, step(0.0001, gone));
+          vec3 c = mix(vec3(0.02, 0.33, 0.36), vec3(0.32, 1.0, 0.90), clamp(glow * 0.75 + 0.12 * veil, 0.0, 1.0));
+          gl_FragColor = vec4(c, clamp(al, 0.0, 0.92));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -227,7 +248,7 @@ export class Bomb {
     const st = this.ses.state, me = this.ses.me; if (fresh) this._spot(cam); this._items(cam, dt)
     if (this.jobs.length) { const now = st.tick / 64; this.jobs = this.jobs.filter((j) => { if (j.t > now) return true; const p = st.players.find((q) => q.id === j.id); if (p?.alive && p.use) this.audio.play(j.n, j.id === this.eyeId ? j.o : this.put(p.pos, j.o)); return false }) }
     if (this.boomT) { this.boomT += dt; const t = this.boomT; if (t > 0.3 && this.dust) this._dust(); this.ball.material.uniforms.t.value = t; if (t < 0.45) this.fx.light(this.ball.position, 60 * (1 - t / 0.5)); if (t > 5) { this.boomT = 0; this.ball.visible = false } }
-    if (this.gate) { const u = this.gateMat.uniforms; u.t.value += dt; u.a.value = st.phase === 'buy' ? 1 : Math.max(0, u.a.value - dt * 2.5); this.gate.visible = u.a.value > 0 }
+    if (this.gate) { const u = this.gateMat.uniforms, buy = st.phase === 'buy', e = this.eye().pos; u.t.value += dt; u.a.value = buy ? 1 : Math.max(0, u.a.value - dt * 1.3); u.me.value.set(e[0], e[1] + 1.1, e[2]); u.beat.value = buy && st.phaseT < 3.05 ? Math.pow(1 - (3.05 - st.phaseT) % 1, 3) : 0; this.gate.visible = u.a.value > 0 }      // 最后三秒跟着倒数亮一下，开打时从上往下烧掉
     if (this.shake > 0.004) { const k = this.shake * 0.05; cam.rotation.x += (Math.random() - 0.5) * k; cam.rotation.y += (Math.random() - 0.5) * k; cam.rotation.z += (Math.random() - 0.5) * k * 0.7; this.shake *= Math.exp(-dt * 3.4) }
     if (st.phase === 'buy') { const t = Math.ceil(st.phaseT); if (t !== this.cd && t <= 3 && t > 0) this.audio.play('beep', { bus: 'ui', gain: 0.6 }); this.cd = t }
     this.ui.frame(me, this.eye(), st, this.ses.teams[me.team], cam, dt, this.chat.marks()); this.chat.frame(dt, cam, this.eye(), fresh)

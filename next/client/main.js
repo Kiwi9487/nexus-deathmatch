@@ -465,6 +465,8 @@ function battle(dt, over) {
   // 阵亡后：镜头离开身体时，目标就是击杀者的第一视角；飞进他眼睛以后，手里的枪、准星、声音也都换成他的
   const hunt = hunter(), fly = !!hunt && dcam.t + dt >= LEAVE; if (fly) { if (!camS.fly) { camS.fly = true; camS.y = undefined; camS.step = 0 } me = hunt } else camS.fly = false
   const watch = me !== ses.me, m = mid(me, t), gaze = watch ? { yaw: m.yaw, pitch: m.pitch } : look
+  // 看别人的视角时，手里的枪只跟着他自己转头，和我的鼠标无关
+  if (watch) { const o = camS.gaze?.id === me.id ? camS.gaze : gaze, k = 833; mv.dx = clamp(-wrap(gaze.yaw - o.yaw) * k, -60, 60); mv.dy = clamp(-(gaze.pitch - o.pitch) * k, -60, 60); camS.gaze = { id: me.id, yaw: gaze.yaw, pitch: gaze.pitch } } else camS.gaze = null
   if (me.use) m.work = five.work
   // 镜头：台阶平滑、后坐力直接作用于视线，准星指哪打哪
   camS.step = damp(camS.step + (me.ground && Math.abs(m.pos[1] - (camS.y ?? m.pos[1])) > 0.03 && Math.abs(m.pos[1] - (camS.y ?? 0)) < 0.5 ? (camS.y - m.pos[1]) : 0), 0, 14, dt); camS.y = m.pos[1]
@@ -498,7 +500,7 @@ function battle(dt, over) {
   if (vm.steam > 0 && dt && me.alive && (camS.puff = (camS.puff || 0) - dt) <= 0) { camS.puff = 0.03; const q = new THREE.Vector3(); vm.muzzle(cam, stage.vcam, q); fx.wisp(q, amb(m.pos), Math.min(1, vm.steam) * 1.6) }
   for (const k of vm.cues.splice(0)) { const [n, g, r = 1] = CUE[k]; audio.part(n, gunOf(me).id, { gain: g, rate: r }) }
   // 自己的身体：低头能看见胸前和腿，影子投在地上。蹲下、奔跑时上身会前倾，所以按脖子的位置摆：脖子始终在眼睛后面一点，胸口不会挡到眼前
-  const feet = clamp(-look.pitch, 0, 1.4), cast = [], own = camS.own ||= { b: 0.2, r: 0 }
+  const feet = clamp(-gaze.pitch, 0, 1.4), cast = [], own = camS.own ||= { b: 0.2, r: 0 }
   body.root.visible = eyes
   if (eyes) {
     const sy = Math.sin(gaze.yaw), cy = Math.cos(gaze.yaw)

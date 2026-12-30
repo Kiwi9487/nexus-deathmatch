@@ -82,7 +82,7 @@ export async function loadMap(id, layout, q, probes, onProgress) {
     ...(snowy ? ['cave', 'hall'].map((k) => track(get(`${dir}env.${k}.webp`, 'blob').then(envTexture).then((t) => { (snowy.envs ||= {})[k] = t }))) : []),
   ])
   sky.wrapT = THREE.ClampToEdgeWrapping
-  const dome = buildSky(sky, view, q.post), far = hasVista(id) ? await loadVista(id, q, { get, texture, glb }, dome.material.uniforms, SKY, track) : null, group = buildMap(map.scene, defs, tex, lm, q, size, dome.material.uniforms, snowy, far && id)
+  const dome = buildSky(sky, view, q.post, !!snowy), far = hasVista(id) ? await loadVista(id, q, { get, texture, glb }, dome.material.uniforms, SKY, track) : null, group = buildMap(map.scene, defs, tex, lm, q, size, dome.material.uniforms, snowy, far && id)
   if (far) { group.add(far); group.userData.cull = far.userData.cull }
   if (snowy) { for (const k in snowy) if (W[k]) W[k].value = snowy[k]; W.nsBox.value.set(1 / size[0], 1 / size[1]); W.nsPadC.value.set(...layout.snowy.pad); (layout.snowy.rooms || []).forEach(([box, paint, foot], i) => { W.nsRoom.value[i].set(...box); W.nsPaint.value[i].set(...paint); W.nsFoot.value[i] = foot }); W.nsDoor.value.forEach((v, i) => v.set(...(layout.snowy.doors[i] || [0, 0, 0, 0]))); group.userData.snow = { envs: snowy.envs, ...layout.snowy } }
   if (id === 'yard') { const u = new THREE.Mesh(new THREE.PlaneGeometry(size[0], size[1]).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x0b0a09 })); u.position.y = -0.03; u.userData.noCast = true; group.add(u) }      // 垫住地砖之间的细缝
@@ -223,14 +223,18 @@ vec3 nxSky(vec3 n, float lod){
   vec3 c = textureLod(map, vec2(fract(1.0 - az / 6.2831853), clamp((1.0 - v) / 0.55957, 0.0, 1.0)), lod).rgb;
   return c * c * skyK.y * skyK.x;
 }`
-function buildSky(map, { sun, sky }, mark) {
+function buildSky(map, { sun, sky }, mark, abyss) {      // abyss：站在悬崖边往下看得见的地方，贴图只画到地平线下十度，再往下接一片云海
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, toneMapped: true,
-    uniforms: { map: { value: map }, sun: { value: SUN_DIR }, sunC: { value: new THREE.Vector4(...sun.slice(1), sun[0]) }, skyK: { value: new THREE.Vector3(...sky) } },
+    uniforms: { map: { value: map }, sun: { value: SUN_DIR }, sunC: { value: new THREE.Vector4(...sun.slice(1), sun[0]) }, skyK: { value: new THREE.Vector3(...sky) }, nxNoise: U.nxNoise, nxTime: U.nxTime },
     vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
     fragmentShader: `varying vec3 d; ${SKY}
+      ${abyss ? `uniform sampler2D nxNoise; uniform float nxTime;
+      float puff(vec2 p){ float t = nxTime * 0.0016; return texture2D(nxNoise, p * 0.31 + t).r * 0.46 + texture2D(nxNoise, p * 0.83 - t * 0.8 + 0.4).g * 0.27 + texture2D(nxNoise, p * 2.1 + t * 1.3 + 0.2).r * 0.17 + texture2D(nxNoise, p * 5.3 + 0.7).g * 0.10; }` : ''}
       #include <common>
       void main(){ vec3 n = normalize(d), c = nxSky(n, 0.0);
+        ${abyss ? `float dn = -n.y; if (dn > 0.09) { vec2 p = (n.xz / dn * 58.0 + cameraPosition.xz) * 0.006, l = normalize(sun.xz); float h = puff(p), e = puff(p + l * 0.022), f = smoothstep(0.30, 0.68, h);
+          vec3 b = vec3(0.0); for (int i = 0; i < 6; i++) { float a = float(i) * 1.047; b += nxSky(vec3(cos(a) * 0.991, -0.13, sin(a) * 0.991), 0.0) / 6.0; } b = mix(b * vec3(0.62, 0.74, 0.92), b * 1.06, f) * (1.0 + clamp((h - e) * 2.6, -0.30, 0.22)); c = mix(c, b, smoothstep(0.10, 0.165, dn)); }` : ''}
         float s = max(dot(n, sun), 0.0);
         c += sunC.rgb * (smoothstep(0.99985, 0.99995, s) * 60.0 + pow(s, 900.0) * 3.0);
         gl_FragColor = vec4(c, ${mark ? '0.0' : '1.0'});                    // 有后期时用 alpha 0 标记天空，供阳光光束使用
