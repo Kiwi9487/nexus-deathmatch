@@ -1,6 +1,7 @@
 """血的素材：python3 blood.py 输出目录
 spatter.webp  血迹图集 4×4 格。红 = 厚度，绿 = 什么时候流到这里（0 一落地就有，1 最后才到）。图的上方是「上」或飞溅的前方。
-  0-3 墙面，中间密、四周散，重的地方往下流；4-7 顺着弹道拉长，落在地上或斜着打在墙上；8-11 零星血滴（8、9 圆，10、11 斜着落的）；12-15 血泊
+  0-5 墙面（0-2 轻，3-5 重），中间密、四周散，重的地方往下流；6-11 顺着弹道拉长，落在地上或斜着打在墙上；12-15 零星血滴（12 圆的一滴，13 圆的一片，14、15 斜着落的）
+  地上的血泊不在这里：形状由 next/client/flow.js 当场算
 spray.webp    喷血的连续画面，上半是侧面（往右喷），下半是正对着看，各 8×4 格。红 = 厚度，绿 = 表面离镜头多近，用来算反光
 两张都是自己算出来的：上千滴血按弹道和大小分布落在平面上；喷血是一束束液流越拉越细、断成血珠，再加细雾。"""
 import sys, os
@@ -108,18 +109,9 @@ def drops(slanted, many):
             if rng.random() < 0.75: q = f + r * rng.exponential(0.55) + s * 2; stamp(R, x + np.cos(b) * q, y + np.sin(b) * q, s * rng.uniform(0.3, 0.9), rng.uniform(1, 2.2), b, 1.4, 0.42)
     R, = warp([R], 7, 16); return np.maximum(R, 0), np.zeros_like(R)
 
-def pool(i):
-    Y, X = np.mgrid[0:N, 0:N].astype(np.float32); X = (X - N / 2) / (N / 2); Y = (Y - N / 2) / (N / 2)
-    r = np.hypot(X, Y); x, y = X + 0.055 * fbm(N, 5, 3), Y + 0.055 * fbm(N, 5, 3); f = np.exp(-(x * x + y * y) / 0.105)              # 几团血连成一滩：边缘圆润，又不是椭圆
-    for k in range(6): c = (k + rng.uniform(-0.35, 0.35)) * 1.047; d = rng.uniform(0.22, 0.50); f += rng.uniform(0.35, 0.8) * np.exp(-((x - np.cos(c) * d) ** 2 + (y - np.sin(c) * d) ** 2) / rng.uniform(0.010, 0.040))
-    q = np.sqrt(np.maximum(-np.log(np.maximum(f, 1e-9) / f.max()), 0) / 2.5) * (1 + 0.06 * fbm(N, 8, 3) + 0.025 * fbm(N, 28, 4, 0.55)) + 0.02; q = np.maximum(q, (r - 0.80) * 6)
-    G = np.clip(q, 0, 1); G = G * G + (1 - G) * np.clip(r * 1.5, 0.02, 0.95); R = np.where(q < 1, 0.86 + 0.10 * fbm(N, 5, 3), 0).astype(np.float32); rim = np.hypot(X, Y); R *= rim < 0.98; S = np.zeros_like(R)
-    for r in sizes(60, 2, 12, 1.8): a = rng.random() * 6.28; d = rng.uniform(0.55, 0.92) * N / 2; stamp(S, N / 2 + np.cos(a) * d, N / 2 + np.sin(a) * d, r, 1.2, a, 1, 0.5)
-    k = (R <= 0) & (S > 0); R = np.where(k, S, R); G = np.where(k, 0, G); return R, G
-
 def atlas():
     A = np.zeros((C * 4, C * 4, 3), np.uint8)
-    f = [lambda: wall(0), lambda: wall(0), lambda: wall(1), lambda: wall(1), lambda: cast(0), lambda: cast(0), lambda: cast(1), lambda: cast(1), lambda: drops(0, 0), lambda: drops(0, 1), lambda: drops(1, 0), lambda: drops(1, 1), *[lambda i=i: pool(i) for i in range(4)]]
+    f = [*[lambda k=k: wall(k) for k in (0, 0, 0, 1, 1, 1)], *[lambda k=k: cast(k) for k in (0, 0, 0, 1, 1, 1)], lambda: drops(0, 0), lambda: drops(0, 1), lambda: drops(1, 0), lambda: drops(1, 1)]
     e = np.minimum(np.arange(N), np.arange(N)[::-1]) / N; e = np.clip(np.minimum(e[:, None], e[None]) / 0.02 - 0.3, 0, 1)
     for i, g in enumerate(f):
         R, G = g(); R = np.clip(R * e, 0, 1); R, G = [x.reshape(C, SS, C, SS).mean((1, 3)) for x in (R, G)]; y, x = divmod(i, 4); A[y * C:y * C + C, x * C:x * C + C, 0] = np.round(R * 255); A[y * C:y * C + C, x * C:x * C + C, 1] = np.round(np.clip(G, 0, 1) * 255); print('格', i, flush=True)
