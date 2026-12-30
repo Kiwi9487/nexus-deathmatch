@@ -15,7 +15,8 @@ const t0 = performance.now()
 const probes = new Probes(), id = P.get('map') || 'yard', MAP = MAPS[id] || BOMB_MAPS[id]
 Promise.all([loadAssets(st.q, () => {}, '/next/'), loadMap(id, MAP, st.q, probes, () => {})]).then(([a, m]) => {
   window.a = { ...a, probes }; st.setMap(m); window.fx = new Effects(st.scene, null); window.wx = new Weather(st.scene, st.q); wx.set(m.map.userData.snow, m.view, worldOf(MAP));
-  window.blow = (p, t, n = 200) => { st.camera.position.set(...p); st.camera.lookAt(...t); st.camera.updateMatrixWorld(); for (let i = 0; i < n; i++) { wx.update(1 / 30, st.camera, [], fx, 1); fx.update(1 / 30) } }      // 让雪飘一会儿再拍 window.alive = new Alive(st.scene, st.q, st.suns[0]); alive.update(3); st.resize(innerWidth, innerHeight)
+  window.blow = (p, t, n = 200) => { st.camera.position.set(...p); st.camera.lookAt(...t); st.camera.updateMatrixWorld(); for (let i = 0; i < n; i++) { wx.update(1 / 30, st.camera, [], fx, 1); fx.update(1 / 30) } }      // 让雪飘一会儿再拍
+  window.alive = new Alive(st.scene, st.q, st.suns[0]); alive.update(3); st.resize(innerWidth, innerHeight)
   window.shot = (p, t, o = {}) => { st.camera.fov = o.fov || 70; st.camera.position.set(...p); st.camera.lookAt(...t); st.camera.updateProjectionMatrix(); st.render(1, { showView: false, ...o }) }
   window.ready = performance.now() - t0
 }).catch((e) => { console.error(e); window.ready = -1 })

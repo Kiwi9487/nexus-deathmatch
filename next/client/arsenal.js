@@ -4,7 +4,7 @@ import { PROPS } from './props.js'
 
 const DOWN = [0, -1, -0.12], GRIP = [0, -0.95, 0.31]
 export const LOOK = {
-  nx4: { rack: { at: [-0.075, -0.075, 0.035], travel: 0, part: 'catch' }, hold: 1, sight: 0.0720, z: -0.185, muzzle: [0, 0, -0.455], eject: [0.022, 0.004, -0.03], bolt: 0.052, kick: 1, sup: {}, mag: { axis: DOWN, gate: 0.05, p: [-0.045, -0.235, 0.03] } },
+  nx4: { rack: { at: [-0.082, 0.026, -0.262], travel: 0.062, part: 'charge' }, hold: 1, sight: 0.0545, z: -0.185, muzzle: [0, 0, -0.610], eject: [0.024, 0.004, -0.055], bolt: 0.052, kick: 1, sup: {}, mag: { axis: DOWN, gate: 0.05, p: [-0.045, -0.210, -0.002] } },
   kv7: { rack: { at: [0.104, 0.004, 0.012], right: true, travel: 0.06, part: 'bolt' }, sight: 0.0709, z: -0.175, muzzle: [0, 0, -0.472], eject: [0.018, 0.008, -0.03], bolt: 0.062, kick: 1.3, sup: { p: [-0.038, -0.104, -0.105] }, mag: { axis: [0, -0.9, -0.44], gate: 0.05, p: [-0.045, -0.225, 0.02] }, reticle: [1, 0.12, 0.05] },
   b5: { rack: { at: [-0.075, 0.03, -0.045], travel: 0.05, part: 'charge' }, hold: 1, sight: 0.0745, z: -0.2, muzzle: [0, 0, -0.404], eject: [0.025, 0.003, 0.194], bolt: 0.004, kick: 0.9, view: [-0.01, 0.075, -0.16, 0.22, 0.30, -0.18], sup: { p: [-0.034, -0.118, -0.085] }, mag: { axis: DOWN, gate: 0.05, p: [-0.045, -0.2, 0.235] }, reticle: [1, 0.55, 0.08] },
   d8: { rack: { at: [-0.075, -0.075, 0.035], travel: 0, part: 'catch' }, hold: 1, sight: 0.0727, z: -0.18, muzzle: [0, 0, -0.618], eject: [0.02, 0.004, -0.032], bolt: 0.055, kick: 1.5, sup: { p: [-0.038, -0.093, -0.17] }, mag: { axis: DOWN, gate: 0.045, p: [-0.045, -0.19, 0.03] }, reticle: [1, 0.12, 0.05] },

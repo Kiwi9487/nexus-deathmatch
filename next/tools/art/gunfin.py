@@ -1,6 +1,21 @@
 """合并部件、写程序材质、烘焙贴图并导出 <枪>_raw.glb。被 guns.py 以 exec 方式调用（共享变量）。"""
 import numpy as np, time, zlib; from PIL import Image,ImageDraw,ImageFont
 bpy.context.view_layer.update()
+# ---------- 按真枪长度拉长 ----------
+# 早先的长枪截面和高度接近真枪，前后却短了一到两成，看着像玩具。这里只拉没有机构的直段：左手前面的枪管、护木和握把后面的枪托；
+# 握把、扳机、弹匣、拉柄、瞄具、左手位置都不动，共用的手型和换弹动作照旧。每段 (起, 止, 加长)，米；负的一侧往枪托方向加
+WARP={'kv7':((.150,.250,.035),(.338,.368,.030),(-.280,-.110,.025)),'d8':((.468,.545,.062),(-.133,-.118,.022)),'s9':((.165,.285,.060),(-.165,-.122,.040)),
+ 'g12':((.385,.440,.020),(.467,.487,.065),(-.280,-.140,.045)),'a12':((.250,.320,.025),(.338,.368,.070),(-.145,-.116,.030)),'l7':((.360,.460,.030),(-.300,-.110,.020)),
+ 'x50':((.545,.700,.085),(-.280,-.150,.025)),'m11':((.150,.205,.030),(-.240,-.140,.025)),'u45':((.207,.222,.048),(-.280,-.140,.038)),'p90':((.156,.178,.017),),
+ 'g5':((.160,.285,.045),(.360,.405,.050),(-.280,-.140,.035)),'f7':((.300,.340,.070),(-.280,-.130,.045)),'s20':((.480,.605,.055),(-.300,-.130,.025)),
+ 'h2':((.250,.365,.030),(.375,.460,.060),(-.140,-.120,.025)),'h6':((.530,.620,.070),(-.165,-.140,.030)),'s2':((.100,.220,.050),)}.get(NAME,())
+def stretch(y):
+    return y+sum(e*min(1,max(0,(y-a)/(b-a))) if a>0 else -e*min(1,max(0,(b-y)/(b-a))) for a,b,e in WARP)
+def warp(me):                                                                         # 螺丝、导轨齿这类小件整体平移，不跟着变形
+    if not WARP or not me.vertices: return
+    ys=[v.co.y for v in me.vertices]; lo,hi=min(ys),max(ys); d=stretch((lo+hi)/2)-(lo+hi)/2 if hi-lo<.024 else None
+    for v in me.vertices: v.co.y=stretch(v.co.y) if d is None else v.co.y+d
+MK=[(s_,[(stretch(p[0]),p[1]) for p in a] if text is None else stretch(a),z,text,h,kind,col) for s_,a,z,text,h,kind,col in MK]
 dg=bpy.context.evaluated_depsgraph_get(); final=[]; GN={g:'rifle_'+g for g in G}
 mats={}
 def M_(n):
@@ -11,7 +26,7 @@ for g,obs in G.items():
     if not obs: continue
     bm=bmesh.new(); names=[]; tone=bm.faces.layers.float.new('tone'); n0=0
     for o in obs:
-        me=bpy.data.meshes.new_from_object(o.evaluated_get(dg)); 
+        me=bpy.data.meshes.new_from_object(o.evaluated_get(dg)); warp(me)
         if o['mat'] not in names: names.append(o['mat'])
         for p in me.polygons: p.material_index=names.index(o['mat'])
         bm.from_mesh(me); bm.faces.ensure_lookup_table(); tone=bm.faces.layers.float['tone']; t=float(rng.uniform(-1,1))      # 每个零件的深浅略有不同，像分别做出来再装到一起的
@@ -50,6 +65,7 @@ P={ # 基色, 金属, 粗糙, 磨损强度, 颗粒凹凸, 磨损后露出的颜�
  'nickel':((.46,.45,.43),1,.22,.18,.02,(.62,.61,.59)),'bolt':((.36,.35,.34),1,.26,.25,.02,(.60,.59,.57)),'chrome':((.60,.60,.59),1,.12,.1,0,(.7,.7,.7)),'gold':((.70,.47,.20),1,.27,.2,.02,(.86,.66,.36)),
  'poly':((.026,.027,.028),0,.56,.30,.34,None),'poly2':((.205,.160,.106),0,.58,.30,.34,None),'tan':((.255,.195,.125),0,.60,.30,.34,None),'olive':((.082,.088,.052),0,.60,.30,.34,None),'grey':((.105,.112,.118),0,.55,.30,.34,None),'sand':((.36,.30,.215),0,.6,.3,.34,None),
  'fde':((.225,.172,.112),.15,.52,.62,.12,(.33,.32,.31)),'od':((.078,.084,.052),.15,.52,.62,.12,(.33,.32,.31)),'gray':((.115,.120,.126),.2,.50,.6,.10,(.38,.38,.38)),'white':((.50,.50,.48),.05,.46,.5,.10,(.30,.30,.30)),
+ 'phbody':((.060,.056,.0515),.22,.47,.58,.14,(.30,.275,.25)),'phdark':((.030,.0295,.029),.10,.54,.40,.20,(.20,.19,.18)),'phgrip':((.040,.0385,.037),0,.62,.20,.60,None),'orange':((.86,.27,.020),0,.40,.04,.02,None),
  'smoke':((.055,.046,.034),0,.24,.20,.04,None),
  'grip':((.024,.024,.025),0,.70,.12,1,None),'gripT':((.175,.135,.088),0,.70,.12,1,None),'gripG':((.072,.077,.046),0,.70,.12,1,None),'rubber':((.018,.018,.019),0,.86,0,.4,None),
  'walnut':((.20,.085,.035),0,.34,.30,.05,None),'check':((.16,.066,.027),0,.44,.25,2,None),'checkP':((.026,.026,.027),0,.58,.15,2,None),
@@ -193,5 +209,7 @@ else:
     for sx,sy,sz,e,sc in ((-1,.4,1.6,34,1.6),(1,-.5,1.5,30,1.6),(0,1.6,.5,14,.8),(0,-1.7,.7,12,.8)):
         l=bpy.data.objects.new('a',bpy.data.lights.new('a','AREA')); S.collection.objects.link(l); l.data.energy=e*L*L; l.data.size=sc*L*.8; l.location=mid+Vector((sx,sy,sz))*L; l.rotation_euler=(mid-l.location).to_track_quat('-Z','Y').to_euler()
     c=bpy.data.objects.new('cam',bpy.data.cameras.new('cam')); S.collection.objects.link(c); S.camera=c; c.data.clip_start=.005; c.data.lens=62
+    if VIEWS=='o':                                                                    # 正交侧视图：1 像素 1 毫米，左边缘是 y=.90，用来量长短
+        c.data.type='ORTHO'; c.data.ortho_scale=1.4; S.render.resolution_x=1400; S.render.resolution_y=360; c.location=(-2,.20,-.05); c.rotation_euler=(Vector((0,.20,-.05))-c.location).to_track_quat('-Z','Y').to_euler(); S.render.filepath=f'/home/user/art/shots/{NAME}_o.jpg'; bpy.ops.render.render(write_still=True)
     for tag,d in (VIEWS or {'l':(-1,.16,.16),'r':(1,-.30,.30)}).items() if isinstance(VIEWS,dict) or VIEWS is None else []:
         t=mid if len(d)<4 else Vector(d[4:7]); R=(d[3] if len(d)>3 else 1.80)*L if len(d)<4 else d[3]; c.location=t+Vector(d[:3]).normalized()*R; c.rotation_euler=(t-c.location).to_track_quat('-Z','Y').to_euler(); S.render.filepath=f'/home/user/art/shots/{NAME}_{tag}.jpg'; bpy.ops.render.render(write_still=True)

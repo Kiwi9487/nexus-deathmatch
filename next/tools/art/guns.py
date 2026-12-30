@@ -78,14 +78,7 @@ def laser(y,x=.0300,z=.0040,mat='alu'):
     box('lm',(x-s*.0072,y,z-.001),(.0030,.0160,.0052),'park',bev=.0008); screws([(y-.018,z-.004),(y+.018,z-.004)],abs(x)+.0072,.0020,sides=(s,)); mark('R' if s>0 else 'L',y,z+.0050,'LS-2  CLASS 1',.0019,'paint')
 
 # ---------- 步枪 ----------
-def nx4():                                  # 突击步枪：黑色机匣，沙色护木和枪托
-    ar_upper(-.103,.1000); rail(-.1010,.3470,.0350); ar_lower(); buffer_tube(); charge(); 
-    handguard(.1035,.3480,'fde'); barrel([(.10,.0098),(.300,.0094),(.302,.0082),(.405,.0080)],.0040); lathe('gb',[(.298,.0080),(.298,.0116),(.300,.0124),(.322,.0124),(.324,.0116),(.324,.0080)],'park',seg=28); rrod('gt',.0024,.09,.310,'steel',z=.0160,seg=10); birdcage(.396,.452,.0112)
-    guard(mat='alu',t=.0028); trigger(); grip('gripT',cap='tan'); box('bvt',(0,-.0860,-.0500),(.0120,.0120,.0050),'tan',bev=.0040,seg=3); stock_ar('tan')
-    pmag(.0452,-.050,.158,.022,17,.0112,.0282,'poly'); holo(.004); flipup(-.086,.0382); flipup(.332,.0382,True)
-    pf('hs',[(.176,-.0230),(.232,-.0230),(.230,-.0310),(.222,-.0440),(.212,-.0470),(.204,-.0430),(.196,-.0320)],.0200,'tan',bev=.0040,r=.006,seg=4); laser(.300)
-    side('rp',rect(.120,.164,-.0060,.0090),.0222,.0030,'tan',r=.003); [box('rpk',(sx*.0224,.126+.0064*k,.0015),(.0006,.0018,.0060),'tan',bev=.0005) for k in range(6) for sx in (-1,1)]
-    mark('L',.0455,-.0415,'NEXUS',.0058,'eng'); mark('L',.0455,-.0500,'NX-4  CAL 5.56',.0025); mark('L',.0455,-.0545,'SER 0417-2261',.0025,'engm'); mark('R',.0455,-.0440,'NX',.0110,'eng'); mark('R',.0350,.0215,'5.56 NATO 1/7',.0020,'paint'); [mark('B',.110+.0100*0+.04*k,.0268,f'T{12+4*k}',.0018,'paint') for k in range(0)]
+def nx4(): exec(open(H+'/phantom.py').read(),globals())   # 突击步枪：照无畏契约幻象，见 phantom.py
 
 def ak_core(cover='blued',body='blued',wood='walnut'):
     """冲压机匣、压筋机匣盖、保险扳片、铆钉"""
@@ -551,8 +544,8 @@ def m8():                                   # 老式军用手枪：外露枪管�
     ph(n,n+'_pistol_a','body',M,'ph_pistol'); ph(n,n+'_slide_a','bolt',M,'ph_pistol'); ph(n,n+'_trigger_a','trigger',M,'ph_pistol'); ph(n,n+'_hammer_a','body',M,'ph_pistol')
     G_=[v.co for v in next(o for o in PH_[n] if o.name.split('.')[0]==n+'_pistol_a').data.vertices]
     ph(n,n+'_magazine_loaded','mag',K((.0930,0,-.0010)),'ph_pistol'); ph_done()
-def m91():                                  # 老式栓动轻狙：前托改短，侧装瞄准镜，枪托缠布
-    n='bolt_action_rifle_7_62'; M=Matrix(((0,-1,0,0),(1,0,0,.2750),(0,0,1,-.0510),(0,0,0,1))); k=.60; A,B_=.075,.488
+def m91():                                  # 老式栓动轻狙：前托略改短，侧装瞄准镜，枪托缠布
+    n='bolt_action_rifle_7_62'; M=Matrix(((0,-1,0,0),(1,0,0,.2750),(0,0,1,-.0510),(0,0,0,1))); k=.92; A,B_=.075,.488
     wp=lambda c:Vector((c.x if c.x<A else A+(c.x-A)*k if c.x<B_ else c.x-(B_-A)*(1-k),c.y,c.z)); mg=lambda b:b[0][0]>-.243 and b[0][1]<-.158 and b[2][0]<-.03
     ph(n,n,'body',M,'ph_rifle',lambda b:not mg(b),wp); ph(n,n,'mag',M,'ph_rifle',mg); ph(n,n+'_wrap','body',M,'ph_acc'); ph(n,n+'_scope','body',M,'ph_acc'); ph(n,n+'_bolt_a','bolt',M,'ph_rifle'); ph(n,n+'_bolt_b','bolt',M,'ph_rifle'); ph(n,n+'_trigger','trigger',M,'ph_rifle'); ph(n,n+'_bullet_54mm','mag',M@Matrix.Translation((0,0,.0600)),'ph_rifle'); ph_done()
 
