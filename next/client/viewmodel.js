@@ -11,8 +11,10 @@ import { Gait } from './gait.js'
 import { Rotor, glowOf, hotBarrel } from './mg.js'
 import { CODE, HANDS, defusing, gripTool, planting, screen, seg as cseg, toolAt, twist } from './c4.js'
 import { cutters } from './props.js'
+import { shareBones } from './perf.js'
 import { patch, probeUniform } from './shading.js'
 import { rifleMaterial } from './character.js'
+import { shieldMaterial } from './shield.js'
 import { clamp, damp, lerp } from '../core/math.js'
 import { WEAPONS } from '../core/weapons.js'
 import { RUN } from '../core/constants.js'
@@ -40,7 +42,7 @@ export class ViewModel {
     this.gun = new THREE.Group(); this.gun.matrixAutoUpdate = false; this.root.add(this.gun)
     this.arms = assets.arms.scene; this.arms.rotation.y = Math.PI
     this.arms.traverse((o) => { if (o.isMesh) { o.frustumCulled = false; if (q.fine && o.isSkinnedMesh) o.geometry = refine(o.geometry, 0.75); o.material = patch(o.material, 'probe', { taps: q.taps, probe: this.probe, spec: 1.5, solo: q.post ? 2 : 1, body: q.post ? 'arms' : '' }); o.material.metalness = 0; o.material.metalnessMap = null } })
-    this.root.add(this.arms)
+    this.root.add(this.arms); shareBones(this.arms)
     this.rig = new Rig(this.arms)
     this.armsM = new THREE.Matrix4()
     this.kickZ = new Spring(420, 26); this.kickP = new Spring(330, 20); this.kickR = new Spring(260, 17); this.kickY = new Spring(260, 18)
@@ -145,6 +147,12 @@ export class ViewModel {
   }
   /* 逐发装填时把枪翻过来，装弹口朝着自己 */
   _present(p, e, k) { const v = this.L.load; p.x += v[0] * k; p.y += v[1] * k; p.z += v[2] * k; e[0] += v[3] * k; e[1] += v[4] * k; e[2] += v[5] * k }
+  /* 复活后的无敌护膜：手和枪上也裹一层，自己看得见还剩多久 */
+  shield(k) {
+    if (!k && !this.film) return; const wrap = (root) => { const l = []; root.traverse((o) => { if (o.isMesh && !o.material.transparent) l.push(o) }); return l.map((o) => { const c = o.clone(false); if (o.isSkinnedMesh) c.skeleton = o.skeleton; c.material = this.film; c.renderOrder = 8; o.parent.add(c); return c }) }
+    this.film ||= shieldMaterial(this.shieldU = { value: 0 }, { swell: 0.0016, attr: 'normal', thin: { value: 0.13 } }); this.shieldU.value = k; if (k) { this.armFilm ||= wrap(this.arms); this.m.film ||= wrap(this.m.group) }
+    for (const o of [...(this.armFilm || []), ...(this.m.film || [])]) o.visible = k > 0
+  }
   onShell() { this.shellBack = 1; this._jolt(0.10, 0.35, 0.5) }
   onReload(empty) { this.shellBack = 0; this.empty = empty; this.rt = 0 }
   /* 手碰到枪的那一下：给弹簧一个冲量，枪会真的晃一晃 */

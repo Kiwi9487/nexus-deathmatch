@@ -151,7 +151,7 @@ export function createSim(world, state) {
     }
     arm(p, c, ev)
     const busy = rules?.act(p, c, ev), b = busy ? BTN.CROUCH : c.buttons, live = rules || state.phase === 'live', at = rules && [...p.pos]      // 装包、拆包时自动蹲下；买枪时也能跑动，只是出不了自己的区域
-    move(p, live ? b : b & BTN.CROUCH, ev)
+    move(p, live ? b : b & BTN.CROUCH, ev); duckUnder(p)
     if (rules) rules.pen(p, at)
     cool(p, ev)
     weapon(p, live ? b : b & BTN.INSPECT, c, ev)
@@ -165,26 +165,47 @@ export function createSim(world, state) {
 
   /* 面前有没有够得着的边沿：上面站得下就翻上去，站不下（栏杆、窗台、矮墙）就翻过去 */
   function ledge(p, wx, wz) {
-    const [x, y, z] = p.pos, d = BODY.radius + CLIMB.near, top = world.groundAt(x + wx * d, z + wz * d, y + CLIMB.reach, 0.06)
-    if (top - y >= CLIMB.min && top <= world.climbY) { const to = stand(p, wx, wz, d, top); if (to) return { to, hop: false } }
+    const [x, y, z] = p.pos, d = BODY.radius + CLIMB.near, top = world.groundAt(x + wx * d, z + wz * d, y + CLIMB.reach, 0.06, true)
+    const up = Math.max(0, p.vel[1]), peak = y + up * up / (2 * MOVE.gravity)                                                  // 这一跳还能升到多高
+    if (top - y >= CLIMB.min && top <= world.climbY) { const to = stand(p, wx, wz, d, top); if (to) return up && peak + MOVE.stepH > top + 0.03 || !clear(p.pos, to, false) ? null : { to, hop: false } }      // 跳得上去就不用手撑
     // 斜着跳、偏了一点也算：再试试正对着墙的方向，和左右挪半步
     const sx = Math.abs(wx) > Math.abs(wz) ? Math.sign(wx) : 0, sz = sx ? 0 : Math.sign(wz)
     for (const [a, b] of [[wx, wz], [sx, sz]]) for (const s of HOP.side) {
-      const u = x - b * s, v = z + a * s, t = world.groundAt(u + a * d, v + b * d, y + CLIMB.reach, 0.06)
+      const u = x - b * s, v = z + a * s, t = world.groundAt(u + a * d, v + b * d, y + CLIMB.reach, 0.06, true)
       if (t - y < CLIMB.min && !world.blocked(u + a * 0.4, v + b * 0.4, Math.max(t, y) + 0.05, y + BODY.height, BODY.radius)) continue      // 抬脚就能过，不用翻
-      const top = Math.max(t, ...[0.4, 0.8].map((k) => world.groundAt(u + a * (d + k), v + b * (d + k), y + CLIMB.reach, 0.06)))      // 窗台前面摆着箱子：按最高的那一段翻
-      for (const h of top > t ? [t, top] : [t]) { const to = world.hurdle(u, y, v, a, b, h); if (to) return { to: [to[0], Math.max(h, y), to[2]], hop: true } }
+      const top = Math.max(t, ...[0.4, 0.8].map((k) => world.groundAt(u + a * (d + k), v + b * (d + k), y + CLIMB.reach, 0.06, true)))      // 窗台前面摆着箱子：按最高的那一段翻
+      for (const h of top > t ? [t, top] : [t]) { const to = world.hurdle(u, y, v, a, b, h); if (to && h > y - MOVE.stepH) { to[1] = h; if (clear(p.pos, to, true)) return { to, hop: true } } }
     }
     return null
+  }
+  /* 攀爬的路线：k 从 0 到 1，先往上，再往前 */
+  function along(a, b, k) {
+    const u = Math.min(1, k / 0.72), v = clamp((k - 0.5) / 0.5, 0, 1), uy = 1 - (1 - u) ** 2, uv = v * v * (3 - 2 * v)
+    return [lerp(a[0], b[0], uv), lerp(a[1], b[1], uy), lerp(a[2], b[2], uv)]
+  }
+  /* 这条路线上头和身体都不会穿过东西：攀爬时不算碰撞，所以要先查清楚 */
+  function clear(a, b, hop) {
+    const r = BODY.radius, foot = MOVE.stepH - 0.03, head = BODY.eyeCrouch + (hop ? 0.02 : 0.06)
+    for (let i = 1; i <= 20; i++) {
+      const k = i / 20, [x, y, z] = along(a, b, k)
+      if (world.blocked(x, z, y + foot, y + (hop && k < 1 ? HOP.tuck : BODY.crouchHeight), r * (hop ? 0.4 : 0.7)) || world.blocked(x, z, y + HOP.tuck, y + head, 0.14)) return false
+    }
+    return true
   }
   function stand(p, wx, wz, d, top) {
     const [x, y, z] = p.pos, r = BODY.radius
     const t = d + CLIMB.over, tx = x + wx * t, tz = z + wz * t
-    const g = world.groundAt(tx, tz, top + 0.55, r * 0.6), hi = Math.max(top, g)                                               // 坡屋顶往里会再高一点
+    const g = world.groundAt(tx, tz, top + 0.55, r * 0.6, true), hi = Math.max(top, g)                                               // 坡屋顶往里会再高一点
     if (g < top - 0.3 || g > world.climbY) return null                                                                         // 栏杆顶、墙头这种站不住的不算
     if (world.blocked(tx, tz, hi + 0.32, hi + BODY.crouchHeight, r * 0.95) || world.blocked(x, z, y + BODY.height, hi + BODY.crouchHeight, r * 0.9)) return null
     if (world.blocked(x + wx * t * 0.5, z + wz * t * 0.5, hi + 0.32, hi + BODY.crouchHeight, r * 0.8)) return null
     return [tx, g, tz]
+  }
+
+  /* 头顶不够高：身体自己低下去，头和眼睛不会进到顶棚、横梁里 */
+  function duckUnder(p) {
+    const c = world.ceilAt(p.pos[0], p.pos[2], p.pos[1] + 1, BODY.radius * 0.5) - p.pos[1] - 0.005
+    if (c < BODY.height) p.crouch = Math.max(p.crouch, Math.min(1, (BODY.height - c) / (BODY.height - BODY.crouchHeight)))
   }
 
   function move(p, b, ev) {
@@ -199,8 +220,8 @@ export function createSim(world, state) {
     // 攀爬：先把身体拉到边沿的高度，再翻上去；这段时间不受碰撞和重力影响
     if (p.climb) {
       const c = p.climb; c.t += DT
-      const k = Math.min(1, c.t / c.T), u = Math.min(1, k / 0.72), v = clamp((k - 0.5) / 0.5, 0, 1), uy = 1 - (1 - u) ** 2, uv = v * v * (3 - 2 * v)
-      pos[0] = lerp(c.a[0], c.b[0], uv); pos[1] = lerp(c.a[1], c.b[1], uy); pos[2] = lerp(c.a[2], c.b[2], uv)
+      const k = Math.min(1, c.t / c.T)
+      const q = along(c.a, c.b, k); pos[0] = q[0]; pos[1] = q[1]; pos[2] = q[2]
       p.crouch = approach(p.crouch, c.hop ? (k < 0.9 ? 1 : 0) : world.blocked(c.b[0], c.b[2], c.b[1] + 1.3, c.b[1] + BODY.height, BODY.radius * 0.9) ? 1 : k < 0.75 ? 0.6 : 0, 5 * DT)
       if (k >= 1 && c.hop) { p.climb = null; p.ground = false; const l = Math.hypot(c.b[0] - c.a[0], c.b[2] - c.a[2]) || 1, o = HOP.out * (b & BTN.SPRINT ? 1.4 : 1); vel[0] = (c.b[0] - c.a[0]) / l * o; vel[1] = 0; vel[2] = (c.b[2] - c.a[2]) / l * o }      // 翻过去之后带着冲劲往下落
       else if (k >= 1) { p.climb = null; p.ground = true; p.stepD = 0; const o = moving ? CLIMB.out * (b & BTN.SPRINT ? 1.8 : 1) : 0; vel[0] = wx * o; vel[1] = 0; vel[2] = wz * o; ev.push({ t: 'land', id: p.id, v: 1, pos: [...pos] }) }
@@ -264,14 +285,19 @@ export function createSim(world, state) {
       }
     }
 
-    const ox = pos[0], oz = pos[2]
+    const ox = pos[0], oz = pos[2], far = Math.hypot(vel[0], vel[2]) * DT + 0.06
     pos[0] += vel[0] * DT; pos[2] += vel[2] * DT
     world.resolve(pos, vel, BODY.radius, height(), MOVE.stepH)
     // 一步被推开一大截、中间还隔着墙：说明是从夹缝里被挤穿了，退回原地
     { const dx = pos[0] - ox, dz = pos[2] - oz, l = Math.hypot(dx, dz); if (l > 0.3 && world.raycast([ox, pos[1] + 0.6, oz], [dx / l, 0, dz / l], l + BODY.radius).t < l + BODY.radius) { pos[0] = ox; pos[2] = oz; vel[0] = vel[2] = 0 } }
+    const went = Math.hypot(pos[0] - ox, pos[2] - oz)                                                                          // 夹在两堵墙的窄缝里：分几帧挤出来，画面不会闪一下
+    if (went > far) { pos[0] = ox + (pos[0] - ox) * far / went; pos[2] = oz + (pos[2] - oz) * far / went }
 
-    const reach = p.ground ? MOVE.stepH : 0.02
-    const g = world.groundAt(pos[0], pos[2], pos[1] + reach + 1e-4, BODY.radius * 0.7)
+    // 脚下能迈上去的高度：走路时直接迈上去；腾空下落时差一点点也算踩上了。不然身体会先进到台子里，再被整个推出来
+    let g = world.groundAt(pos[0], pos[2], pos[1] + MOVE.stepH + 1e-4, BODY.radius * 0.7)
+    if (g > pos[1] + 0.02 && world.blocked(pos[0], pos[2], g + MOVE.stepH, g + height(), BODY.radius * 0.9)) {      // 迈上去会顶到头：过不去
+      pos[0] = ox; pos[2] = oz; vel[0] = vel[2] = 0; g = world.groundAt(ox, oz, pos[1] + (p.ground ? MOVE.stepH : 0.02) + 1e-4, BODY.radius * 0.7)
+    }
     if (p.ground) {
       if (pos[1] - g <= MOVE.stepH + 0.02) pos[1] = g
       else { p.ground = false; vel[1] = 0 }
@@ -279,9 +305,8 @@ export function createSim(world, state) {
     if (!p.ground) {
       vel[1] -= MOVE.gravity * DT
       let y = pos[1] + vel[1] * DT
-      if (vel[1] > 0) { const top = world.ceilAt(pos[0], pos[2], pos[1] + height() - 0.05, BODY.radius) - height() - 0.005; if (y > top) { y = Math.max(pos[1], top); vel[1] = 0 } }
-      // 下落时脚已经伸进平台边沿里（差一点没跳够高）：直接踩上去，不然会从地板中间漏下去
-      const g2 = Math.max(world.groundAt(pos[0], pos[2], pos[1] + 0.02, BODY.radius * 0.7), vel[1] <= 0 ? world.groundAt(pos[0], pos[2], pos[1] + MOVE.stepH, 0.02) : -10)
+      if (vel[1] > 0) { const top = world.ceilAt(pos[0], pos[2], pos[1] + 1, BODY.radius * 0.9) - height() - 0.005; if (y > top) { y = Math.max(pos[1], top); vel[1] = 0 } }
+      const g2 = vel[1] <= 0 ? g : -10
       if (vel[1] <= 0 && y <= g2) {
         ev.push({ t: 'land', id: p.id, v: -vel[1], pos: [...pos] })
         if (vel[1] < -4 && !(duck && p.leap && !p.slideCd)) { const k = p.run ? RUN.land : MOVE.landSlow; vel[0] *= k; vel[2] *= k }

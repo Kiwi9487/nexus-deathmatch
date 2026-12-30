@@ -1,10 +1,11 @@
 /* 单挑模式专用的地图，和死斗的 MAPS、5v5 的 BOMB_MAPS 分开；look、sound、menu 的含义见 index.js。
  * duel 里全是 Blender 坐标（原点在西南角）：west、east 两边的出生点；pens 开打前能活动的范围；zone 占领区中心和半边长；
  * lanes 从西到东的三条路，每一站是 [x, y]，AI 在站与站之间推进，从东边出发就倒着走 */
+import { fit } from './index.js'
 import yard from './yard.js'
 
 export const DUEL_MAPS = {
-  yard: { ...yard, mode: 'duel', tac: {}, climbY: 2.7, enemies: [1, 2],
+  yard: { ...yard, colliders: [...yard.colliders, ...fit('yard')], mode: 'duel', tac: {}, climbY: 2.7, enemies: [1, 2],
     duel: { west: [[1.9, 10.7], [1.9, 13.4]], east: [[28, 13.8], [27.4, 10.6]], pens: { west: [[0, 8.6, 4.75, 15.6]], east: [[25.25, 8.6, 30, 15.6]] }, zone: [15, 12, 2.5],
       lanes: {
         north: [[3.6, 16.6], [11.6, 16.2], [18.4, 16.6], [24, 16.8]], dock: [[3.6, 16.6], [10.8, 19.6], [18.8, 20.2], [23.2, 19.6]],
