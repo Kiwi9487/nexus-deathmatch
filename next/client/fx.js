@@ -14,7 +14,7 @@ const DUST = {
 }
 
 /* 弹孔图集里的第几行（tools/art/holes.py），和崩开以后露出来的颜色 */
-const ROW = { plaster: 1, metal: 2, wood: 3, cloth: 4, awning: 4 }, FRESH = { stone: [0.52, 0.48, 0.42], brick: [0.44, 0.30, 0.23], concrete: [0.50, 0.49, 0.46], plaster: [0.50, 0.46, 0.40], metal: [0.42, 0.42, 0.43], wood: [0.50, 0.33, 0.18], cloth: [0.30, 0.28, 0.25], awning: [0.30, 0.28, 0.25] }
+const ROW = { plaster: 1, metal: 2, wood: 3, cloth: 4, awning: 4, snow: 5, ice: 6 }, SLASH = 7, FRESH = { stone: [0.52, 0.48, 0.42], brick: [0.44, 0.30, 0.23], concrete: [0.50, 0.49, 0.46], plaster: [0.50, 0.46, 0.40], metal: [0.42, 0.42, 0.43], wood: [0.50, 0.33, 0.18], cloth: [0.30, 0.28, 0.25], awning: [0.30, 0.28, 0.25], snow: [0.80, 0.84, 0.90], ice: [0.78, 0.86, 0.92], rock: [0.42, 0.42, 0.43] }
 
 /* 每把枪的曳光，由枪种、威力、是否消音推出来，新加的枪不用另配。
  * c 颜色；px 屏幕上的粗细（按 1080p）；len 亮头的长度（米）；head 亮头、trail 尾迹的强度；T 尾迹留多久；haze 空气里留下的白痕；every 每几发有一发亮头 */
@@ -66,11 +66,11 @@ export class Effects {
           u = vec2(uv.x, 1.0 - uv.y); cell = vec2(mod(hc.w, 4.0), floor(hc.w * 0.25)); vec4 w = instanceMatrix * vec4(position, 1.0); P = w.xyz; X = normalize(instanceMatrix[0].xyz); Y = normalize(instanceMatrix[1].xyz); N = normalize(instanceMatrix[2].xyz);
           vec3 z = (nxSunMat * vec4(instanceMatrix[3].xyz + N * 0.03, 1.0)).xyz * 0.5 + 0.5; S = sun * 0.3183 * texture(nxSunMap, z - vec3(0.0, 0.0, 0.0004)); A = mix(vec3(dot(hc.rgb, vec3(0.3, 0.55, 0.15))), hc.rgb, 0.35) * nxAmb; F = hf.rgb; gl_Position = projectionMatrix * viewMatrix * w; }`,
       fragmentShader: `uniform sampler2D map; uniform vec3 nxSunW; varying vec2 u, cell; varying vec3 A, S, F, P, X, Y, N; varying float k;
-        vec3 at(vec2 q){ return texture2D(map, (cell + clamp(q, 0.01, 0.99)) * vec2(0.25, 0.2)).rgb; }
+        vec3 at(vec2 q){ return texture2D(map, (cell + clamp(q, 0.01, 0.99)) * vec2(0.25, 0.125)).rgb; }
         void main(){ vec3 e = normalize(cameraPosition - P); vec2 p = vec2(dot(e, X), -dot(e, Y)) / max(dot(e, N), 0.35) * 0.30, q = u; float far = smoothstep(9.0, 3.0, distance(cameraPosition, P));
           for (int i = 0; i < 3; i++) q = u - p * (0.5 - at(q).r) * far;      // 斜着看时，坑底往后退
           vec3 t = at(q); bool rock = cell.y < 0.5; float b = t.b * (rock ? 0.55 : 1.0); const float d = 0.007; vec2 g = vec2(at(q + vec2(d, 0.0)).r - at(q - vec2(d, 0.0)).r, at(q - vec2(0.0, d)).r - at(q + vec2(0.0, d)).r) * (rock ? 30.0 : 15.0); vec3 n = normalize(N - X * g.x - Y * g.y);
-          float cav = clamp(1.0 - (texture2D(map, (cell + q) * vec2(0.25, 0.2), 3.2).r - t.r) * 5.5, 0.35, 1.35), ao = mix(0.22, 1.0, smoothstep(0.12, 0.5, t.r)) * cav, l0 = max(dot(N, nxSunW), 0.0), l = max(dot(n, nxSunW), 0.0); vec3 E0 = A + S * l0, E = A * ao * clamp(1.0 + 0.9 * (n.y - N.y), 0.4, 1.6) + S * l * smoothstep(0.1, 0.42, t.r), Y3 = vec3(0.3, 0.55, 0.15);
+          float cav = clamp(1.0 - (texture2D(map, (cell + q) * vec2(0.25, 0.125), 3.2).r - t.r) * 5.5, 0.35, 1.35), ao = mix(0.22, 1.0, smoothstep(0.12, 0.5, t.r)) * cav, l0 = max(dot(N, nxSunW), 0.0), l = max(dot(n, nxSunW), 0.0); vec3 E0 = A + S * l0, E = A * ao * clamp(1.0 + 0.9 * (n.y - N.y), 0.4, 1.6) + S * l * smoothstep(0.1, 0.42, t.r), Y3 = vec3(0.3, 0.55, 0.15);
           vec3 h = normalize(e + nxSunW); float shine = step(1.5, cell.y) * step(cell.y, 2.5) * t.b; vec3 c = F * E * b + shine * (S * 1.6 * pow(max(dot(n, h), 0.0), 40.0) + A * 0.5 * max(n.y, 0.0));
           gl_FragColor = vec4(c * k, mix(1.0, t.g * 2.0 * (1.0 - b) * (rock ? 1.0 + 0.3 * t.b : 1.0) * dot(E, Y3) / max(dot(E0, Y3), 1e-4), k)); }`,
     })
@@ -134,7 +134,7 @@ export class Effects {
     for (let i = 0; i < k.sparks; i++) this._add({ p: P.clone(), v: refl.clone().multiplyScalar(rnd(2, 7)).add(V(rnd(-2.5, 2.5), rnd(-1.5, 3), rnd(-2.5, 2.5))), drag: 1.5, g: 9, s: rnd(0.003, 0.006), c: [9, 5, 1.8], a: 1, life: rnd(0.12, 0.4), t: 0, spark: 1 })
     // 斜着打上去的，坑顺着弹道拉长；木头总是顺着木纹裂（木箱、木板多是横纹）
     const row = ROW[mat] || 0, y = D.clone().addScaledVector(N, -D.dot(N)), skim = y.length(), any = mat === 'wood' ? rnd(-0.1, 0.1) : rnd(0, 6.28); if (mat === 'wood') y.set(N.z, 0, -N.x); else if (skim < 0.72) y.set(0, 1, 0).addScaledVector(N, -N.y); if (y.lengthSq() < 1e-3) y.set(1, 0, 0); y.normalize(); if (mat === 'wood' || skim < 0.72) y.applyAxisAngle(N, any)
-    const s = (mat === 'metal' ? rnd(0.11, 0.14) : mat === 'wood' ? rnd(0.15, 0.19) : row === 4 ? rnd(0.11, 0.14) : row === 1 ? rnd(0.10, 0.155) : rnd(0.13, 0.20)) * size, long = skim < 0.72 || mat === 'wood' ? 1 : Math.min(2, 1 / Math.max(0.4, Math.sqrt(1 - skim * skim)) * 0.8), x = V().crossVectors(y, N), i = this.hi
+    const s = (mat === 'metal' ? rnd(0.11, 0.14) : mat === 'wood' ? rnd(0.15, 0.19) : row === 4 ? rnd(0.11, 0.14) : row === 5 ? rnd(0.15, 0.22) : row === 6 ? rnd(0.17, 0.26) : row === 1 ? rnd(0.10, 0.155) : rnd(0.13, 0.20)) * size, long = skim < 0.72 || mat === 'wood' ? 1 : Math.min(2, 1 / Math.max(0.4, Math.sqrt(1 - skim * skim)) * 0.8), x = V().crossVectors(y, N), i = this.hi
     this.holes.setMatrixAt(i, new THREE.Matrix4().makeBasis(x.multiplyScalar(s), y.multiplyScalar(s * long), N).setPosition(P.addScaledVector(N, -0.004)))
     this.aH.setXYZW(i, ...light, row * 4 + (Math.random() * 4 | 0)); this.aF.setXYZW(i, ...(FRESH[mat] || FRESH.stone), this.now); this.aH.needsUpdate = this.aF.needsUpdate = true; this.hi = (i + 1) % HOLES
     this.holes.count = Math.max(this.holes.count, i + 1); this.holes.instanceMatrix.needsUpdate = true; this.holed = this.now

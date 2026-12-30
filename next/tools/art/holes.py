@@ -1,5 +1,5 @@
 """弹孔的素材：python3 holes.py 输出目录
-holes.webp  4 列变体 × 5 行材质（砖石、灰泥、金属、木头、布）。
+holes.webp  4 列变体 × 8 行（砖石、灰泥、金属、木头、布、雪、冰、刀痕）。
   红 = 高低（0.5 是原来的表面，越小越深，越大越往外翻）；绿 = 原来的颜色还剩几成（0.5 是不变）；蓝 = 露出多少里面的新茬
 颜色和明暗不写在图里：画的时候乘在原来的墙面上，再按当地的光照算起伏，所以弹孔总和所在的墙一样亮。"""
 import sys
@@ -60,12 +60,29 @@ def cloth():                            # 小洞，边上散开的线头
         for t in range(18): d += rng.normal() * 0.2; x += np.cos(d) * L / 18; y += np.sin(d) * L / 18; A = np.maximum(A, np.exp(-((X - x) ** 2 + (Y - y) ** 2) / 0.00007))
     pull = np.exp(-(R / 0.32) ** 2) * np.abs(np.sin(T * 5 + n * 2)); return 0.5 - 0.3 * hole + 0.06 * A - 0.05 * pull * (1 - hole), np.clip(0.5 - 0.5 * hole * (1 - A) - 0.09 * np.exp(-(R / 0.28) ** 2), 0, 1), A * 0.5
 
+def snow():                             # 往里塌的软坑，边上拱起一圈，落着几粒雪块；没有硬边
+    n = fbm(4, 5, 0.55); f = fbm(16, 4, 0.55); q = np.maximum(0, R / ring(10, 0.16) + n * 0.16); pit = np.exp(-(q / 0.30) ** 2.4); bore = 1 - sm(0.07, 0.19, R + n * 0.05); rim = np.exp(-((q - 0.46) / 0.12) ** 2) * (0.6 + 0.8 * n); C = np.zeros((S, S), np.float32)
+    for _ in range(16):
+        a = rng.random() * 6.28; r = rng.uniform(0.42, 0.80); w = rng.uniform(0.018, 0.045); C = np.maximum(C, np.clip(1 - ((X - np.cos(a) * r) ** 2 + (Y - np.sin(a) * r) ** 2) / w ** 2, 0, 1) ** 0.5 * w / 0.045)
+    H = 0.5 - 0.24 * pit - 0.16 * bore + 0.075 * rim + 0.07 * C + f * 0.022 * np.exp(-(R / 0.6) ** 2); return H, 0.5 - 0.10 * pit - 0.20 * bore, np.clip(0.75 * np.maximum(pit * (1 - 0.55 * bore), C) + 0.25 * np.clip(rim, 0, 1), 0, 1)
+
+def ice():                              # 打白的一小团碎冰，放射状的裂缝和断开的几圈
+    f = fbm(26, 4, 0.65); n = fbm(5); q = R / ring(9, 0.28) + f * 0.10; white = 1 - sm(0.10, 0.30, q); bore = 1 - sm(0.045, 0.095, R + f * 0.03); C = cracks(rng.integers(9, 14), 0.16, 0.78, 0.0085)
+    for r in (rng.uniform(0.26, 0.34), rng.uniform(0.46, 0.60)): C = np.maximum(C, 0.85 * np.exp(-((R + n * 0.10 - r) / 0.007) ** 2) * (np.sin(T * rng.integers(2, 5) + rng.random() * 6) > 0.1))
+    flake = (1 - sm(0.30, 0.335, R / ring(8, 0.42))) * (1 - white); H = 0.5 - 0.10 * white + f * 0.06 * white - 0.035 * flake * (0.6 + 0.6 * np.abs(np.sin(T * 3.5 + n * 3))) - 0.2 * bore - 0.03 * C
+    return H, 0.5 - 0.30 * bore, np.clip(white * (0.85 + 0.4 * f) + 0.62 * C * (1 - sm(0.45, 0.95, R)) + 0.16 * flake, 0, 1) * (1 - 0.75 * bore)
+
+def slash():                            # 横着的一道口子：两头尖，边上翻起毛茬，断开一两处
+    g = gaussian_filter(np.interp(X[0], np.linspace(-1, 1, 9), rng.uniform(-0.05, 0.05, 9)).astype(np.float32), 14)[None, :]; e = np.interp(X[0], np.linspace(-1, 1, 90), rng.uniform(0.6, 1.25, 90)).astype(np.float32)[None, :]; f = fbm(24, 4, 0.6)
+    body = np.clip(1 - np.abs(X / 0.93) ** 2.2, 0, 1) ** 0.75; y = Y - g; w = 0.115 * body * e + 1e-4; v = np.clip(1 - np.abs(y) / w, 0, 1); lip = np.exp(-((np.abs(y) - w * 1.25) / 0.055) ** 2) * body * (0.5 + 0.9 * np.clip(f + 0.3, 0, 1)); chip = (1 - sm(0.9, 1.15, np.abs(y) / (w * 1.6) + f * 0.5)) * body
+    return 0.5 - 0.22 * v - 0.03 * chip + 0.05 * lip, 0.5 - 0.40 * sm(0.35, 1, v), np.clip(0.75 * chip + 0.25 * lip, 0, 1) * (1 - 0.85 * sm(0.4, 1, v))
+
 rows = []
-for f in (masonry, plaster, metal, wood, cloth):
+for f in (masonry, plaster, metal, wood, cloth, snow, ice, slash):
     row = []
     for _ in range(4):
         H, G, B = f(); k = sm(1.0, 0.80, np.maximum(np.abs(X), np.abs(Y)))      # 边上一定回到「没有变化」
         row.append(np.stack([0.5 + (gaussian_filter(H, 0.7) - 0.5) * k, 0.5 + (G - 0.5) * k, np.clip(B, 0, 1) * k], -1))
     rows.append(np.concatenate(row, 1))
 A = (np.clip(np.concatenate(rows, 0), 0, 1) * 255 + 0.5).astype(np.uint8); im = Image.fromarray(A)
-im.save(f'{OUT}/holes.hi.webp', quality=92, method=6, exact=True); im.resize((512, 640), Image.BOX).save(f'{OUT}/holes.lo.webp', quality=92, method=6); im.save('/tmp/holes.png')
+im.save(f'{OUT}/holes.hi.webp', quality=92, method=6, exact=True); im.resize((512, 1024), Image.BOX).save(f'{OUT}/holes.lo.webp', quality=92, method=6); im.save('/tmp/holes.png')
