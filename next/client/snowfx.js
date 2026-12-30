@@ -18,7 +18,7 @@ const FEET = 480
 
 export class Weather {
   constructor(scene, q) {
-    this.root = new THREE.Group(); this.root.visible = false; scene.add(this.root); this.q = q; const hi = q.post, S = U.nxSunW, lib = { nsTop: W.nsTop, nsTopK: W.nsTopK, nsWind: W.nsWind, nxSunMap: U.nxSunMap, nxSunMat: U.nxSunMat, nxSunW: S, nxNoise: U.nxNoise, nsTrail: W.nsTrail, nsBox: W.nsBox }
+    this.root = new THREE.Group(); this.root.visible = false; this.root.userData.idle = true; scene.add(this.root); this.q = q; const hi = q.post, S = U.nxSunW, lib = { nsTop: W.nsTop, nsTopK: W.nsTopK, nsWind: W.nsWind, nxSunMap: U.nxSunMap, nxSunMat: U.nxSunMat, nxSunW: S, nxNoise: U.nxNoise, nsTrail: W.nsTrail, nsBox: W.nsBox }
     this.u = { t: { value: 0 }, sunC: { value: V(6, 5, 4) }, skyC: { value: V(0.3, 0.42, 0.62) }, px: { value: 0.001 }, mv: { value: V() }, ...lib }
     const mk = (geo, vs, fs, o = {}) => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthWrite: false, vertexShader: vs, fragmentShader: fs, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, side: THREE.DoubleSide, ...o })); m.frustumCulled = false; m.renderOrder = 4; this.root.add(m); return m }
     // 雪花：盒子跟着镜头走，出了一边从另一边回来。离镜头太近的淡掉，太小的不缩只变淡，免得闪烁
@@ -42,8 +42,9 @@ export class Weather {
         w = vec3(at.x, y + (position.y * 0.5 + 0.42) * H, at.y); vec3 s = normalize(cross(vec3(d.x, 0.0, d.y), normalize(w - cameraPosition))); w += s * position.y * H * 0.15;
         gl_Position = a < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(w, 1.0); }`, `
       uniform vec3 sunC, skyC, nxSunW; uniform vec4 nsWind; uniform sampler2D nxNoise; varying vec2 q; varying float a, k; varying vec3 w; ${SUNF}
-      void main(){ float n = texture2D(nxNoise, vec2(q.x * 0.16 + k - nsWind.w * 0.02, q.y * 0.10 + k * 1.7)).r * 0.6 + texture2D(nxNoise, vec2(q.x * 0.5 + k * 2.0 - nsWind.w * 0.05, q.y * 0.22 + k)).g * 0.4, f = (1.0 - q.x * q.x) * smoothstep(-1.0, -0.55, q.y) * smoothstep(1.0, -0.4, q.y); f *= smoothstep(0.34, 0.85, n + f * 0.12) * a * 0.42; if (f < 0.004) discard;
-        float c = max(dot(normalize(w - cameraPosition), nxSunW), 0.0); vec3 l = skyC * 1.15 + sunC * lit(w) * (0.17 + 0.42 * pow(c, 5.0)); gl_FragColor = vec4(l * f, f); ${TAIL} }`)
+      void main(){ float n = texture2D(nxNoise, vec2(q.x * 0.16 + k - nsWind.w * 0.02, q.y * 0.10 + k * 1.7)).r * 0.6 + texture2D(nxNoise, vec2(q.x * 0.5 + k * 2.0 - nsWind.w * 0.05, q.y * 0.22 + k)).g * 0.4, f = (1.0 - q.x * q.x) * smoothstep(-1.0, -0.55, q.y) * smoothstep(1.0, -0.4, q.y); f *= smoothstep(0.34, 0.85, n + f * 0.12) * a * 0.32;
+        vec3 e = w - cameraPosition; float far = length(e); f *= smoothstep(3.0, 10.0, far) * smoothstep(0.12, 0.5, abs(nsWind.x * e.z - nsWind.y * e.x) / far); if (f < 0.004) discard;      // 贴近镜头、或顺着风看过去时淡掉，不然会糊成一道白光
+        float c = max(dot(normalize(w - cameraPosition), nxSunW), 0.0); vec3 l = skyC * 1.15 + sunC * lit(w) * (0.13 + 0.26 * pow(c, 5.0)); gl_FragColor = vec4(l * f, f); ${TAIL} }`)
     // 新脚印：一块贴地的小方片，用算出来的坑的坡向和阳光比明暗，只在有雪的地方显
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1]), 3)); g.setIndex([0, 2, 1, 0, 3, 2]); g.instanceCount = 0
     this.aF = ['fp', 'fn'].map((k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(FEET * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a })
@@ -58,7 +59,7 @@ export class Weather {
     this.gust = 0; this.sift = 3; this.puff = {}
   }
   /* 换图时调用；info 是地图的 snowy 数据，不是雪山就关掉 */
-  set(info, view, world) { this.root.visible = !!info; this.info = info; this.world = world; this.nf = 0; this.feet.geometry.instanceCount = 0; if (info) { this.u.sunC.value.set(...view.sun.slice(1)).multiplyScalar(view.sun[0]); W.nsWind.value.w = 0 } }
+  set(info, view, world) { this.root.visible = !!info; this.root.userData.idle = !info; this.info = info; this.world = world; this.nf = 0; this.feet.geometry.instanceCount = 0; if (info) { this.u.sunC.value.set(...view.sun.slice(1)).multiplyScalar(view.sun[0]); W.nsWind.value.w = 0 } }
   get on() { return this.root.visible }
   /* 踩一脚 */
   step(id, pos, yaw, run) {
@@ -73,7 +74,7 @@ export class Weather {
     // 阵风：几个不同周期叠起来，平时小，偶尔一阵大的
     const g = Math.sin(t * 0.21) * 0.5 + Math.sin(t * 0.083 + 1.7) * 0.6 + Math.sin(t * 0.57 + 0.4) * 0.22; w.z = 0.30 + 0.70 * Math.min(1, Math.max(0, g * 0.8 + 0.25)); w.w += dt * (0.9 + 4.6 * w.z * w.z); if (w.z > 0.72 && this.gust <= 0.72) audio?.play('gust', { bus: 'amb', gain: 0.9, rate: rnd(0.9, 1.1) }); this.gust = w.z
     const a = amb; u.skyC.value.set(0.55, 0.68, 0.88).multiplyScalar(0.55 + 0.35 * Math.min(1, a))
-    for (const p of people) { const k = this.puff[p.id] = (this.puff[p.id] ?? rnd(0.5, 3)) - dt * (p.run ? 1.7 : 1); if (k > 0) continue; this.puff[p.id] = rnd(2.4, 3.4); const L = 0.5 + 0.9 * p.amb; for (let i = 0; i < 3; i++) fx._add({ p: p.at.clone().addScaledVector(p.dir, 0.05 + i * 0.03), v: p.dir.clone().multiplyScalar(rnd(0.45, 0.8)).add(V(w.x * 0.25, 0.10, w.y * 0.25)).add(p.vel), drag: 2.2, g: -0.12, s: 0.022, grow: rnd(0.10, 0.17), c: [0.78 * L, 0.84 * L, 0.92 * L], a: p.own ? 0.055 : 0.15, life: rnd(0.8, 1.3), t: 0, r: rnd(0, 6.28), rv: rnd(-0.6, 0.6) }) }
+    for (const p of people) { const k = this.puff[p.id] = (this.puff[p.id] ?? rnd(0.5, 3)) - dt * (p.run ? 1.7 : 1); if (k > 0) continue; this.puff[p.id] = rnd(2.4, 3.4); const L = 0.5 + 0.9 * p.amb; for (let i = 0; i < 3; i++) fx._add({ p: p.at.clone().addScaledVector(p.dir, 0.05 + i * 0.03), v: p.dir.clone().multiplyScalar(rnd(0.45, 0.8)).add(V(w.x * 0.25, 0.10, w.y * 0.25)).add(p.vel), drag: 2.2, g: -0.12, s: 0.022, grow: rnd(0.10, 0.17), c: [0.78 * L, 0.84 * L, 0.92 * L], a: p.own ? 0.014 : 0.15, life: rnd(0.8, 1.3), t: 0, r: rnd(0, 6.28), rv: rnd(-0.6, 0.6) }) }
     // 屋檐上松掉的一捧雪：先掉一小团，再洒下一道雪粉
     if ((this.sift -= dt * (0.4 + w.z)) < 0 && this.info.eaves?.length) {
       const c = cam.position, near = this.info.eaves.filter((e) => Math.hypot((e[0] + e[2]) / 2 - c.x, (e[1] + e[3]) / 2 - c.z) < 34); this.sift = rnd(2.5, 7); if (near.length) { const e = near[Math.random() * near.length | 0], k = Math.random(), L = 1.15; audio?.play('sift', { pos: [e[0] + (e[2] - e[0]) * k, e[4] - 3, e[1] + (e[3] - e[1]) * k], gain: 0.8, delay: 0.7 }); for (let i = 0; i < 9; i++) { const f = k + rnd(-0.5, 0.5) / Math.max(1, Math.hypot(e[2] - e[0], e[3] - e[1])); fx._add({ p: V(e[0] + (e[2] - e[0]) * f, e[4] - rnd(0, 0.2), e[1] + (e[3] - e[1]) * f), v: V(w.x * w.z * 1.2 + rnd(-0.1, 0.1), rnd(-0.6, 0), w.y * w.z * 1.2 + rnd(-0.1, 0.1)), drag: 1.1, g: rnd(2.2, 4.2), s: rnd(0.02, 0.05), grow: rnd(0.12, 0.32), c: [0.82 * L, 0.88 * L, 0.96 * L], a: rnd(0.14, 0.32), life: rnd(1.1, 1.9), t: 0, r: rnd(0, 6.28), rv: rnd(-0.5, 0.5) }) } }
