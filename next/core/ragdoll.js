@@ -145,7 +145,7 @@ export class Ragdoll {
     for (const b of this.list) if (!Number.isFinite(b.x + b.qx)) { this.broken = this.asleep = true; return false }
     // 四分之一秒里哪儿都没挪过几毫米，就算躺稳了：看位移而不看速度，被约束来回拉扯的微小颤动不会让它一直算下去
     this.look = (this.look || 0) - dt
-    if (this.look <= 0) { this.look = 0.25; let m = 0; for (const b of this.list) for (const s of b.S) { m = max(m, abs(s.cx - (s.mx ?? 1e3)), abs(s.cy - s.my), abs(s.cz - s.mz)); s.mx = s.cx; s.my = s.cy; s.mz = s.cz } if (this.age > 0.8 && (m < (this.age > 3 ? 0.012 : 0.005) || this.age > 8 && !this.stir)) this.asleep = true }
+    if (this.look <= 0) { this.look = 0.25; let m = 0; for (const b of this.list) for (const s of b.S) { m = max(m, abs(s.cx - (s.mx ?? 1e3)), abs(s.cy - s.my), abs(s.cz - s.mz)); s.mx = s.cx; s.my = s.cy; s.mz = s.cz } this.slow = this.age > 1.6 && m < 0.07; if (this.age > 0.8 && (m < (this.age > 3 ? 0.012 : 0.005) || this.age > 8 && !this.stir)) this.asleep = true }
     this.stir = max(0, (this.stir || 0) - dt); return true
   }
   /* 附近可能碰到的盒子，每 30 毫秒找一次 */
@@ -166,6 +166,12 @@ export class Ragdoll {
     for (const j of this.j) this._solve(j, h, t)
     if (this.gun) { if (t < this.hold) this._grip(); else if (!this.loose) { this.loose = true; const g = this.gun, r = () => this.rnd() - 0.5; g.wx += r() * 5; g.wy += r() * 5; g.wz += r() * 5; g.vy += 0.4 } }
     for (const b of L) this._place(b); this._self(h); for (const b of L) this._touch(b, h)
+    // 躺在斜坡上时，关节和接触点来回拉扯会让整个人慢慢往下溜。已经挪得很慢了（slow），就把每一步的位移越收越小，直到停住
+    this.held = this.stir > 0 ? 0 : clamp((this.held || 0) + (this.slow ? h / 0.8 : -h / 0.2), 0, 1)
+    if (this.held > 0) {
+      const k = 1 - this.held, q = this.held
+      for (const b of L) { b.x = b.px + (b.x - b.px) * k; b.y = b.py + (b.y - b.py) * k; b.z = b.pz + (b.z - b.pz) * k; b.qx += (b.rx - b.qx) * q; b.qy += (b.ry - b.qy) * q; b.qz += (b.rz - b.qz) * q; b.qw += (b.rw - b.qw) * q; const l = 1 / sqrt(b.qx * b.qx + b.qy * b.qy + b.qz * b.qz + b.qw * b.qw); b.qx *= l; b.qy *= l; b.qz *= l; b.qw *= l; axis(b); this._place(b) }
+    }
     const hi = 1 / h
     for (const b of L) {
       b.vx = (b.x - b.px) * hi; b.vy = (b.y - b.py) * hi; b.vz = (b.z - b.pz) * hi

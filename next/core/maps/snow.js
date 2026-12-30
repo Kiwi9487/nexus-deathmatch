@@ -7,6 +7,7 @@
  * 碰撞盒和雪地高度由 next/tools/art/snow_plan.py 生成（snow_geo.js）；这里是规则和 AI 用的点位。坐标 [x 东, y 北, z 上]，原点在西南角。 */
 import { colliders, ground, plan } from './snow_geo.js'
 import { clip } from './snow_clip.js'
+import { FIT } from './fit.js'
 import { createGround } from '../ground.js'
 
 const size = [128, 96], land = createGround(ground, size), sloped = (axis, from, to, a, b) => ({ axis, from, to, a, b })
@@ -58,7 +59,7 @@ const tac = {
 }
 
 export default {
-  size, colliders: [...colliders, { c: [63.5, 70.8, 5.35], h: [1.3, 0.05, 0.85], mat: 'rail' }], ground, plan, clip, floorAt, zones: zones.map((q) => { const m = [(q.r[0] + q.r[2]) / 2, (q.r[1] + q.r[3]) / 2]; return { ...q, z: q.z === undefined ? floorAt(...m) : typeof q.z === 'number' ? q.z : (q.z.a + q.z.b) / 2, in: !!q.in } }),
+  size, colliders: [...colliders, { c: [63.5, 70.8, 5.35], h: [1.3, 0.05, 0.85], mat: 'rail' }, ...(FIT.snow || []).map(([x, y, z, a, b, c, mat, grab]) => ({ c: [x, y, z], h: [a, b, c], mat, fit: !grab && mat !== 'rail' }))], ground, plan, clip, floorAt, zones: zones.map((q) => { const m = [(q.r[0] + q.r[2]) / 2, (q.r[1] + q.r[3]) / 2]; return { ...q, z: q.z === undefined ? floorAt(...m) : typeof q.z === 'number' ? q.z : (q.z.a + q.z.b) / 2, in: !!q.in } }),
   navY: 7.55, climbY: 6.8, hopY: 8.5, spawnY: 4.9, start: [-53, -1], mode: 'bomb', pose: [14, 78],
   sites: { A: [79.4, 10, 97.4, 28], B: [78.4, 71.4, 96.6, 85.4] }, mark: { A: [87.4, 20.6], B: [86.4, 74.6] },
   teams: { atk: [[8, 48, 0], [8, 51, 0], [11.2, 49.4, 0], [11.2, 52.6, 0], [8, 54, 0]], def: [[118.4, 46.4, 0], [118.4, 49.4, 0], [115.2, 47.8, 0], [115.2, 51, 0], [112.4, 49.4, 0]] },
