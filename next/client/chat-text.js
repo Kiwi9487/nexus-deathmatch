@@ -14,6 +14,7 @@ export const V = {
     roger: ['收到！', '好，来了！', '明白！', '马上到！'], welcome: ['没事！', '小意思。'], grab: ['我去拿炸弹。', '包我来捡。'], plant: ['我来装，掩护我！', '我下包了，帮我看着！'], planted: ['炸弹装好了，守住！'], defusing: ['他们在拆弹！', '有人在拆包！'], defuse: ['我来拆，掩护我！', '我在拆，帮我挡一下！'],
     switch: ['那边人多，转 {at} 点！'], hit: ['进 {at} 点，一起上！'], retake: ['准备夺回 {at} 点！'], 'help@': ['{at} 点人多，快来支援！'], bomb: ['炸弹在 {at} 点！'], many: ['{at} 点，{c}个人！'], one: ['{at} 点，一个人！'], down: ['{at} 点有队友倒了！'],
     'switch*': ['那边人多，换一边！'], 'hit*': ['进点，一起上！'], 'retake*': ['准备打回去！'], 'help@*': ['这边人多，快来支援！'], 'bomb*': ['带炸弹的在这边！'], 'many*': ['这边{c}个人！'], 'one@': ['{at}，一个！'], 'many@': ['{at}，好几个！'], 'one*': ['这边有一个！', '看见一个！'], 'down*': ['有队友倒了！', '我们倒了一个！'],
+    eco: ['这回合省钱，下回合全起！', '先存钱，下把再买。'], force: ['强起吧，别省了！', '钱全花了，拼一把！'], bonus: ['枪留着，先别换步枪。', '这把接着用手上的枪。'], fullbuy: ['钱够了，全起！', '这回合都买好点！'],
     gift: ['给你买了把枪，接着！', '枪给你了！'], need: ['谁给我买把枪？', '我没钱了，来把枪！'],
   },
   en: {
@@ -22,6 +23,7 @@ export const V = {
     roger: ['Copy that!', 'On my way!', 'Got it!', 'Roger!'], welcome: ['No problem!', 'Anytime.'], grab: ["I'll get the bomb.", "I've got the bomb."], plant: ['Planting, cover me!', "I'm planting, watch my back!"], planted: ['Bomb is down, hold it!'], defusing: ["They're defusing!", 'Someone is on the bomb!'], defuse: ['Defusing, cover me!', "I'm on the bomb, cover me!"],
     switch: ['Too many of them, switch to {at}!'], hit: ['Going in, {at}!'], retake: ["We're retaking {at}!"], 'help@': ['Need help at {at}!'], bomb: ['Bomb is at {at}!'], many: ['{c} at {at}!'], one: ['One at {at}!'], down: ['Man down at {at}!'],
     'switch*': ['Too many of them, switch!'], 'hit*': ['Going in, now!'], 'retake*': ["We're taking it back!"], 'help@*': ['Need help over here!'], 'bomb*': ["I see the bomb carrier!"], 'many*': ['{c} of them, over here!'], 'one@': ['One, {at}!'], 'many@': ['Several, {at}!'], 'one*': ['I see one!', 'One over here!'], 'down*': ['Man down!', 'We lost one!'],
+    eco: ["Save this round, we buy next.", "Eco round, keep your money."], force: ["Force buy, spend it all!", "Let's force it, no saving!"], bonus: ["Keep your guns, no rifles yet.", "Just use what you've got."], fullbuy: ["We've got money, full buy!", "Full buy, get your rifles!"],
     gift: ['Bought you a gun, catch!', "Here, it's yours!"], need: ['Can anyone spare a gun?', "I'm broke, need a gun!"],
   },
   es: {
@@ -30,6 +32,7 @@ export const V = {
     roger: ['¡Recibido!', '¡Voy para allá!', '¡Entendido!', '¡Ya voy!'], welcome: ['¡De nada!', 'Nada, hombre.'], grab: ['Voy a por la bomba.', 'La bomba la cojo yo.'], plant: ['¡Estoy plantando, cubridme!', '¡Planto yo, vigilad!'], planted: ['¡Bomba plantada, a defender!'], defusing: ['¡Están desactivando!', '¡Hay alguien en la bomba!'], defuse: ['¡Desactivo, cubridme!', '¡Estoy en la bomba, cubridme!'],
     switch: ['¡Hay muchos, cambiamos a {at}!'], hit: ['¡Entramos en {at}!'], retake: ['¡Vamos a recuperar {at}!'], 'help@': ['¡Ayuda en {at}!'], bomb: ['¡La bomba está en {at}!'], many: ['¡{c} en {at}!'], one: ['¡Uno en {at}!'], down: ['¡Compañero caído en {at}!'],
     'switch*': ['¡Hay muchos, cambiamos!'], 'hit*': ['¡Entramos ya!'], 'retake*': ['¡Vamos a recuperarlo!'], 'help@*': ['¡Ayuda por aquí!'], 'bomb*': ['¡Veo al de la bomba!'], 'many*': ['¡{c} por aquí!'], 'one@': ['¡Uno en {at}!'], 'many@': ['¡Varios en {at}!'], 'one*': ['¡Veo a uno!', '¡Uno por aquí!'], 'down*': ['¡Compañero caído!', '¡Hemos perdido a uno!'],
+    eco: ['Ahorramos, compramos en la próxima.', 'Esta ronda, a ahorrar.'], force: ['¡Compra forzada, gastadlo todo!', '¡Nada de ahorrar, a comprar!'], bonus: ['Guardad las armas, sin fusiles aún.', 'Seguid con lo que tenéis.'], fullbuy: ['¡Hay dinero, compra completa!', '¡Comprad todos, fusiles y chaleco!'],
     gift: ['¡Te he comprado un arma, toma!', '¡Toma, para ti!'], need: ['¿Quién me compra un arma?', '¡No tengo dinero, necesito un arma!'],
   },
 }
