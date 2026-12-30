@@ -28,7 +28,7 @@ window.mk = async (skin) => {
   window.pose = (o, n = 40) => { Object.assign(S, o); for (let i = 0; i < n; i++) c.update(S, 1 / 60, i / 60); c.root.updateMatrixWorld(true) }
   window.cshot = (d, yaw, o = {}) => { const [x, y, z] = S.pos; shot([x - Math.sin(yaw) * d, y + (o.h || 1.4), z - Math.cos(yaw) * d], [x, y + (o.th ?? 1.0), z], { fov: 40, casters: [c.root], near: c.root.position.clone().setY(.9), ...o }) }
 }
-import { ViewModel } from '../client/viewmodel.js'
+import { ViewModel, LONG } from '../client/viewmodel.js'; window.LONG = LONG
 window.mv = () => {
   const vm = window.vm = new ViewModel(window.a, st.q, st.view)
   window.G = { gun: 'nx4', mag: 9, pos: [-1, 0, -7.5], yaw: 0, pitch: 0, vel: [0, 0, 0], crouch: 0, ads: 0, ground: true, reloadT: 0, equipT: 0 }

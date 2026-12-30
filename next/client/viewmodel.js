@@ -38,6 +38,9 @@ const OUT = [-0.085, -0.035, 0.02], RIGHT = [0.05, 0.02, 0.02], AWAY = [-0.15, -
 const along = (h, q, at) => ({ ...h, p: V(...h.p).applyQuaternion(q).add(at).toArray(), f: V(...h.f).applyQuaternion(q).toArray(), n: V(...h.n).applyQuaternion(q).toArray() })
 const REST = [0.06, 0.12, 0.10], ZERO3 = [0, 0, 0], ID = new THREE.Quaternion(), ZERO = new THREE.Vector3()
 const HIP = { p: V(0.116, -0.140, -0.375), r: new THREE.Euler(0.012, 0.035, -0.035) }
+/* 长枪平时端得更近、更靠右、和视线平行，画面里才有真枪的分量（位置照无畏契约的幻象量的）；瞄具高的枪再低一点，不挡视线。
+ * 换弹和检视时退回 HIP：那些动作的取景和手的绕行都是按 HIP 量的 */
+export const LONG = { p: V(0.157, -0.125, -0.316), r: new THREE.Euler(0.004, 0, -0.012) }
 
 export class ViewModel {
   constructor(assets, q, scene) {
@@ -82,7 +85,7 @@ export class ViewModel {
     for (const k in this.models) this.models[k].group.visible = this.models[k] === m
     if (this.id !== id) { this.cyc = 9; this.boltT = 1; this.inspect = 0; this.insp.reset(); this.shellBack = this.tilt = 0; this.locked = false; this.dt = 0; this.rt = 9; for (const k of ['kickZ', 'kickP', 'kickR', 'kickY']) this[k].x = this[k].v = 0 }
     this.rotor.v = 0; this.id = id; this.m = m; this.parts = m.parts; this.L = L; this.w = WEAPONS[id]
-    this.adsP = V(0, -L.sight, L.z); this.hipP = HIP.p.clone().add(V(...(L.hip || [0, 0, 0]))); this.support = { ...supportPose(L), ...FIT[id]?.sup }; this.grip = L.knife ? POSES.saber : { ...POSES.grip, ...L.grip, ...FIT[id]?.grip }; this.J = hd ? JOINT[id] || {} : {}; this.rack = L.rack || null; this.magAxis = L.mag ? V(...L.mag.axis).normalize() : null
+    this.adsP = V(0, -L.sight, L.z); this.hipP = HIP.p.clone().add(V(...(L.hip || [0, 0, 0]))); this.long = L.pistol || L.knife || L.prop ? null : LONG.p.clone().add(V(0, -0.8 * Math.max(0, L.sight - 0.055), 0)).add(V(...(L.long || [0, 0, 0]))); this.near = this.long ? 1 : 0; this.support = { ...supportPose(L), ...FIT[id]?.sup }; this.grip = L.knife ? POSES.saber : { ...POSES.grip, ...L.grip, ...FIT[id]?.grip }; this.J = hd ? JOINT[id] || {} : {}; this.rack = L.rack || null; this.magAxis = L.mag ? V(...L.mag.axis).normalize() : null
     this.muzzleLocal.set(...L.muzzle); this.fl.position.copy(this.muzzleLocal); this.gun.add(this.fl)
   }
   /* 释放不在装备栏里的高清枪模，手机显存有限 */
@@ -213,7 +216,8 @@ export class ViewModel {
     this.swayX.to = clamp(-look.dx * 0.0011, -0.055, 0.055); this.swayY.to = clamp(look.dy * 0.0011, -0.05, 0.05); this.strafe.to = side; this.duck.to = s.crouch
     for (const k of ['kickZ', 'kickP', 'kickR', 'kickY', 'swayX', 'swayY', 'land', 'strafe', 'air', 'duck']) this[k].step(dt)
     this.smear.visible = false; if (L.knife) return this._blade(s, dt, time, a, camera)
-    const p = this.hipP.clone().lerp(this.adsP, a), e = [lerp(HIP.r.x, 0, a), lerp(HIP.r.y, 0, a), lerp(HIP.r.z, 0, a)]
+    if (this.long) this.near = damp(this.near, s.reloadT > 0 || this.inspect > 0 || this.tilt > 0.05 ? 0 : 1, 7, dt); const nr = this.near, hr = (k) => lerp(lerp(HIP.r[k], LONG.r[k], nr), 0, a)
+    const p = this.hipP.clone().lerp(this.long || this.hipP, nr).lerp(this.adsP, a), e = [hr('x'), hr('y'), hr('z')]
     p.x += opt.gunX * 0.01 * (1 - a); p.y += opt.gunY * 0.01 * (1 - a); p.z += opt.gunZ * 0.01 * (1 - a)      // 玩家自定的持枪位置，开镜时回到正中
     const b = this.bobA * free * opt.bob
     p.x += Math.cos(this.bob) * 0.0085 * b + this.strafe.x * -0.006 * free; p.y += -Math.abs(Math.sin(this.bob)) * 0.010 * b + Math.sin(time * 1.6) * 0.0014 * free + this.land.x * lerp(1, 0.5, a) - s.crouch * 0.008 * free
