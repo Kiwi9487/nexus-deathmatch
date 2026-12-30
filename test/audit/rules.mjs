@@ -13,7 +13,8 @@ export async function core(file) {
 /* 代码里要播的声音，声音库里必须有。漏了不会报错，只会没有声音 */
 export async function sounds() {
   const index = JSON.parse(read('public/next/snd/index.json')), bad = [], src = fs.readdirSync(path.join(ROOT, 'next/client')).filter((f) => f.endsWith('.js')).map((f) => [f, read('next/client/' + f)])
-  const have = new Set(Object.values(index).flatMap((o) => Object.keys(o))), want = new Map(), add = (n, f) => want.set(n, f)
+  const own = fs.readdirSync(path.join(ROOT, 'public/next/snd')).filter((f) => f.endsWith('.json') && f !== 'index.json').map((f) => JSON.parse(read('public/next/snd/' + f)))      // 脚步、雪山、丢东西这些音轨自带索引
+  const have = new Set([...Object.values(index), ...own].flatMap((o) => Object.keys(o))), want = new Map(), add = (n, f) => want.set(n, f)
   for (const [f, s] of src) {
     for (const m of s.matchAll(/\bplay\(([^;{]{0,90}?)(?:,\s*[{a-z(]|\))/g)) for (const q of m[1].matchAll(/'([a-zA-Z]\w*)'(?!\s*\+|\s*[=!]==?|\])/g)) if (!/[=!]==?\s*$/.test(m[1].slice(0, q.index))) add(q[1], f)
     if (f === 'audio.js') for (const m of s.matchAll(/_load\('(\w+)'\)/g)) if (!index[m[1]] && !has(`public/next/snd/${m[1]}.json`)) bad.push({ k: 'bank ' + m[1], m: `声音库 index.json 里没有“${m[1]}”这一组` })
