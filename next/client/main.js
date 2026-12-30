@@ -355,7 +355,7 @@ function react(e) {
     const by = ses.state.players[e.by - 1], how = { gun: e.gun || 'c4', zone: e.zone || 'body', at: e.at, heavy: !!by?.swing?.k, dist: by ? Math.hypot(by.pos[0] - who.pos[0], by.pos[2] - who.pos[2]) : 3 }
     if (c) { c.root.visible = true; c.update(who, 0, time); c.die(ses.world, who, e.dir, how); corpses.add(c); lie(c); audio.play('body', at(who.pos, { gain: 0.9, delay: 0.42 })) } else {
       camS.dead = 0.0001; camS.killer = e.by; camS.how = { gun: e.gun, head: e.zone === 'head' }; camS.tally = { ...tally[e.by] }; camS.shut = camS.out = false; audio.fall(e.zone === 'head')
-      const w = { ...who, yaw: look.yaw, pitch: look.pitch }, b = camS.corpse = corpses.take(body.skin); b.revive(); b.hurts = body.hurts; b.update(w, 0, time); b.die(ses.world, w, e.dir, how); corpses.add(b); lie(b); dcam.start(stage.camera, b, by && by !== who ? by : null, e.dir, e.zone === 'head', ses.world)
+      const w = { ...who, yaw: look.yaw, pitch: look.pitch }, b = camS.corpse = corpses.take(body.skin); b.revive(); b.hurts = body.hurts; b.update(w, 0, time); b.die(ses.world, w, e.dir, how); corpses.add(b); lie(b); dcam.start(stage.camera, b, by && by !== who ? by : null, e.dir, e.zone === 'head', ses.world, ses.state.players.filter((p) => p.alive && p.id !== who.id))
       audio.play('body', { gain: 0.8, delay: 0.3 }) }
     if (five.on) five.fell(who, c || camS.corpse)
   } else if (e.t === 'spawn') { if (e.id !== self.id) { rise1(e.id - 2); delete tally[e.id] } else { tally = {}; body.revive(); camS.corpse = null; ui.fallen(null); ui.blink(); audio.clear(); look.yaw = five.on ? (me.team === ses.state.rd.atk ? -Math.PI / 2 : Math.PI / 2) : me.yaw; look.pitch = 0; camS.dead = 0; camS.step = 0; hurt.wipe(true); audio.play('gear', { gain: 0.8 }); audio.play('draw', { gain: 0.6, delay: 0.1 }) } } else if (e.t === 'step') {
@@ -391,6 +391,8 @@ function rise1(i) {
   chars[i].revive(); chars[i].setVisible(true)
 }
 /* 现在从谁的眼睛里看：活着是自己；阵亡后镜头飞到了就是击杀者；5v5 里再往后是队友 */
+/* 死后镜头经过别人身边时，会不会钻进他身体里 */
+const inside = (p, c) => Math.hypot(p.pos[0] - c.x, p.pos[2] - c.z) < 0.75 && c.y > p.pos[1] - 0.2 && c.y < p.pos[1] + 2.1
 const hunter = () => (camS.dead && !dcam.lost && camS.killer ? ses.state.players.find((p) => p.id === camS.killer && p.alive) : null)
 function viewer() { const h = camS.dead && dcam.inside && hunter(); return h || (five.on ? five.eye() : ses.me) }
 /* 子弹扫到地上的尸体：身体会动一下，也会溅血 */
@@ -485,7 +487,7 @@ function battle(dt, over) {
     if (!i) return
     const c = chars[i - 1]; if (show?.i === i) { c.update(show.s, real, time); c.rimU.value.w = opt.rim === 'off' ? 0 : 0.5; c.detail(3); c.root.visible = true; cast.push(c); return }
     if (c.dead) return                                        // 倒下的归 corpses 管
-    c.root.visible = p.alive && !(eyes && p === me); c.shield(guard(p)); c.rimU.value.set(...(five.on && five.rim(p) || RIM[opt.rim]), c.rimU.value.w); c.update(p.use || huddle(p, ses.state.players) ? { ...mid(p, t), low: p.use ? 0 : 1, work: p.use && five.work } : mid(p, t), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); const far = c.root.position.distanceTo(cam.position); c.detail(far * cam.fov / baseFov(), far < 3 || V3.copy(c.root.position).sub(cam.position).dot(cam.getWorldDirection(FACE)) > far * 0.3); if (c.root.visible) cast.push(c)
+    c.root.visible = p.alive && !(eyes && p === me) && !(camS.dead && !eyes && p !== hunt && inside(p, cam.position)); c.shield(guard(p)); c.rimU.value.set(...(five.on && five.rim(p) || RIM[opt.rim]), c.rimU.value.w); c.update(p.use || huddle(p, ses.state.players) ? { ...mid(p, t), low: p.use ? 0 : 1, work: p.use && five.work } : mid(p, t), dt, time); c.rimU.value.w = (opt.rim === 'off' ? 0 : 0.42) * clamp(c.root.position.distanceTo(cam.position) / 14, 0.2, 1); const far = c.root.position.distanceTo(cam.position); c.detail(far * cam.fov / baseFov(), far < 3 || V3.copy(c.root.position).sub(cam.position).dot(cam.getWorldDirection(FACE)) > far * 0.3); if (c.root.visible) cast.push(c)
   })
   for (const c of corpses.list) { const far = c.root.position.distanceTo(cam.position), ahead = V3.copy(c.root.position).sub(cam.position).dot(cam.getWorldDirection(FACE)); c.rimU.value.w = 0; c.setVisible(c.goneU.value < 1 && ahead > -1.6 && !(c === camS.corpse && camS.dead && !dcam.out && !dcam.inside)); c.detail(far * cam.fov / baseFov()); if (c.goneU.value < 0.5) cast.push(c) }
   const casters = cast.map((c) => c.root); contacts(cast, cam.position); if (five.on) casters.push(...five.shadows())

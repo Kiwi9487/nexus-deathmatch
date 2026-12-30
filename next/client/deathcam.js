@@ -11,8 +11,8 @@ const FAR = 3.2, NEAR = 1.15
 
 export class DeathCam {
   /* body：尸体；killer：击杀者，没有就是 null；dir：子弹飞行方向；head：是否被爆头 */
-  start(cam, body, killer, dir, head, world) {
-    Object.assign(this, { t: 0, lost: false, u: 0, dark: 0, world, body, head, killer: killer?.id ?? null, from: cam.position.clone(), q0: cam.quaternion.clone(), side: 0, arc: undefined, gap: undefined, w0: undefined, hid: 0, exit: null })
+  start(cam, body, killer, dir, head, world, crowd = []) {
+    Object.assign(this, { t: 0, lost: false, u: 0, dark: 0, world, crowd, body, head, killer: killer?.id ?? null, from: cam.position.clone(), q0: cam.quaternion.clone(), side: 0, arc: undefined, gap: undefined, w0: undefined, hid: 0, exit: null })
     // 被打的一瞬间视线朝子弹飞行方向甩一下
     const r = V(1, 0, 0).applyQuaternion(this.q0), f = V(0, 0, -1).applyQuaternion(this.q0), pel = body.P.pel.p
     this.jerk = [clamp(-(dir[0] * f.x + dir[2] * f.z), -1, 1) * (head ? 0.55 : 0.22), clamp(dir[0] * r.x + dir[2] * r.z, -1, 1) * (head ? 0.4 : 0.2)]
@@ -30,7 +30,7 @@ export class DeathCam {
     let best = null, score = -Infinity
     for (const up of [0.42, 0.62, 0.95, 1.3]) for (const o of [0.3, -0.3, 0.9, -0.9, 1.6, -1.6, 2.4, -2.4, Math.PI]) {
       const a = this.back + o, d = V(Math.sin(a) * Math.cos(up), Math.sin(up), Math.cos(a) * Math.cos(up)), l = this._free(p, p.clone().addScaledVector(d, FAR)); if (l < NEAR) continue
-      const to = p.clone().addScaledVector(d, l), way = this._free(this.from, to, 0.12) >= this.from.distanceTo(to) - 0.05, s = (l + this._free(p, p.clone().addScaledVector(d, FAR), 0.75)) / 2 - Math.abs(o) * 0.22 - Math.abs(up - 0.5) * 2.2 - (way ? 0 : 2.5); if (s > score) { score = s; best = d.clone() }
+      const to = p.clone().addScaledVector(d, l), way = this._free(this.from, to, 0.12) >= this.from.distanceTo(to) - 0.05, s = (l + this._free(p, p.clone().addScaledVector(d, FAR), 0.75)) / 2 - Math.abs(o) * 0.22 - Math.abs(up - 0.5) * 2.2 - (way ? 0 : 2.5) - (this.crowd.some((q) => Math.hypot(q.pos[0] - to.x, q.pos[2] - to.z) < 1.3 && to.y < q.pos[1] + 2.4) ? 2 : 0); if (s > score) { score = s; best = d.clone() }
     }
     return best || V().subVectors(this.from, p).setY(Math.max(1.35, this.from.y - p.y)).normalize()
   }

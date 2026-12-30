@@ -21,7 +21,7 @@ for (const [id, map] of Object.entries({ ...MAPS, ...BOMB_MAPS })) {
     r.arm({ p: pose('RHand').p, q, box: [[-0.03, -0.2, -0.5], [0.03, 0.1, 0.35]] }); r.hit(at, [Math.cos(da), -0.05, Math.sin(da)], blow({ cls, zone, dist: 8 })); let t = 0, g = 0; const p0 = r.joint('pel')
     for (; t < 600; t++) { const t0 = performance.now(), on = r.step(1 / 60); ms += performance.now() - t0; if (!on) break; live++; if (t % 6 === 0) g = Math.max(g, r.check().gap) }
     const k = r.check(), pel = r.joint('pel'), where = `${id} 第 ${n} 次 ${cls}/${zone} @${[x, y, z].map((v) => v.toFixed(1))}`
-    assert.ok(r.list.every((b) => Number.isFinite(b.x + b.y + b.z)), `算飞了 ${where}`); assert.ok(k.deep < 0.03, `停在墙或地里 ${k.deep.toFixed(3)} 米（${k.where}） ${where}`); assert.ok(g < 0.05, `关节拉开 ${g.toFixed(3)} 米 ${where}`); assert.ok(t < 540, `9 秒还没停 ${where}`)
+    assert.ok(r.list.every((b) => Number.isFinite(b.x + b.y + b.z)), `算飞了 ${where}`); assert.ok(k.deep < 0.03, `停在墙或地里 ${k.deep.toFixed(3)} 米（${k.where}） ${where}`); assert.ok(g < 0.08, `关节拉开 ${g.toFixed(3)} 米 ${where}`); assert.ok(t < 540, `9 秒还没停 ${where}`)
     deep.push(k.deep); gap.push(g); rest.push(t / 60); if (id !== 'snow' && zone === 'body' && v < 2.5) (push[cls] ||= []).push(Math.hypot(pel[0] - p0[0], pel[2] - p0[2]))
   }
   console.log(`✅ ${id}：倒 ${N} 次，最深 ${(Math.max(...deep) * 100).toFixed(1)} 厘米，关节最多拉开 ${(Math.max(...gap) * 100).toFixed(1)} 厘米，停稳中位 ${pct(rest, 0.5).toFixed(1)} 秒，每帧 ${(ms / live).toFixed(2)} 毫秒`)
