@@ -16,7 +16,7 @@ export function addPlayer(state, id, name, isBot = false, load = DEFAULT_LOADOUT
     hp: BODY.hp, armor: BODY.armor, alive: false, respawnT: 0, pickT: 0, free: false, invuln: 0,
     load: withKnife(load), cur: load[0] ? 0 : 1, last: 2, gun: load[0] || load[1], mags: withKnife(load).map((g) => WEAPONS[g]?.mag || 0),   // 主武器、副武器、近战；last 是上一次拿的那一格
     mag: WEAPONS[load[0] || load[1]].mag, reloadT: 0, cool: 0, equipT: 0, ads: 0, shot: 0, sinceShot: 9, bloom: 0, recP: 0, recY: 0, holdP: 0, holdY: 0, trig: false, want: 0, burst: 0,
-    jumpHeld: false, stepD: 0, killer: null, swing: null, slash: 0, slashT: 0, slashB: 0,      // swing：正在挥的一刀 { k 0 轻 1 重, i 连击第几下, n 编号, t 过了多久, hit 刀到了没有 }
+    jumpHeld: false, stepD: 0, killer: null, altT: 0, swing: null, slash: 0, slashT: 0, slashB: 0,      // swing：正在挥的一刀 { k 0 轻 1 重, i 连击第几下, n 编号, t 过了多久, hit 刀到了没有 }
     run: 0, low: 0, dash: RUN.dashT, slide: 0, lie: 0, slideCd: 0, duckHeld: false, leap: false, climb: null,      // run：0 走 1 奔跑 2 冲刺；low：枪放低了多少
     spin: 0, rev: 0, heat: 0, over: 0, hot: null, work: false,      // 机枪：spin 开转了多少，rev 射速升了多少，heat 热量，over 过热还要停几秒，hot 热量属于哪把枪；work：打完一发还没上膛
     kills: 0, deaths: 0, streak: 0, best: 0, shots: 0, hits: 0, heads: 0, lastSeq: 0,
@@ -97,7 +97,7 @@ export function createSim(world, state) {
     refill(p)
   }
   function refill(p) { p.mags = p.load.map((g) => (g ? WEAPONS[g].mag : 0)); p.mag = p.mags[p.cur] || 0 }      // 5v5 里可能没有主武器
-  function draw(p) { p.gun = gunAt(p, p.cur); p.mag = p.mags[p.cur] || 0; p.equipT = gunOf(p).equip; p.reloadT = 0; p.cool = 0; p.want = 0; p.burst = 0; p.shot = 0; p.bloom = 0; p.ads = 0; p.swing = null; p.slash = p.slashT = p.spin = p.rev = 0; p.work = false }
+  function draw(p) { p.gun = gunAt(p, p.cur); p.mag = p.mags[p.cur] || 0; p.equipT = gunOf(p).equip; p.reloadT = 0; p.cool = 0; p.want = p.altT = 0; p.burst = 0; p.shot = 0; p.bloom = 0; p.ads = 0; p.swing = null; p.slash = p.slashT = p.spin = p.rev = 0; p.work = false }
   /* 换到第 k 格。fresh：这一格刚换了东西，即使手里就是它也要重新拿出来 */
   function hold(p, k, fresh = false) { if (k === p.cur && !fresh) return; if (p.cur < 2 && k !== p.cur) p.mags[p.cur] = p.mag; if (k !== p.cur) p.last = p.cur; p.cur = k; draw(p) }
   /* 换枪 / 重选武器：死斗里随时可以 */
@@ -228,7 +228,7 @@ export function createSim(world, state) {
     }
 
     // 奔跑：按着前进才行；开火、开镜、下蹲都会打断
-    const speed = Math.hypot(vel[0], vel[2]), busy = b & (BTN.FIRE | BTN.ADS) || p.want > 0 || p.burst > 0 || p.sinceShot < RUN.again
+    const speed = Math.hypot(vel[0], vel[2]), busy = b & (BTN.FIRE | BTN.ADS) || p.want > 0 || p.altT > 0 || p.burst > 0 || p.sinceShot < RUN.again
     const can = b & BTN.SPRINT && f > 0 && !busy && !p.slide && !(duck && p.ground) && !(b & BTN.WALK)
     if (!can) p.run = 0
     else if (b & BTN.DASH && p.dash > 0 && !p.reloadT && (p.run === 2 || p.dash > 0.6)) p.run = 2
@@ -325,7 +325,7 @@ export function createSim(world, state) {
   /* 手里不是枪：只管举起来的时间和收回后坐力 */
   function empty(p, b, w, ev) {
     settle(p, ev)
-    p.cool = Math.max(0, p.cool - DT); p.equipT = Math.max(0, p.equipT - DT); p.sinceShot += DT; p.want = p.reloadT = p.burst = p.shot = p.bloom = 0
+    p.cool = Math.max(0, p.cool - DT); p.equipT = Math.max(0, p.equipT - DT); p.sinceShot += DT; p.want = p.altT = p.reloadT = p.burst = p.shot = p.bloom = 0
     const k = Math.exp(-w.recoilRecover * DT), up = p.climb ? 1 : p.run ? p.run : 0; p.recP *= k; p.recY *= k; p.trig = !!(b & BTN.FIRE); p.low = approach(p.low, up, DT / 0.16); p.ads = approach(p.ads, 0, DT / 0.15)
   }
 
@@ -374,12 +374,14 @@ export function createSim(world, state) {
     }
     if (p.sinceShot > gap * 1.2) p.bloom = approach(p.bloom, 0, w.bloomRecover * DT)          // 连射途中不回稳，停下来才收
     const fire = !!(b & BTN.FIRE), edge = fire && !p.trig, auto = w.mode === 'auto'
-    p.trig = fire
+    const alt = b & BTN.ADS, tap = !!w.alt && !!alt && !(p.slashB & BTN.ADS); p.slashB = b & (BTN.FIRE | BTN.ADS)
+    p.trig = fire; p.altT = Math.max(0, p.altT - DT)
     if (edge) p.want = Math.max(AIM.buffer, DT * 1.5)
+    if (tap) p.altT = Math.max(AIM.buffer, DT * 1.5)
     // 奔跑、攀爬时枪是放低的，要先抬起来；抬枪途中按下的开火会记着
     const up = p.climb ? 1 : p.run ? p.run : 0, raise = RUN.raise[w.cls]
     p.low = up > p.low ? approach(p.low, up, DT / 0.16) : approach(p.low, up, DT / (p.low > 1 ? RUN.raiseDash : raise))
-    if (p.low > 0.05 && p.want > 0) p.want = Math.max(p.want, DT * 1.5)
+    if (p.low > 0.05) { if (p.want > 0) p.want = Math.max(p.want, DT * 1.5); if (p.altT > 0) p.altT = Math.max(p.altT, DT * 1.5) }
     if (p.reloadT > 0) {
       const was = p.reloadT; p.reloadT -= DT
       if (w.shell) {                                       // 逐发装填：随时可以打断开枪
@@ -393,9 +395,9 @@ export function createSim(world, state) {
     }
     const reloading = p.reloadT > (w.shell ? 0 : w.reload - w.reloadCommit), cycling = w.unscope && p.sinceShot > w.unscope && p.cool > w.adsTime + DT * 2   // 每打一发都要退镜上膛；按着开镜键的话，能开下一枪时镜已经开全
     if (p.work && p.sinceShot >= w.work[0]) { p.work = false; if (!p.reloadT) ev.push({ t: 'bolt', id: p.id }) }
-    p.ads = approach(p.ads, b & BTN.ADS && !p.reloadT && !p.equipT && !cycling && p.low < 0.5 ? 1 : 0, DT / (cycling ? Math.min(0.15, w.adsTime) : w.adsTime))
-    if ((b & BTN.RELOAD || (p.mag === 0 && (edge || p.sinceShot > Math.max(0.25, w.interval * 0.9)))) && !p.reloadT && !p.equipT && !p.climb && p.mag < w.mag) {
-      if (p.mag === 0 && edge) ev.push({ t: 'dry', id: p.id })
+    p.ads = approach(p.ads, b & BTN.ADS && !w.alt && !p.reloadT && !p.equipT && !cycling && p.low < 0.5 ? 1 : 0, DT / (cycling ? Math.min(0.15, w.adsTime) : w.adsTime))
+    if ((b & BTN.RELOAD || (p.mag === 0 && (edge || tap || p.sinceShot > Math.max(0.25, w.interval * 0.9)))) && !p.reloadT && !p.equipT && !p.climb && p.mag < w.mag) {
+      if (p.mag === 0 && (edge || tap)) ev.push({ t: 'dry', id: p.id })
       p.burst = p.spin = p.rev = 0; p.reloadT = w.shell ? w.shell.start + w.shell.each : w.reload; ev.push({ t: 'reload', id: p.id, empty: p.mag === 0 })
       return
     }
@@ -407,29 +409,31 @@ export function createSim(world, state) {
       if (p.spin < 1 || p.over) return
     }
     if (w.burst && p.ads > 0.5 && !p.burst && p.want && p.cool <= 0 && p.mag > 0) p.burst = w.burst.n                    // 开镜三连发
-    const go = p.burst > 0 || (w.burst && p.ads > 0.5 ? false : auto ? fire : p.want > 0)
+    const both = p.altT > 0      // 瞄准键的三连发
+    const go = both || p.burst > 0 || (w.burst && p.ads > 0.5 ? false : auto ? fire : p.want > 0)
     if (!go || p.low > 0.05 || p.cool > 0 || p.equipT > 0 || reloading || p.mag <= 0) return
-    p.reloadT = 0; p.invuln = 0; p.want = 0
-    shoot(p, w, c, ev)
+    p.reloadT = 0; p.invuln = 0; p.want = p.altT = 0
+    shoot(p, w, c, ev, both)
     if (p.burst > 0 && --p.burst === 0) p.cool += w.burst.gap
   }
 
-  function shoot(p, w, c, ev) {
-    p.mag--; p.cool += w.interval / pace(p, w); p.shots++; p.work = !!w.work && p.mag > 0
+  function shoot(p, w, c, ev, both = false) {
+    const n = both ? Math.min(w.alt.n, p.mag) : w.pellets
+    p.mag -= both ? n : 1; p.cool += both ? w.alt.every : w.interval / pace(p, w); p.shots++; p.work = !!w.work && p.mag > 0
     if (w.heat && (p.heat = Math.min(1, p.heat + w.heat.shot)) >= 1) { p.over = w.heat.lock; p.spin = p.rev = 0; ev.push({ t: 'overheat', id: p.id }) }
-    const cone = spreadDeg(p) * RAD, yaw = p.yaw + p.recY * RAD, pitch = p.pitch + p.recP * RAD
+    const cone = (spreadDeg(p) + (both ? w.alt.spread : 0)) * RAD, yaw = p.yaw + p.recY * RAD, pitch = p.pitch + p.recP * RAD
     const o = [p.pos[0], p.pos[1] + eyeHeight(p), p.pos[2]]
     const f = dirFrom(yaw, pitch), rt = [Math.cos(yaw), 0, -Math.sin(yaw)]
     const up = [rt[1] * f[2] - rt[2] * f[1], rt[2] * f[0] - rt[0] * f[2], rt[0] * f[1] - rt[1] * f[0]]
     // 联机时 c.back 是客户端看到的画面落后服务器几个 tick，本地对局恒为 0
     const back = clamp(c.back | 0, 0, history.length - 1), past = back ? history[history.length - 1 - back] : null
     const rays = [], sum = new Map()
-    for (let i = 0; i < w.pellets; i++) {
+    for (let i = 0; i < n; i++) {
       // 霰弹按圈均匀铺开再加扰动，避免全部扎堆；单发枪偏向中心
-      const a = (w.pellets > 1 ? Math.sqrt((i + rand(state)) / w.pellets) : Math.sqrt(rand(state))) * cone, th = w.pellets > 1 ? i * 2.39996 + rand(state) * 1.2 : rand(state) * Math.PI * 2
+      const a = (n > 1 ? Math.sqrt((i + rand(state)) / n) : Math.sqrt(rand(state))) * cone, th = n > 1 ? i * 2.39996 + rand(state) * 1.2 : rand(state) * Math.PI * 2
       const sx = Math.cos(th) * Math.tan(a), sy = Math.sin(th) * Math.tan(a)
       const d = [f[0] + rt[0] * sx + up[0] * sy, f[1] + rt[1] * sx + up[1] * sy, f[2] + rt[2] * sx + up[2] * sy]
-      const n = Math.hypot(...d); d[0] /= n; d[1] /= n; d[2] /= n
+      const l = Math.hypot(...d); d[0] /= l; d[1] /= l; d[2] /= l
       const wall = world.raycast(o, d, w.range)
       let t = wall.t, hit = null, zone = null
       for (const q of state.players) {
@@ -446,8 +450,8 @@ export function createSim(world, state) {
         sum.set(hit, s)
       }
     }
-    ev.push({ t: 'shot', id: p.id, gun: w.id, from: o, i: p.shot, ...rays[0], more: rays.length > 1 ? rays.slice(1) : undefined })
-    const k = lerp(1, w.recoilAds, p.ads) * lerp(1, AIM.recoilCrouch, p.crouch), [rp, ry] = w.pattern[Math.min(p.shot, w.pattern.length - 1)]
+    ev.push({ t: 'shot', id: p.id, gun: w.id, from: o, i: p.shot, ...rays[0], more: rays.length > 1 ? rays.slice(1) : undefined, both: both || undefined })
+    const k = lerp(1, w.recoilAds, p.ads) * lerp(1, AIM.recoilCrouch, p.crouch) * (both ? w.alt.kick : 1), [rp, ry] = w.pattern[Math.min(p.shot, w.pattern.length - 1)]
     p.recP += rp * k; p.recY += ry * k; p.shot++; p.sinceShot = 0
     p.bloom = w.bloom < 0 ? Math.max(-w.bloomMax, p.bloom + w.bloom) : Math.min(w.bloomMax, p.bloom + w.bloom)
     if (sum.size) { p.hits++; if ([...sum.values()].some((s) => s.zone === 'head')) p.heads++ }

@@ -38,7 +38,7 @@ export const crowdOf = (n, r) => { const base = ['normal', 'hard', 'easy', 'norm
 const HABIT = { easy: { shift: 0.35, info: 0.4, jiggle: 0.05, look: 0.2 }, normal: { shift: 0.35, info: 0.22, jiggle: 0.2, look: 0.23 }, hard: { shift: 0.25, info: 0.14, jiggle: 0.4, look: 0.21 }, elite: { shift: 0.24, info: 0.12, jiggle: 0.44, look: 0.2 } }
 const DUG = ['hold', 'post', 'stay', 'save']
 /* 每类枪的舒适距离：远了就靠近，近了就拉开 */
-const SIDE = ['p9', 'p9', 'p9', 'r44', 'r44', 'm8', 'e50']
+const SIDE = ['k9', 'k9', 'p9', 'r44', 'r44', 'm8', 'p9']
 const REACH = { shotgun: [0, 6], smg: [2, 14], rifle: [4, 40], heavy: [5, 32], sniper: [10, 90], sidearm: [2, 16], melee: [0, 1.5], item: [0, 99] }
 
 /* 给每张地图挑一批落脚点，量好各自的视野、居高临下的程度和暴露程度，所有敌人共用 */
@@ -248,13 +248,14 @@ export function createBot(sim, nav, id, level = 'normal', seed = 99, brain = nul
       if (burst <= 0) { burst = Math.round(R(...L.burst) * (panic ? 3 : dist < 7 ? 2 : dist > 25 ? 0.6 : 1)); held = p.mag }
       if (fast && dist > 4 && stopping && !panic && w.cls !== 'shotgun') b |= brake(p)                                                   // 急停后再开枪
       else if (w.mode === 'auto' && !(w.burst && p.ads > 0)) { b |= BTN.FIRE; if (held - p.mag >= burst) { burst = 0; pause = R(...L.rest); if (rand(r) < 0.5) aimHead = rand(r) < L.head } }
+      else if (tap <= 0 && w.alt && dist < 3 + 3 * L.comp && p.mag >= w.alt.n) { b |= BTN.ADS; tap = w.alt.every * R(1.05, 1.6 - L.comp * 0.4) }      // 贴脸了用三连发
       else if (tap <= 0) { b |= BTN.FIRE; tap = w.burst ? R(0.3, 0.55 - L.comp * 0.15) : Math.max(w.interval, 0.1) * (w.mode === 'semi' ? R(1.05, 1.7 - L.comp * 0.5) : 1) }
       if (lean && !stopping) b |= BTN.FWD
     } else if (dist > rMax && !hide) b |= BTN.FWD | (side > 0 ? BTN.RIGHT : side < 0 ? BTN.LEFT : 0)
     else if (dist < rMin) b |= BTN.BACK
     else b |= (side > 0 ? BTN.RIGHT : side < 0 ? BTN.LEFT : 0) | (lean ? BTN.FWD : 0)
     if (w.cls === 'shotgun' && dist > 5) b = (b & ~BTN.BACK) | BTN.FWD
-    if (w.scope ? dist > 4 : dist > lerp(6 + self.ads * 12, 11, L.comp) && !(panic && dist < 20)) b |= BTN.ADS
+    if (w.alt) { /* 没有机瞄，瞄准键是三连发 */ } else if (w.scope ? dist > 4 : dist > lerp(6 + self.ads * 12, 11, L.comp) && !(panic && dist < 20)) b |= BTN.ADS
     if (duck && burst > 0 && dist > 6) b |= BTN.CROUCH
     if (p.mag === 0 && !w.shell && w.slot === 0 && p.load[1] && dist < 12 && L.comp > 0.4) slot = 1                                          // 打空就切手枪
     // 刀：摸到背后时有人会掏刀，贴脸又打空了也会；被发现就换回枪

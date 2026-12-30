@@ -42,7 +42,7 @@ export class Shop {
       E.wall.innerHTML = COLS.map((c, i) => `<section class="c${i}">${c.map(guns).join('')}</section>`).join('') + `<section class="c4"><h3>${b('armor')}</h3>${armor}</section>`; this._hot(true)
     })
     this._set('mates', [mates.map((p) => [p.money, p.load, p.armor, p.ask, p.ask && me.money >= PRICE[p.ask]]), lang].join('|'), () => {
-      E.foot.innerHTML = mates.map((p) => `<div class="mate${p.ask ? ' wants' : ''}"><b>${esc(p.name)}</b><small>${cash(p.money)}</small><p>${this.o.gun(p.load[0] || p.load[1] || 'p9')}<i class="plate${p.armor ? '' : ' no'}">${this.o.plate[p.armor > ARMOR.light ? 'heavy' : 'light']}</i></p>${p.ask ? `<button data-do="shop:give.${p.id}.${p.ask}" class="${me.money >= PRICE[p.ask] ? '' : 'poor'}">${b('buyFor', { n: WEAPONS[p.ask]?.name || b(p.ask) })}<span>${cash(PRICE[p.ask])}</span></button>` : ''}</div>`).join('') + `<p class="help">${touchy() ? b('shopTipT') : `<span><kbd>${b('rmb')}</kbd>${b('refund')}</span><span>${this.o.key('use')}${b('askTip')}</span>`}</p>`
+      E.foot.innerHTML = mates.map((p) => `<div class="mate${p.ask ? ' wants' : ''}"><b>${esc(p.name)}</b><small>${cash(p.money)}</small><p>${this.o.gun(p.load[0] || p.load[1] || 'k9')}<i class="plate${p.armor ? '' : ' no'}">${this.o.plate[p.armor > ARMOR.light ? 'heavy' : 'light']}</i></p>${p.ask ? `<button data-do="shop:give.${p.id}.${p.ask}" class="${me.money >= PRICE[p.ask] ? '' : 'poor'}">${b('buyFor', { n: WEAPONS[p.ask]?.name || b(p.ask) })}<span>${cash(PRICE[p.ask])}</span></button>` : ''}</div>`).join('') + `<p class="help">${touchy() ? b('shopTipT') : `<span><kbd>${b('rmb')}</kbd>${b('refund')}</span><span>${this.o.key('use')}${b('askTip')}</span>`}</p>`
     })
     this._detail(me)
   }

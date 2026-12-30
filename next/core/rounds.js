@@ -13,7 +13,7 @@ export const RULES = {
   reach: 1.5, grab: 1.6, blast: [9, 24],                                              // 拆弹、捡东西的距离；爆炸在 9 米内必死，24 米外没事
 }
 export const PRICE = {
-  p9: 0, s2: 300, f18: 450, m8: 500, e50: 700, r44: 800,
+  k9: 0, s2: 300, f18: 450, p9: 500, m8: 500, r44: 800,
   m11: 1100, u45: 1300, s9: 1600, p90: 2350, g12: 850, a12: 1850,
   b5: 2050, f7: 2050, d8: 2250, nx4: 2900, kv7: 2900, g5: 3100,
   l7: 950, m91: 2400, x50: 4700, s20: 5000, h2: 1600, h6: 3200, light: 400, heavy: 1000,
@@ -21,7 +21,7 @@ export const PRICE = {
 export const ARMOR = { light: 25, heavy: 50 }
 /* 快捷消息有哪些 */
 export const SAY = ['go', 'a', 'b', 'follow', 'hold', 'back', 'help', 'wait', 'enemy', 'quiet', 'bag', 'gun', 'save', 'free', 'nice', 'thanks', 'sorry', 'yes', 'no']
-export const NAKED = [null, 'p9']
+export const NAKED = [null, 'k9']
 /* 这回合输了、又什么都没留下，下回合至少有多少钱 */
 export const nextMin = (state, p) => Math.min(RULES.cap, p.money + RULES.loss[Math.min(state.rd.loss[p.team], RULES.loss.length - 1)])
 export const sideOf = (state, team) => (state.rd.atk === team ? 'atk' : 'def')
@@ -43,7 +43,7 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
   const siteAt = (pos) => { for (const k in box) { const b = box[k]; if (pos[0] >= b[0] && pos[0] <= b[2] && pos[2] >= b[1] && pos[2] <= b[3]) return k } return null }
   const near = (p, pos, r) => Math.hypot(p.pos[0] - pos[0], p.pos[2] - pos[2]) < r && Math.abs(p.pos[1] - pos[1]) < 1.3
 
-  function strip(p) { p.load = withKnife(NAKED); p.mags = [0, WEAPONS.p9.mag, 0]; p.armor = 0; p.cur = 1 }
+  function strip(p) { p.load = withKnife(NAKED); p.mags = [0, WEAPONS.k9.mag, 0]; p.armor = 0; p.cur = 1 }
   /* 手里那件没了以后换成什么：主武器、手枪、刀 */
   const best = (p) => (p.load[0] ? 0 : p.load[1] ? 1 : 2), carries = (p) => rd.bomb.st === 'held' && rd.bomb.id === p.id
 

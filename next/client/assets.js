@@ -46,7 +46,7 @@ async function texture(p, { srgb = false, repeat = true, aniso = 1, mip = true }
 }
 
 /* 与地图无关的资源：角色、手臂、枪 */
-export async function loadAssets(q, onProgress, from = base, guns = ['nx4', 'p9']) {
+export async function loadAssets(q, onProgress, from = base, guns = ['nx4', 'k9']) {
   base = from
   if (globalThis.__nxFiles) q.tex = 'hi'
   const track = progress(onProgress), arsenal = new Arsenal(glb, q)

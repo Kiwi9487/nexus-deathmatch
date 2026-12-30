@@ -7,6 +7,7 @@
  * speed、adsMul：拿着它的移动速度、开镜后剩几成，枪越重越慢（机枪、狙击枪、霰弹枪、步枪、冲锋枪、手枪依次变快）。
  * unscope、work：栓动和杠杆枪每打一发要退镜上膛，unscope 是开火后多久开始退镜，work 是上膛动作的起止；按着开镜键的话，上完膛自动开镜。
  * spin：机枪按下开火先开转 up 秒才出子弹，射速从 from 成慢慢升到全速，用 ramp 秒，开着镜从 ads 成起步，松手后 down 秒停下来。
+ * alt：瞄准键不举枪，改成一次打出 n 颗：every 是隔多久能再打，spread 是另加的散布，kick 是后坐力的倍数。按一下打一次。
  * heat：每发加多少热量，到 1 就过热，lock 秒打不出子弹；停火 wait 秒后每秒降 cool；过了 warn 开始变散。 */
 import { MOVE } from './constants.js'
 const base = {
@@ -27,6 +28,10 @@ function pattern(n, { first = 0.42, up = 0.72, peak = 0.86, rise = 9, hold = 0.0
 }
 
 export const WEAPONS = Object.fromEntries([
+  /* 标配：开局就有，不要钱。没有机瞄，瞄准键是三连发：三颗一起出去，散得开，贴脸用 */
+  def({ id: 'k9', name: 'DUTY', cls: 'sidearm', slot: 1, mode: 'semi', mag: 12, interval: 1 / 6.75, dmg: [[0, 78, 26, 22], [30, 66, 22, 18]], speed: 5.85, reload: 1.75, reloadCommit: 1.25, equip: 0.5, adsZoom: 1, adsTime: 0.14,
+    alt: { n: 3, every: 0.45, spread: 1.9, kick: 2.4 },
+    spreadHip: 0.3, spreadAds: 0.3, spreadSlide: 1.0, spreadMove: 1.6, spreadWalk: 0.65, bloom: 0.24, bloomMax: 1.5, bloomRecover: 7, rec: { first: 0.75, up: 0.78, peak: 0.78, hold: 0.45, drift: 0.05, sway: 0.22 }, recoilRecover: 12.5 }),
   def({ id: 'p9', name: 'WREN-9', cls: 'sidearm', slot: 1, mode: 'semi', mag: 15, interval: 1 / 6.75, dmg: [[0, 105, 30, 25], [30, 88, 25, 21]], speed: 5.85, reload: 1.5, reloadCommit: 1.05, equip: 0.45, adsZoom: 1.12, adsTime: 0.14,
     spreadHip: 0.3, spreadAds: 0.12, spreadSlide: 1.0, spreadMove: 1.7, spreadWalk: 0.7, bloom: 0.22, bloomMax: 1.3, bloomRecover: 7, loud: 14, rec: { first: 0.7, up: 0.7, peak: 0.7, hold: 0.4, drift: 0.05, sway: 0.2 }, recoilRecover: 13 }),
   def({ id: 'm8', name: 'RELIC', cls: 'sidearm', slot: 1, mode: 'semi', mag: 8, interval: 1 / 5.5, dmg: [[0, 126, 42, 35], [20, 108, 36, 30]], speed: 5.8, reload: 1.55, reloadCommit: 1.1, equip: 0.42, adsZoom: 1.12, adsTime: 0.14,
@@ -35,8 +40,6 @@ export const WEAPONS = Object.fromEntries([
     spreadHip: 0.5, spreadAds: 0.35, spreadSlide: 0.9, spreadMove: 1.5, spreadWalk: 0.55, spreadAir: 4.5, bloom: 0.15, bloomMax: 2, bloomRecover: 7, rec: { first: 0.5, up: 0.75, peak: 0.85, rise: 8, hold: 0.12, drift: 0.12, sway: 0.7, freq: 0.7 }, recoilRecover: 11 }),
   def({ id: 'r44', name: 'BULWARK .44', cls: 'sidearm', slot: 1, mode: 'semi', mag: 6, interval: 1 / 4, dmg: [[0, 159, 55, 46], [30, 145, 50, 42]], speed: 5.75, reload: 2.25, reloadCommit: 1.7, equip: 0.5, adsZoom: 1.15, adsTime: 0.17,
     spreadHip: 0.25, spreadAds: 0.08, spreadSlide: 2.0, spreadMove: 2.4, spreadWalk: 1, bloom: 0.7, bloomMax: 2.2, bloomRecover: 6, rec: { first: 2.3, up: 2.3, peak: 2.3, hold: 1.8, drift: 0.12, sway: 0.4 }, recoilRecover: 9 }),
-  def({ id: 'e50', name: 'GAVEL', cls: 'sidearm', slot: 1, mode: 'semi', mag: 7, interval: 1 / 3.2, dmg: [[0, 186, 62, 52], [25, 162, 54, 45]], speed: 5.7, reload: 2.1, reloadCommit: 1.5, equip: 0.6, adsZoom: 1.15, adsTime: 0.19,
-    spreadHip: 0.35, spreadAds: 0.08, spreadSlide: 2.4, spreadMove: 3, spreadWalk: 1.2, bloom: 1, bloomMax: 2.8, bloomRecover: 5.5, loud: 34, rec: { first: 3, up: 3, peak: 3, hold: 2.4, drift: -0.18, sway: 0.5 }, recoilRecover: 8 }),
   def({ id: 's2', name: 'TWOFOLD', cls: 'sidearm', slot: 1, mode: 'semi', mag: 2, interval: 1 / 3.3, pellets: 14, dmg: [[0, 28, 14, 12], [6, 18, 9, 8], [10, 10, 5, 4]], range: 40, speed: 5.75, reload: 2, reloadCommit: 1.45, equip: 0.55, adsZoom: 1.08, adsTime: 0.16, reach: [0, 5],
     spreadHip: 3.6, spreadAds: 3.2, spreadSlide: 0.4, spreadMove: 0.7, spreadWalk: 0.2, spreadAir: 2.2, bloom: 0, rec: { first: 4, up: 4, peak: 4, hold: 4, drift: 0.25, sway: 0.4 }, recoilRecover: 6.5 }),
   def({ id: 's9', name: 'MURMUR', cls: 'smg', mag: 30, interval: 1 / 13.33, dmg: [[0, 78, 26, 22], [15, 66, 22, 18], [30, 60, 20, 17]], speed: 5.6, reload: 2.25, reloadCommit: 1.55, equip: 0.5, adsZoom: 1.15, adsTime: 0.16,
@@ -88,7 +91,7 @@ export const WEAPONS = Object.fromEntries([
 export const CLASSES = ['rifle', 'smg', 'shotgun', 'sniper', 'heavy', 'sidearm']
 /* 按种类分组，供选枪界面用：CLASSES 决定先后，没列进去的新种类排在最后 */
 export const byClass = () => [...new Set([...CLASSES, ...Object.values(WEAPONS).filter((w) => w.slot < 2).map((w) => w.cls)])].map((cls) => ({ cls, guns: Object.keys(WEAPONS).filter((k) => WEAPONS[k].cls === cls) })).filter((g) => g.guns.length)
-export const DEFAULT_LOADOUT = ['nx4', 'p9']
+export const DEFAULT_LOADOUT = ['nx4', 'k9']
 export const validLoadout = (l) => Array.isArray(l) && l.length === 2 && WEAPONS[l[0]]?.slot === 0 && WEAPONS[l[1]]?.slot === 1
 /* 手里拿的东西：0 主武器、1 副武器、2 近战、3 炸弹（只在 5v5 里） */
 export const gunAt = (p, i) => (i === 3 ? 'c4' : p.load[i])

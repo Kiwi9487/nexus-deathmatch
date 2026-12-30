@@ -28,6 +28,7 @@ export function loadPrefs() {
     // 以前触屏灵敏度还要乘上鼠标灵敏度：调过的人换算成新刻度，手感不变
     if (d.touchSens && d.touchSens !== 1 && !d.opt?.adsTouch) set('touchSens', d.touchSens * settings.sens * 1.2)
     loadOptions(d.opt); loadBinds(d.binds)
+    if (prefs.loadout[1] === 'e50') prefs.loadout[1] = 'r44'      // GAVEL 已经撤掉，换成同样两枪倒的左轮，主武器照旧
     if (!validLoadout(prefs.loadout)) prefs.loadout = [...DEFAULT_LOADOUT]
     if (!['easy', 'normal', 'hard', 'elite'].includes(prefs.level)) prefs.level = 'normal'
     if (!MAPS[prefs.map]) prefs.map = DEFAULT_MAP
