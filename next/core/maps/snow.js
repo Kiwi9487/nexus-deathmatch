@@ -58,7 +58,7 @@ const tac = {
 
 export default {
   size, colliders, ground, plan, floorAt, zones: zones.map((q) => { const m = [(q.r[0] + q.r[2]) / 2, (q.r[1] + q.r[3]) / 2]; return { ...q, z: q.z === undefined ? floorAt(...m) : typeof q.z === 'number' ? q.z : (q.z.a + q.z.b) / 2, in: !!q.in } }),
-  navY: 7.55, climbY: 6.8, hopY: 8.5, spawnY: 4.9, start: [-53, -1], mode: 'bomb', pose: [90, 10],
+  navY: 7.55, climbY: 6.8, hopY: 8.5, spawnY: 4.9, start: [-53, -1], mode: 'bomb', pose: [14, 78],
   sites: { A: [79.4, 10, 97.4, 28], B: [78.4, 71.4, 96.6, 85.4] }, mark: { A: [87.4, 20.6], B: [86.4, 74.6] },
   teams: { atk: [[8, 48, 0], [8, 51, 0], [11.2, 49.4, 0], [11.2, 52.6, 0], [8, 54, 0]], def: [[118.4, 46.4, 0], [118.4, 49.4, 0], [115.2, 47.8, 0], [115.2, 51, 0], [112.4, 49.4, 0]] },
   bombAt: [13.6, 50.8], buyArea: { atk: [[4, 38, 20, 61]], def: [[84.6, 43.6, 122, 57], [76, 4.6, 114.6, 39], [78, 34, 92, 43.6], [74, 57, 114.8, 91]] },
