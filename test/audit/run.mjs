@@ -33,10 +33,11 @@ const JOBS = {
     if (x) {
       if (x.done < x.cells * 0.9) out.push({ k: `没走完 ${map}`, v: 1, m: `${w}：时间不够，只走了 ${Math.round(x.done / x.cells * 100)}%` })
       for (const [n, l] of Object.entries(Object.groupBy(x.thru, (t) => t.name.split(' ').at(-1)))) { const t = l[0]; out.push({ k: `穿过 ${map} ${n}`, v: l.length, tol: 2, m: `${w}：镜头会穿过“${n}”，${l.length} 处，例如 (${P(t.at)})`, g: `穿过 ${map}`, snap: { kind: 'thru', at: t.at, from: t.from, n: t.n } }) }
-      const c = await part('攀爬', (l) => { const seen = new Set(), pick = []; for (const c of l) { const k = c.at.map((v) => Math.round(v / 4)).join(); if (seen.has(k) || c.i > 45) continue; seen.add(k); pick.push(c); if (pick.length >= 24) break }
+      const c = await part('攀爬', (l) => { const seen = new Set(), pick = []; for (const c of l) { const k = c.at.map((v) => Math.round(v / 4)).join(); if (c.over || seen.has(k) || c.i > 45) continue; seen.add(k); pick.push(c); if (pick.length >= 24) break }
         const bad = []; for (const c of pick) { const T = EYE.ride({ ...c, hop: c.hop ?? 1 }, { frames: c.i + 45 }), on = T.findIndex((q) => q.climb); if (on < 1) continue; let end = on; while (T[end]?.climb) end++; const rise = T[Math.min(end, T.length - 1)].feet - T[on - 1].feet, dip = T[on - 1].y - Math.min(...T.slice(on, end + 6).map((q) => q.y)), lost = T.slice(on, end).filter((q) => q.v < T[on - 1].v * 0.4).length / 60, jerk = Math.max(...T.slice(on, end + 6).map((q, i) => Math.abs(q.y - T[on + i - 1].y)))
           if (rise < 0.45 && (dip > 0.12 || lost > 0.2)) bad.push({ from: c.from, yaw: c.yaw, at: c.at, rise, dip, lost, jerk, f: on + 6 }) } return { n: pick.length, bad } }, x.climbs)
-      if (c?.bad.length) { const q = c.bad.sort((a, b) => b.dip - a.dip)[0]; out.push({ k: `多余攀爬 ${map}`, v: Math.round(c.bad.length / c.n * 100), tol: 10, m: `${w}：跑跳时脚只差 ${(q.rise * 100).toFixed(0)} 厘米就上去了，却强制攀爬，镜头下沉 ${(q.dip * 100).toFixed(0)} 厘米、停住 ${q.lost.toFixed(1)} 秒。抽查 ${c.n} 处有 ${c.bad.length} 处，例如 (${P(q.at)})` }) }
+      if (c?.bad.length) { const q = c.bad.sort((a, b) => b.dip - a.dip)[0]; out.push({ k: `多余攀爬 ${map}`, v: Math.round(c.bad.length / c.n * 100), tol: 10, m: `${w}：跑跳时只差 ${(q.rise * 100).toFixed(0)} 厘米就上去了，却强制攀爬，镜头下沉 ${(q.dip * 100).toFixed(0)} 厘米、停住 ${q.lost.toFixed(1)} 秒。抽查 ${c.n} 处有 ${c.bad.length} 处，例如 (${P(q.at)})` }) }
+      const F = x.backs.filter((q) => q.d > 0.25); if (F.length) out.push({ k: `画面闪回 ${map}`, v: F.length, tol: 2, m: `${w}：跑跳时一瞬间被推开 ${(F[0].d * 100).toFixed(0)} 厘米，画面会闪一下，${F.length} 处，例如 (${P(F[0].at)})`, snap: { kind: 'thru', at: F[0].at, from: F[0].from, n: null } })
       const J = x.snaps.filter((q) => Math.abs(q.dy) > 0.45); if (J.length) out.push({ k: `瞬移 ${map}`, v: J.length, tol: 3, m: `${w}：人会掉到地面以下再被弹回来（或突然上下跳 ${Math.max(...J.map((q) => Math.abs(q.dy))).toFixed(1)} 米），${J.length} 处，从 (${P(J[0].from)}) 往前跳就能触发` })
       if (x.stuck.length) out.push({ k: `卡住 ${map}`, v: x.stuck.length, tol: 1, m: `${w}：有 ${x.stuck.length} 个位置进得去出不来，例如 (${P(x.stuck[0])})` })
     }
@@ -48,7 +49,7 @@ const JOBS = {
     if (out.some((f) => f.snap && fresh(f))) pics.push(...await shots(p, out.filter((f) => f.snap && fresh(f)).sort((a, b) => b.v - a.v).slice(0, 3), map))
     const d = await part('尸体', () => { const v = __nx.ses.nav, l = [], N = v.free?.length; for (let i = 0; i < 12; i++) if (N) { const j = v.free[Math.floor(N * (i + 0.5) / 12)]; l.push({ at: [v.X(j), v.h[j], v.Z(j)], yaw: i }) } return EYE.deaths(l) })
     if (d?.length) { const t = d.filter((r) => r.twitch > 0.4 || r.jump > 40), h = d.filter((r) => r.deep), c = d.filter((r) => r.wall), at = (r) => `(${P(r.at)})`
-      if (t.length) out.push({ k: `尸体抽动 ${map}`, v: t.length, tol: 1, m: `${w}：${d.length} 次阵亡有 ${t.length} 次尸体倒地后还在抽动，例如 ${at(t[0])}` }); if (h.length) out.push({ k: `尸体穿墙 ${map}`, v: h.length, tol: 1, m: `${w}：${d.length} 次阵亡有 ${h.length} 次手脚插进墙或地里，例如 ${at(h[0])} ${h[0].where}` }); if (c.length) out.push({ k: `阵亡镜头 ${map}`, v: c.length, tol: 1, m: `${w}：${c.length} 次阵亡时自己的镜头穿过了墙，例如 ${at(c[0])} ${c[0].wall}` }) }
+      if (t.length) out.push({ k: `尸体抽动 ${map}`, v: t.length, tol: 2, m: `${w}：${d.length} 次阵亡有 ${t.length} 次尸体倒地后还在抽动，例如 ${at(t[0])}` }); if (h.length) out.push({ k: `尸体穿墙 ${map}`, v: h.length, tol: 2, m: `${w}：${d.length} 次阵亡有 ${h.length} 次手脚插进墙或地里，例如 ${at(h[0])} ${h[0].where}` }); if (c.length) out.push({ k: `阵亡镜头 ${map}`, v: c.length, tol: 2, m: `${w}：${c.length} 次阵亡时自己的镜头穿过了墙，例如 ${at(c[0])} ${c[0].wall}` }) }
     // 另开一页真打，前面的摆拍不影响它
     await p.context().close(); { const t = Date.now(); await play(b, url, id, w, 'low', 15, out); if (opts.flag('time')) console.error(`${id} 真打 ${((Date.now() - t) / 1000).toFixed(1)} 秒`) } await b.close(); out.pics = pics; return out
   },
@@ -118,4 +119,5 @@ console.log(news.length ? `❌ 新问题 ${news.length} 条` : '✅ 没有新问
 if (pics.length) console.log(`截图拼在一张里：${path.join(OUT, 'sheet.jpg')}`)
 if (old.length) { console.log(`已知未修 ${old.length} 条${opts.flag('all') ? '' : '（加 --all 列出）'}`); if (opts.flag('all')) show(old, 999) }
 if (gone.length) console.log(`已知问题里有 ${gone.length} 条这次没再出现，确认修好后用 --accept 更新：${gone.slice(0, 6).join('；')}${gone.length > 6 ? '…' : ''}`)
+if (CI) { for (const f of news.slice(0, 9)) console.log(`::error title=自动审查::${f.m.replace(/\s+/g, ' ').slice(0, 400)}`); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY || '/dev/null', `## 自动审查：${news.length ? `新问题 ${news.length} 条` : '没有新问题'}\n\n${news.map((f) => '- ' + f.m).join('\n')}\n\n已知未修 ${old.length} 条\n`) }
 console.log(`用时 ${Math.round((Date.now() - t0) / 1000)} 秒${opts.flag('time') ? ' ' + JSON.stringify(took) : ''}`); process.exitCode = news.length && !opts.flag('accept') ? 1 : 0

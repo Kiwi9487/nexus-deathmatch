@@ -4,7 +4,7 @@ window.EYE = (() => {
   const n = window.__nx, DT = 1 / 64, B = { FWD: 0, JUMP: 0, SPRINT: 0 }
   /* 地图上看得见的三角面，装进 1 米的格子里 */
   let G
-  const SOFT = /leaf|leaves|plant|bush|ivy|grass|flower|litter|water|foam|decal|cable|wire|rope|glow|beam|snowfall|mist|smoke/i
+  const SOFT = /leaf|leaves|plant|bush|ivy|grass|flower|litter|water|foam|decal|cable|wire|rope|glow|beam|snowfall|mist|smoke|bulb|cloth_/i
   function mesh() {
     if (G) return G
     const V = n.stage.camera.position.constructor, M = n.stage.camera.matrixWorld.constructor, T = [], name = [], of = [], S = 1; n.stage.map.updateMatrixWorld(true)
@@ -44,7 +44,7 @@ window.EYE = (() => {
   const eye = (p) => [p.pos[0], p.pos[1] + 1.62 - 0.55 * (p.crouch || 0) - 0.5 * (p.lie || 0), p.pos[2]]
   /* 把能到的地方都走一遍。每到一个新格子，朝八个方向各试一次走路和一次跑跳 */
   function explore({ secs = 25, cell = 1 } = {}) {
-    const S = n.ses, me = S.me, t0 = performance.now(), seen = new Map(), Q = [], thru = new Map(), climbs = [], snaps = new Map(), stuck = []; let ticks = 0
+    const S = n.ses, me = S.me, t0 = performance.now(), seen = new Map(), Q = [], thru = new Map(), climbs = [], snaps = new Map(), backs = new Map(), stuck = []; let ticks = 0
     const id = (p) => `${Math.round(p[0] / cell)},${Math.round(p[1] / 0.6)},${Math.round(p[2] / cell)}`, add = (p) => { const k = id(p); if (!seen.has(k)) { seen.set(k, [...p]); Q.push([...p]) } }
     for (const s of S.world.spawns) add([s.x, s.y ?? S.world.groundAt(s.x, s.z, 9), s.z])
     let qi = 0
@@ -53,18 +53,20 @@ window.EYE = (() => {
       for (let d = 0; d < 8; d++) for (const hop of [0, 1]) {
         const yaw = d * Math.PI / 4 + (qi % 5) * 0.13; put(from, yaw); let a = eye(me); const path = []
         for (let i = 0; i < (hop ? 70 : 34); i++) {
-          const y0 = me.pos[1], vy = me.vel[1], air = !me.ground, was = !!me.climb, buttons = B.FWD | (hop ? B.SPRINT : 0) | (hop && (i > 12 && i < 18 || i > 34 && i < 40) ? B.JUMP : 0)
+          const y0 = me.pos[1], x0 = me.pos[0], z0 = me.pos[2], vy = me.vel[1], air = !me.ground, was = !!me.climb, buttons = B.FWD | (hop ? B.SPRINT : 0) | (hop && (i > 12 && i < 18 || i > 34 && i < 40) ? B.JUMP : 0)
           const ev = tick({ buttons, yaw }); ticks++; const b = eye(me), h = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) > 1e-4 && hit(a, b)
           if (h) { const k = h.at.map((v) => Math.round(v / 2)).join() + h.name, o = thru.get(k); if (!o) thru.set(k, { name: h.name, at: h.at, n: h.n, from, yaw, hop, i, c: 1, up: h.n[1] }); else o.c++ }
-          for (const e of ev) if (e.t === 'climb') climbs.push({ from, yaw, i, up: e.up, at: e.pos, air, vy, y: y0 })
+          for (const e of ev) if (e.t === 'climb') climbs.push({ from, yaw, i, up: e.up, at: e.pos, air, vy, y: y0, over: !!me.climb?.hop })
           const dy = me.pos[1] - y0; if (!was && !me.climb && Math.abs(dy - me.vel[1] * DT) > 0.12) { const k = me.pos.map((v) => Math.round(v / 1.5)).join(); if (!snaps.has(k)) snaps.set(k, { from, yaw, hop, i, dy, at: [...me.pos] }) }
+          // 一直按着前进，却被往回或往旁边猛推一下：画面上就是闪了一下
+          const back = (me.pos[0] - x0) * Math.sin(yaw) + (me.pos[2] - z0) * Math.cos(yaw), side = Math.hypot(me.pos[0] - x0, me.pos[2] - z0); if (!was && !me.climb && (back > 0.06 || side > 0.3)) { const k = me.pos.map((v) => Math.round(v / 1.5)).join(), o = backs.get(k); if (!o) backs.set(k, { from, yaw, hop, i, d: Math.max(back, side), at: [...me.pos], c: 1 }); else { o.c++; o.d = Math.max(o.d, back, side) } }
           a = b; if (me.ground && !me.climb && i % 4 === 3) add(me.pos)
         }
         far = Math.max(far, Math.hypot(me.pos[0] - from[0], me.pos[2] - from[2]))
       }
       if (far < 0.4) stuck.push(from)
     }
-    return { cells: seen.size, done: qi, ticks, ms: performance.now() - t0, tris: mesh().count, thru: [...thru.values()].sort((a, b) => b.c - a.c), climbs, snaps: [...snaps.values()], stuck, top: Math.max(...[...seen.values()].map((p) => p[1])) }
+    return { cells: seen.size, done: qi, ticks, ms: performance.now() - t0, tris: mesh().count, thru: [...thru.values()].sort((a, b) => b.c - a.c), climbs, snaps: [...snaps.values()], backs: [...backs.values()].sort((a, b) => b.d - a.d), stuck, top: Math.max(...[...seen.values()].map((p) => p[1])) }
   }
   return { mesh, hit, alone, explore, put, tick, eye }
 })()

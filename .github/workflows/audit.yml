@@ -1,0 +1,33 @@
+# 自动审查：每次提 PR 或更新 main，自动玩一遍、看一遍。只报告，不挡上线（deploy.yml 不等它）
+name: 自动审查
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Windows 那台只查显卡接口：着色器在 Windows 上会被翻译成 D3D11，有些错只在那里出现
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm i --no-save playwright-core@1.49
+      - run: npm run audit -- --time
