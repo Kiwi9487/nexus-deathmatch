@@ -181,7 +181,7 @@ window.indexOf = (side, pose, S, goal, x0) => {
 window.holdGrip = (id, base, S, M, n) => {
   const L = vm.L, inv = vm.gun.matrixWorld.clone().invert(), b = new THREE.Box3().setFromObject(vm.parts.trigger || vm.parts.body).applyMatrix4(inv), c = b.getCenter(V3()), gy = c.y + (L.pistol ? 0.004 : 0.008), SB = S.filter((s) => s.k !== 'mag')
   // 握把前沿、后沿在哪：在扳机护圈下面，从扳机往后找，进到实心里再出来
-  const y1 = c.y - 0.045; let z0 = c.z; while (z0 < c.z + 0.11 && depth(S, _o.set(0, y1, z0), _u) < 1) z0 += 0.001; let back = z0; while (back < z0 + 0.062 && depth(S, _o.set(0, y1, back), _u) > 0) back += 0.001; back -= 0.014
+  const y1 = c.y - 0.045; let z0 = c.z, back; for (let k = 0; k < 3; k++) { while (z0 < c.z + 0.12 && depth(SB, _o.set(0, y1, z0), _u) < 1) z0 += 0.001; back = z0; while (back < z0 + 0.062 && depth(SB, _o.set(0, y1, back), _u) > 0) back += 0.001; if (back - z0 > 0.018) break; z0 = back + 0.001 } back -= 0.014      // 护圈那一条很细，跳过去才是握把
   const at = () => leftOf(S, gy + 0.004, back - 0.034); let best = null
   for (const [yaw, dx, dy] of [[0.30, 0.012, 0], [0.50, 0.002, 0], [0.45, 0.004, -0.014], [0.20, 0.018, -0.006]]) {
     const f = V3(Math.sin(yaw), -0.28, -Math.cos(yaw)).normalize(), nn = V3(-Math.cos(yaw), 0.05, -Math.sin(yaw)), g = grasp('r', { seed: { ...base, p: [dx, gy - 0.004 + dy, back + 0.056], f: f.toArray(), n: nn.toArray() }, S, Ms: [M], trig: base.fingers[0], n, runs: 1, soft: 1.2, firm: 0.8, reach: [26, 30, 26, 0.4], thumbAt: at })
@@ -214,8 +214,8 @@ window.fitkeys = async (id, n = 160, only = null) => {
   const rh = limb('r', id + ':rh'); I.clip = C; I.id = id
   for (const j of todo) {
     const h = I.seed(vm, j.side, j.key); if (!h.grab || h.on === 'cam') continue
-    const a = R.get(h.when ? (j.t0 + j.t1) / 2 : j.t0), on = h.on && a.X[h.on], S = around(id, a.X), g0 = on ? carry(h, on) : h, Ms = [j.t0, (j.t0 + j.t1) / 2, j.t1].map((t) => R.get(t)).filter((r) => !r.spun).map((r) => (on ? r.M.clone().multiply(r.X[h.on]).multiply(on.clone().invert()) : r.M))
-    const holdR = !C.r || (() => { let k = 0; while (k < C.r.length - 1 && C.r[k + 1][0] <= j.t0) k++; return C.r[k][1] === 'hold' && (C.r[k + 1]?.[1] ?? 'hold') === 'hold' })(); if (j.side === 'l' && holdR) S.push(rh)
+    const a = R.get(h.when ? (j.t0 + j.t1) / 2 : j.t0), on = h.on && a.X[h.on], S = around(id, a.X).filter((s) => !h.free || h.grab[1].includes(s.k)), g0 = on ? carry(h, on) : h, Ms = [j.t0, (j.t0 + j.t1) / 2, j.t1].map((t) => R.get(t)).filter((r) => !r.spun).map((r) => (on ? r.M.clone().multiply(r.X[h.on]).multiply(on.clone().invert()) : r.M))
+    const holdR = !C.r || (() => { let k = 0; while (k < C.r.length - 1 && C.r[k + 1][0] <= j.t0) k++; return C.r[k][1] === 'hold' && (C.r[k + 1]?.[1] ?? 'hold') === 'hold' })(); if (j.side === 'l' && holdR && !h.free) S.push(rh)
     if (h.grab[0] === 'thumb') { const H = hand(j.side), W = wrist(H, h), T = thumbOf(H, W, S.filter((s) => s.k !== 'ham'), h.thumb, 260, V3(...h.grab[1]), null); F[j.side + ':' + j.key] = { thumb: T.a.map((x) => Math.round(x * 1e3) / 1e3) }; log.push(`${j.side}:${j.key} 拇${Math.round(T.c)}`); continue }
     const r = grasp(j.side, { seed: g0, S, want: h.grab[1], kind: h.grab[0], Ms, n, reach: h.reach || [30, 30, 30, 0.6] }), ps = on ? back(r.pose, on) : r.pose, q = (v, d) => v.map((x) => Math.round(x * d) / d)
     F[j.side + ':' + j.key] = { p: q(ps.p, 1e4), f: q(ps.f, 1e3), n: q(ps.n, 1e3), fingers: ps.fingers, thumb: ps.thumb, spread: ps.spread, pole: ps.pole }; log.push(`${j.side}:${j.key} ${r.from}→${r.cost} 拇${r.thumb} ${r.gap}`)
@@ -288,4 +288,16 @@ window.clips = async (id, fps = 15) => {
   const { CLIPS } = await load('inspect-clips'); await setup(id); const T = CLIPS[id].T, rows = [], I = vm.insp; vm.startInspect(); let t = 0
   const n = Math.round(60 / fps); for (let f = 0; t < T + 0.2; f++) { for (let i = 0; i < n; i++) { vm.update(G, { dx: 0, dy: 0 }, st.camera, 1 / 60, t); t += 1 / 60 } vm.gun.updateMatrixWorld(true); const keep = Object.values(vm.parts).map((p) => [p, p.position.clone(), p.quaternion.clone()]), X = I.on && I.clip ? I.tracks(vm, I.t) : {}, r = seen(id, X); for (const [p, a, b] of keep) { p.position.copy(a); p.quaternion.copy(b) } if (r.length) rows.push([+t.toFixed(2), r]) }
   return rows
+}
+/* 反过来算：手在镜头里要这样拿着零件（center 是零件中心在镜头里的位置，f、n 是手指、掌心的朝向），零件的轨道该写多少 */
+window.partTo = async (id, rows) => {
+  const { FIT } = await load('inspect-fit'); await setup(id); const R = record(rows.map((r) => r[0])), I = vm.insp, L = vm.L, J = vm.J, E = 180 / Math.PI, out = []
+  const frame = (f, n) => { const z = V3(...f).normalize(), y = V3(...n); y.addScaledVector(z, -y.dot(z)).normalize(); return new THREE.Matrix4().makeBasis(V3().crossVectors(y, z), y, z) }
+  I.clip = (await load('inspect-clips')).CLIPS[id]; I.id = id
+  for (const [t, part, side, key, at, f, n, d = 0] of rows) {
+    const h = I.seed(vm, side, key), M = R.get(t).M, inv = new THREE.Matrix4().extractRotation(M).invert(), rot = inv.multiply(frame(f, n)).multiply(frame(h.f, h.n).invert()), q = new THREE.Quaternion().setFromRotationMatrix(rot), e = new THREE.Euler().setFromQuaternion(q, 'YXZ')
+    const c = part === 'rnd' ? V3() : part === 'mag' ? V3(0, L.mag.p[1] * 0.75, L.mag.p[2]) : V3(...J[part].c), ax = part === 'rnd' ? V3() : part === 'mag' ? V3(...L.mag.axis).normalize() : part === 'can' ? V3(0, 0, -1) : V3(...(J[part].axis || [0, 1, 0]))
+    const p = V3(...at).applyMatrix4(M.clone().invert()).sub(c).addScaledVector(ax, -d / 100).multiplyScalar(100), k = (x) => Math.round(x * 10) / 10
+    out.push(`[${t}, ${part === 'rnd' ? '' : d + ', '}${[p.x, p.y, p.z].map(k).join(', ')}, ${[e.x, e.y, e.z].map((x) => Math.round(x * E)).join(', ')}]`)
+  } return out.join('\n')
 }

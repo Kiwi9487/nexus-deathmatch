@@ -32,6 +32,12 @@ export function curve(keys, flow = 0) {
   }
 }
 
+/* 拿在手里翻来翻去的东西：位置照曲线走，转动换成四元数再走曲线，怎么翻都不会突然拧一下 */
+const turned = (K) => {
+  let l = null; const f = curve(K.map(([t, x, y, z, a, b, c]) => { const q = Q().setFromEuler(new THREE.Euler(a * RAD, b * RAD, c * RAD, 'YXZ')); if (l && q.dot(l) < 0) q.set(-q.x, -q.y, -q.z, -q.w); l = q; return [t, x, y, z, q.x, q.y, q.z, q.w] }))
+  return (t) => f(t)
+}
+
 /* 绕一条轴转 */
 const about = (axis, a, c) => { const q = Q().setFromAxisAngle(axis, a); return M4().compose(V(...c).sub(V(...c).applyQuaternion(q)), q, V(1, 1, 1)) }
 /* 拿在手里的零件：先沿 axis 抽出 d，再平移、绕自身中心 c 转（厘米、度） */
@@ -55,11 +61,11 @@ const MOVE = {
   ham: (L, J, v) => about(XA, v[0] * RAD, J.ham.at),
   ham2: (L, J, v) => about(XA, v[0] * RAD, J.ham.at),
   one: (L, J, v, X) => M4().copy(J.one.on ? X[J.one.on] || M4() : M4()).multiply(loose(V(...(J.one.axis || [0, 1, 0])), V(...J.one.c), v)),
-  rnd: (L, J, v) => M4().compose(V(v[0] * CM, v[1] * CM, v[2] * CM), Q().setFromEuler(new THREE.Euler(v[3] * RAD, v[4] * RAD, v[5] * RAD, 'YXZ')), V(1, 1, 1)),
+  rnd: (L, J, v) => M4().compose(V(v[0] * CM, v[1] * CM, v[2] * CM), Q().set(v[3], v[4], v[5], v[6]).normalize(), V(1, 1, 1)),
 }
 export { MOVE as MOVEX }
 const TRACKS = Object.keys(MOVE), PART = { swing: 'arm', cyl: 'mag', lever: 'charge', brk: 'charge', rack: 'charge' }, built = {}
-const build = (id) => (built[id] ||= (() => { const C = CLIPS[id], o = { g: curve(C.g, 0.55) }; for (const k of TRACKS) if (C[k]) o[k] = curve(C[k]); if (C.spin) o.spin = C.spin.fn; for (const k of ['lp', 'rp']) if (FIT[id]?.[k]) o[k] = curve(FIT[id][k]); return o })())
+const build = (id) => (built[id] ||= (() => { const C = CLIPS[id], o = { g: curve(C.g, 0.55) }; for (const k of TRACKS) if (C[k]) o[k] = k === 'rnd' ? turned(C[k]) : curve(C[k]); if (C.spin) o.spin = C.spin.fn; if (C.whirl) o.whirl = curve(C.whirl); for (const k of ['lp', 'rp']) if (FIT[id]?.[k]) o[k] = curve(FIT[id][k]); return o })())
 const wrap = (d) => d - Math.round(d / 360) * 360
 const N3 = (i, t, s) => Math.sin(t * (1.13 + i * 0.31) + i * 2.1 + s) * 0.55 + Math.sin(t * (2.37 + i * 0.47) + i * 4.7 + s * 2) * 0.3 + Math.sin(t * (4.9 + i * 0.83) + i) * 0.15      // 手不可能完全不动：慢晃加一点点细颤
 /* 五根手指各自的快慢，食指最灵活 */
@@ -82,6 +88,7 @@ export class Inspect {
       for (const [t, cue, g = 1, z = 0, pi = 0, r = 0, y = 0, rate = 1] of C.cue || []) if (was < t && this.t >= t) { if (cue) vm.cues.push([cue, g, rate]); vm._jolt(z, pi, r, y) }
       // 转轮每过一格响一声，枪每甩过一次最低点带一声风
       if (F.cyl) { const a = F.cyl(was)[0] / 60, b = F.cyl(this.t)[0] / 60; if (Math.floor(b + 0.5) !== Math.floor(a + 0.5)) vm.cues.push(['tick', clamp((b - a) / Math.max(dt, 0.004) / 22, 0.3, 1), 0.94 + Math.random() * 0.12]) }
+      if (F.whirl) { const a = F.whirl(was)[0] / 60, b = F.whirl(this.t)[0] / 60; if (Math.floor(b) !== Math.floor(a)) vm.cues.push(['tick', clamp((b - a) / Math.max(dt, 0.004) / 26, 0.18, 0.7), 0.70 + Math.random() * 0.05]) }
       if (C.spin) for (const [t, g] of C.spin.beats) if (was < t && this.t >= t) vm.cues.push(['swish', 0.35 + g * 0.5, 0.9 + g * 0.25])
       if (this.t >= C.T) { this.live = false; vm.inspect = 0; this.k = 0.999; for (let i = 3; i < 6; i++) this.x[i] = wrap(this.x[i] / RAD) * RAD }
     }
@@ -175,6 +182,7 @@ export class Inspect {
     for (const n of TRACKS) { if (n === 'rnd' || !X[n]) continue; put(P[n === 'rack' && !P.charge ? 'bolt' : PART[n] || n], X[n]) }
     if (X.brk) { put(P.mag, X.brk); if (!X.one) put(P.one, X.brk) }
     if (X.cyl) { put(P.arm, X.swing); P.arm.visible = this.fn.swing(this.t)[0] > 0.01; if (!X.rims) put(P.rims, X.cyl); put(P.rod, X.rims || X.cyl) }
+    if (this.live && this.fn.whirl) { vm.rotor.a = this.fn.whirl(this.t)[0] * RAD; vm.rotor.turn(P[vm.L.whirl.part], vm.L.whirl, 0) }
     if (this.live && X.rnd && this.clip.see.some(([a, b]) => this.t >= a && this.t < b)) { const o = vm.round(this.clip.round || 0); X.rnd.decompose(o.position, o.quaternion, s); o.scale.setScalar(this.clip.size || 1); o.visible = true }
   }
 }

@@ -1,6 +1,6 @@
 /* 枪上还能单独活动的零件：折叠枪托、消音器、两脚架、击锤、退壳杆……
  * 高清枪模里它们和机身是同一块网格，这里按包围盒把三角面分出来（毫米），共用同一份顶点，不多占显存。
- * box：[从哪个部件拆, 左, 下, 前, 右, 上, 后]，三个顶点都落在盒子里的三角面归它。at：转轴。c：拿在手里时绕着转的中心。 */
+ * box：[从哪个部件拆, 左, 下, 前, 右, 上, 后]，三个顶点都落在盒子里的三角面归它；末尾加个 1 表示只要整块都在盒子里的（挨着别的零件时用）。at：转轴。c：拿在手里时绕着转的中心。 */
 import * as THREE from 'three'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
@@ -18,16 +18,24 @@ export const JOINT = {
   x50: { legs: { box: [['body', -30, -70, -535, 30, -36, -336]], at: [0, -0.046, -0.350] } },
   m8: { ham: { box: [['body', -3, -33, 85, 3, -15.5, 105]], at: [0, -0.027, 0.090] } },
   s2: { ham: { box: [['bolt', -18.4, -5, 40, -11, 31, 72]], at: [0, 0.002, 0.052] }, ham2: { box: [['bolt', 11, -5, 40, 18.4, 31, 72]], at: [0, 0.002, 0.052] }, one: { box: [['mag', -23.5, -12, -65, -1.9, 12, -4]], on: 'brk', axis: [0, 0, 1], c: [-0.0125, 0, -0.034] } },
-  g12: { one: { box: [['body', -42, -28.5, 8, -20, 31.5, 23]], axis: [-1, 0, 0], c: [-0.031, 0, 0.0155] } },
+  g12: { one: { box: [['body', -42, -29.5, 4.5, -20, 31.5, 25.6, 1]], axis: [-1, 0, 0], c: [-0.031, 0, 0.0155] } },
 }
 
 /* 把一个网格的三角面分成“盒子里”和“剩下的” */
 function split(mesh, boxes) {
   const g = mesh.geometry, P = g.attributes.position, I = g.index, n = P.count, tag = new Uint8Array(n), v = V(); mesh.updateMatrix()
   for (let i = 0; i < n; i++) { v.fromBufferAttribute(P, i).applyMatrix4(mesh.matrix).multiplyScalar(1000); for (let b = 0; b < boxes.length; b++) { const q = boxes[b]; if (v.x >= q[0] && v.y >= q[1] && v.z >= q[2] && v.x <= q[3] && v.y <= q[4] && v.z <= q[5]) tag[i] |= 1 << b } }
+  if (boxes.some((q) => q[6])) whole(P, I, tag)
   const a = [], r = []; for (let i = 0; i < I.count; i += 3) { const x = I.getX(i), y = I.getX(i + 1), z = I.getX(i + 2); (tag[x] & tag[y] & tag[z] ? a : r).push(x, y, z) }
   const sub = (idx) => { const o = new THREE.BufferGeometry(); for (const k in g.attributes) o.setAttribute(k, g.attributes[k]); o.setIndex(n > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1)); return o }
   return [sub(a), sub(r), a.length]
+}
+/* 沿着相连的三角面走，有一个顶点伸到盒子外面的整块都不算 */
+function whole(P, I, tag) {
+  const at = new Map(), id = new Map(), up = [], bad = [], root = (x) => { while (up[x] !== x) x = up[x] = up[up[x]]; return x }
+  const node = (i) => { let k = id.get(i); if (k === undefined) { const s = `${P.getX(i).toFixed(5)},${P.getY(i).toFixed(5)},${P.getZ(i).toFixed(5)}`; k = at.get(s); if (k === undefined) { k = up.length; up.push(k); bad.push(false); at.set(s, k) } id.set(i, k) } return k }
+  for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (!(tag[t[0]] || tag[t[1]] || tag[t[2]])) continue; const [x, y, z] = t.map((v) => root(node(v))), no = bad[x] || bad[y] || bad[z] || !(tag[t[0]] && tag[t[1]] && tag[t[2]]); up[y] = x; up[root(z)] = x; bad[root(x)] = no }
+  for (const [i, k] of id) if (bad[root(k)]) tag[i] = 0
 }
 /* 在换好材质的部件上动手；parts 里多出 can、stock、legs、ham…… */
 export function dismantle(id, m, steel, brass) {
