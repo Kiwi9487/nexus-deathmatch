@@ -229,7 +229,7 @@ test('敌人水平逐级变强', () => {
     return s.players.map((p) => p.kills)
   }
   for (const [x, y, need] of [['easy', 'normal', 2], ['normal', 'hard', 2], ['hard', 'elite', 1.5]]) {
-    const r = [3, 14, 40, 41, 42, 43].map((k) => fight(x, y, k)).reduce((m, v) => [m[0] + v[0], m[1] + v[1]]); console.log(`   ${x} ${r[0]} : ${r[1]} ${y}`); assert.ok(r[1] >= r[0] * need, `${x} 对 ${y} 差距不够`)
+    const r = [3, 14, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49].map((k) => fight(x, y, k)).reduce((m, v) => [m[0] + v[0], m[1] + v[1]]); console.log(`   ${x} ${r[0]} : ${r[1]} ${y}`); assert.ok(r[1] >= r[0] * need, `${x} 对 ${y} 差距不够`)
   }
 })
 test('多人混战：四种水平、多种枪同场，不报错不出界', () => {
