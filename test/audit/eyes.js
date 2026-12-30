@@ -167,13 +167,14 @@ window.EYE.sights = (N = 6000) => {
 window.EYE.deaths = (spots, { secs = 5 } = {}) => {
   const n = __nx, S = n.ses, real = n.stage.render, dt = 1 / 60, rows = []; n.stage.render = () => {}; const foe = S.state.players[1], me = S.me, c = n.chars[0], body = n.body
   for (const [k, { at, yaw }] of spots.entries()) for (const self of [true, false]) {
-    const who = self ? me : foe, doll = self ? body : c, zone = ['head', 'body', 'legs'][k % 3], a = yaw + k, dir = [Math.sin(a), -0.1, Math.cos(a)]
+    const who = self ? me : foe, zone = ['head', 'body', 'legs'][k % 3], a = yaw + k, dir = [Math.sin(a), -0.1, Math.cos(a)]
     EYE.put(at, yaw); S.events.push({ t: 'spawn', id: self ? me.id : foe.id }); n.look.yaw = yaw; if (!self) { foe.alive = true; foe.pos = [...at]; foe.vel = [0, 0, 0]; foe.yaw = yaw; foe.prev = null; me.pos = [at[0], at[1] + 40, at[2]] } else { foe.alive = true; foe.pos = [at[0] - dir[0] * 6, at[1], at[2] - dir[2] * 6]; foe.prev = null }
     for (let i = 0; i < 10; i++) { if (!self) me.pos = [at[0] + 3, at[1], at[2] + 3]; n.step(dt) }
     who.hp = 0; who.alive = false; who.respawnT = 1e9; if (self) me.killer = foe.id; S.events.push({ t: 'kill', id: who.id, by: self ? foe.id : me.id, zone, at: [...who.pos], dir, gun: 'nx4' })
-    let old = null, cam = null, twitch = 0, jump = 0, deep = 0, where = '', wall = '', gone = secs, seen = false
+    let doll = self ? body : c; let old = null, cam = null, twitch = 0, jump = 0, deep = 0, where = '', wall = '', gone = secs, seen = false
     for (let i = 0; i < secs * 60; i++) {
-      n.step(dt); if (!doll.dead) continue; const P = doll.P, now = Object.fromEntries(Object.entries(P).map(([q, o]) => [q, o.p.toArray()])); if (doll.root.visible) seen = true; else if (seen && gone === secs) gone = i * dt
+      n.step(dt); if (!i && n.corpses) doll = self ? n.camS.corpse : n.chars[0]     // 复活后换了新的模型，要跟着这次倒下的那一具
+      if (!doll?.dead) continue; const P = doll.P, now = Object.fromEntries(Object.entries(P).map(([q, o]) => [q, o.p.toArray()])); if (doll.root.visible) seen = true; else if (seen && gone === secs) gone = i * dt
       if (old) for (const q in now) { const v = Math.hypot(...now[q].map((x, j) => x - old[q][j])) / dt; if (!Number.isFinite(v)) twitch = 99; else if (i > 150 && doll.root.visible && v > 0.25) twitch += dt; else if (v > 14) jump = Math.max(jump, v) } old = now
       if (i === Math.min(170, secs * 60 - 2)) for (const [x, y] of [['chest', 'neck'], ['neck', 'head'], ['chest', 'pel'], ['pel', 'lk'], ['pel', 'rk'], ['lk', 'lf'], ['rk', 'rf'], ['ls', 'le'], ['rs', 're'], ['le', 'lh'], ['re', 'rh']]) { const h = EYE.hit(now[x], now[y]); if (h) { deep++; where ||= `${x}-${y} 穿过 ${h.name.split(' ')[0]}` } }
       if (self) { const p = n.stage.camera.position.toArray(); if (cam && i > 1) { const h = i * dt < 1.1 && EYE.hit(cam, p); if (h) wall ||= `${(i * dt).toFixed(1)} 秒穿过 ${h.name.split(' ')[0]}` } cam = p }
