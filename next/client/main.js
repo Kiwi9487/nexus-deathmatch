@@ -119,7 +119,7 @@ async function enter(m, id) {
   // 贴图在载入时就分批传进显存：打起来不会边走边传，内存里的副本也能马上释放
   for (let i = 0; i < m.textures.length; i++) { stage.r.initTexture(m.textures[i]); if (i % 12 === 11) await new Promise((r) => setTimeout(r)) }
   await stage.warm(); ui.loading(0.97)
-  vm.fl.visible = true; fx.fl.visible = true; fx.impact([0, -5, 0], [0, 1, 0], 'metal', [0, -1, 0]); fx.crack({ groundAt: () => -5 }, [0, -5, 0], [0, 0, 1], [1, 1, 1], 0.1); fx.tracer(new THREE.Vector3(0, -5, 0), new THREE.Vector3(9, -5, 0), tracerOf(WEAPONS[prefs.loadout[0]])); fx.update(0.001)
+  vm.fl.visible = true; fx.fl.visible = true; fx.impact([0, -5, 0], [0, 1, 0], 'metal', [0, -1, 0]); fx.tracer(new THREE.Vector3(0, -5, 0), new THREE.Vector3(9, -5, 0), tracerOf(WEAPONS[prefs.loadout[0]])); fx.update(0.001)
   blood.burst({ raycast: (o, d, m) => ({ t: m, n: null }) }, [0, -5, 0], [1, 0, 0], 'body', [1, 1, 1]); blood.update(0.001); hurt.hit(1, 0, 1, true); hurt.update(0.001, 1, true, 0)
   menuScene(0.016); vm.update({ gun: prefs.loadout[0], mag: 1, pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, crouch: 0, ads: 0, ground: true, reloadT: 0, equipT: 0 }, { dx: 0, dy: 0 }, stage.camera, 0.016, 0)
   stage.render(0, { showView: true, casters: [poser.root, body.root], near: poser.root.position }); fx.clear(); blood.clear(); hurt.wipe(true); vm.flash = 0
@@ -317,7 +317,7 @@ function react(e) {
     if (e.by === me.id && !e.block) { ui.hitMark(e.zone, e.kill, e.dmg); if (!e.kill) audio.play(e.zone === 'head' ? 'head' : 'hit', { bus: 'ui', gain: e.zone === 'head' ? 0.95 : 1.35 }); audio.play('flesh', at(e.at, { gain: 0.9 })); c.hit(e.dir, e.zone) }
     if (!e.block) bleed(e, who, mine, c || body)
     if (e.crack) {      // 护甲被打碎
-      const own = e.by === me.id && !mine; audio.crack({ mine, own, kill: e.kill, at: at(e.at) }); if (own && !e.kill) ui.cracked(); if (mine) { hurt.jolt(); ui.bare(); if (navigator.vibrate) navigator.vibrate([20, 30, 45]) } else fx.crack(ses.world, e.at, e.dir, glow(V(e.at), UP))
+      const own = e.by === me.id && !mine; audio.crack({ mine, own, kill: e.kill, at: at(e.at) }); if (own && !e.kill) ui.cracked(); if (mine) { hurt.jolt(); ui.bare(); if (navigator.vibrate) navigator.vibrate([20, 30, 45]) }
     }
     if (mine && !e.block) { const yw = look.yaw; hurt.hit(-e.dir[0] * Math.cos(yw) + e.dir[2] * Math.sin(yw), e.dir[0] * Math.sin(yw) + e.dir[2] * Math.cos(yw), clamp(e.dmg / 90, 0, 1), opt.blood, e.kill); audio.play('hurt', { gain: 0.8 }); ui.from3d(ses.state.players.find((p) => p.id === e.by).pos.slice()); vm.kickR.v += (Math.random() - 0.5) * 2; vm.kickP.v -= 0.5; if (navigator.vibrate) navigator.vibrate(25) }
   } else if (e.t === 'kill') {

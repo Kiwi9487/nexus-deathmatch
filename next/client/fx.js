@@ -6,7 +6,7 @@ import { clamp, lerp } from '../core/math.js'
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const rnd = (a, b) => a + Math.random() * (b - a)
 const PHONE = globalThis.matchMedia?.('(pointer: coarse)').matches
-const MAX = 260, HOLES = PHONE ? 160 : 480, STAY = PHONE ? 45 : 75, TRACERS = 48, SHARDS = PHONE ? 48 : 140      // STAY：弹孔留多少秒
+const MAX = 260, HOLES = PHONE ? 160 : 480, STAY = PHONE ? 45 : 75, TRACERS = 48      // STAY：弹孔留多少秒
 
 const DUST = {
   stone: { c: [0.62, 0.56, 0.48], n: 9, sparks: 3 }, brick: { c: [0.58, 0.44, 0.34], n: 9, sparks: 2 }, plaster: { c: [0.78, 0.72, 0.62], n: 11, sparks: 1 },
@@ -75,15 +75,6 @@ export class Effects {
           gl_FragColor = vec4(c * k, mix(1.0, t.g * 2.0 * (1.0 - b) * (rock ? 1.0 + 0.3 * t.b : 1.0) * dot(E, Y3) / max(dot(E0, Y3), 1e-4), k)); }`,
     })
     this.holes = new THREE.InstancedMesh(hg, hm, HOLES); this.holes.frustumCulled = false; this.holes.count = 0; this.hi = 0; this.holes.renderOrder = 3; scene.add(this.holes)
-    // 碎甲崩出来的陶瓷片：一面是浅灰的断口，一面是包着的深色布；落地弹两下，躺几秒再消失
-    const sg = new THREE.InstancedBufferGeometry(), pv = [], pn = []; { const O = [[-0.9, -0.3], [-0.2, -0.8], [0.7, -0.5], [0.95, 0.25], [0.1, 0.85], [-0.65, 0.5]], T = 0.16, tri = (...v) => { const [a, b, c] = v.map((q) => V(...q)), n = b.clone().sub(a).cross(c.clone().sub(a)).normalize(); for (const q of [a, b, c]) { pv.push(q.x, q.y, q.z); pn.push(n.x, n.y, n.z) } }
-      O.forEach((a, i) => { const b = O[(i + 1) % 6]; tri([0, 0, T * 1.3], [...a, T], [...b, T]); tri([0, 0, -T], [...b, -T], [...a, -T]); tri([...a, -T], [...b, -T], [...b, T]); tri([...a, -T], [...b, T], [...a, T]) }) }
-    sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pv), 3)); sg.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(pn), 3)); this.aS = ['sp', 'sq', 'sc'].map((k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(SHARDS * 4), 4); a.setUsage(THREE.DynamicDrawUsage); sg.setAttribute(k, a); return a })
-    this.sm = new THREE.Mesh(sg, new THREE.ShaderMaterial({ uniforms: this.hu,
-      vertexShader: `attribute vec4 sp, sq, sc; uniform float nxAmb; uniform vec3 sun, nxSunW; uniform mat4 nxSunMat; uniform highp sampler2DShadow nxSunMap; varying vec3 c; vec3 rot(vec3 v){ return v + 2.0 * cross(sq.xyz, cross(sq.xyz, v) + sq.w * v); }
-        void main(){ vec3 n = rot(normal), p = sp.xyz + rot(position * vec3(1.0, 0.72, 1.0)) * sp.w; float v = texture(nxSunMap, (nxSunMat * vec4(sp.xyz + vec3(0.0, 0.03, 0.0), 1.0)).xyz * 0.5 + 0.5 - vec3(0.0, 0.0, 0.0004)); vec3 e = normalize(cameraPosition - p);
-          vec3 a = normal.z < -0.5 ? vec3(0.055, 0.056, 0.050) : vec3(0.56, 0.55, 0.52) * (0.8 + 0.2 * sc.w); c = a * (sc.rgb * nxAmb * (1.0 + 0.45 * n.y) + sun * 0.3183 * v * max(dot(n, nxSunW), 0.0)) + v * sun * 0.12 * pow(max(dot(n, normalize(e + nxSunW)), 0.0), 24.0) * step(-0.5, normal.z); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
-      fragmentShader: 'varying vec3 c; void main(){ gl_FragColor = vec4(c, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); this.sm.frustumCulled = false; this.sm.visible = false; scene.add(this.sm); this.sh = []
     // 曳光：从枪口到落点的一条细带，亮头沿着它飞，后面留一道很快消失的尾迹。粗细按屏幕算，近大远小时也不会细到看不见
     const tg = new THREE.InstancedBufferGeometry(), tv = [], ti = []
     for (let i = 0; i <= 14; i++) { tv.push(-1, i / 14, 0, 1, i / 14, 0); if (i < 14) ti.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2) }
@@ -159,31 +150,9 @@ export class Effects {
     const P = V(...at), D = V(...dir), L = (amb || 0.5) * 1.3, n = zone === 'head' ? 1 : 3
     for (let i = 0; i < n; i++) this._add({ p: P.clone(), v: D.clone().multiplyScalar(rnd(-1.2, 2.4)).add(V(rnd(-0.8, 0.8), rnd(-0.2, 1), rnd(-0.8, 0.8))), drag: 5, g: 1.5, s: rnd(0.02, 0.05), grow: rnd(0.15, 0.4), c: [0.42 * L, 0.36 * L, 0.29 * L], a: rnd(0.12, 0.26), life: rnd(0.2, 0.5), t: 0, r: rnd(0, 6.28), rv: rnd(-1, 1) })
   }
-  /* 护甲碎了：陶瓷片朝着开枪的人崩出来，带一蓬灰白的粉和几点火星。w：世界，用来量地面 */
-  crack(w, at, dir, light, k = 1) {
-    const P = V(...at), D = V(...dir), L = (light[0] + light[1] + light[2]) / 3 * 1.5 + 0.15, back = D.clone().negate(), few = PHONE ? 0.5 : 1
-    for (let i = 0; i < 34 * k * few; i++) {
-      const v = back.clone().multiplyScalar(rnd(0.4, 3.6)).add(V(rnd(-3.4, 3.4), rnd(-0.6, 3.8), rnd(-3.4, 3.4))), s = i % 4 === 0 ? rnd(0.022, 0.040) : i % 4 === 1 ? rnd(0.012, 0.022) : rnd(0.005, 0.012), p = P.clone().addScaledVector(back, 0.05).add(V(rnd(-0.1, 0.1), rnd(-0.12, 0.12), rnd(-0.1, 0.1))), y = w.groundAt(p.x + v.x * 0.45, p.z + v.z * 0.45, p.y)
-      if (this.sh.length >= SHARDS) this.sh.shift(); this.sh.push({ p, v, s, y: y + s * 0.2, q: new THREE.Quaternion().random(), a: V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), w: rnd(12, 34), t: 0, life: rnd(6, 10), l: light, r: Math.random() })
-    }
-    for (let i = 0; i < 7 * k; i++) this._add({ p: P.clone(), v: back.clone().multiplyScalar(rnd(0.4, 2.6)).add(V(rnd(-1.3, 1.3), rnd(-0.3, 1.3), rnd(-1.3, 1.3))), drag: 6, g: 0.7, s: rnd(0.02, 0.04), grow: rnd(0.10, 0.22), c: [0.46 * L, 0.45 * L, 0.42 * L], a: rnd(0.16, 0.30), life: rnd(0.22, 0.45), t: 0, r: rnd(0, 6.28), rv: rnd(-1, 1) })
-    for (let i = 0; i < 24 * k; i++) this._add({ p: P.clone(), v: back.clone().multiplyScalar(rnd(1, 6)).add(V(rnd(-4, 4), rnd(-2, 4.5), rnd(-4, 4))), drag: 1.8, g: 9, s: rnd(0.003, 0.006), c: [11, 7, 3], a: 1, life: rnd(0.10, 0.34), t: 0, spark: 1 })
-    this._add({ p: P.clone().addScaledVector(back, 0.08), v: V(), drag: 0, g: 0, s: 0.05, grow: 0.5, c: [2.6 * k, 2.3 * k, 1.9 * k], a: 0.8, life: 0.07, t: 0, r: rnd(0, 6.28), rv: 0 }); this.light(P, 1.6 * k)
-  }
-  _shards(dt) {
-    let n = 0; const [A, B, C] = this.aS, Q = this.qt ||= new THREE.Quaternion(); this.sh = this.sh.filter((o) => (o.t += dt) < o.life)
-    for (const o of this.sh) {
-      if (!o.rest) {
-        o.v.y -= 9.8 * dt; o.v.multiplyScalar(Math.exp(-0.5 * dt)); o.p.addScaledVector(o.v, dt); o.q.premultiply(Q.setFromAxisAngle(o.a, o.w * dt))
-        if (o.p.y < o.y && o.v.y < 0) { o.p.y = o.y; if (o.v.y > -0.9) { o.rest = 1; const f = V(0, 0, 1).applyQuaternion(o.q); o.q.premultiply(Q.setFromUnitVectors(f, V(0, f.y < 0 ? -1 : 1, 0))).normalize() } else { o.v.set(o.v.x * 0.55, -o.v.y * 0.32, o.v.z * 0.55); o.w *= 0.6 } }
-      }
-      A.setXYZW(n, o.p.x, o.p.y, o.p.z, o.s * clamp((o.life - o.t) * 1.2, 0, 1)); B.setXYZW(n, o.q.x, o.q.y, o.q.z, o.q.w); C.setXYZW(n++, o.l[0], o.l[1], o.l[2], o.r)
-    }
-    this.sm.geometry.instanceCount = n; this.sm.visible = n > 0; if (n) A.needsUpdate = B.needsUpdate = C.needsUpdate = true
-  }
   /* muzzle：自己枪口现在的位置 */
   update(dt, muzzle = null) {
-    this.now += dt; this.hu.now.value = this.now; this.holes.visible = this.holes.count > 0 && this.now - this.holed < STAY; this._shards(dt); let n = 0
+    this.now += dt; this.hu.now.value = this.now; this.holes.visible = this.holes.count > 0 && this.now - this.holed < STAY; let n = 0
     const P = this.aP.array, C = this.aC.array, W = this.aV.array
     this.p = this.p.filter((o) => (o.t += dt) < o.life)
     for (const o of this.p) {
@@ -206,5 +175,5 @@ export class Effects {
     this.flashT -= dt; if (this.flashT <= 0) this.fl.visible = false
     if (this.flashA > 0) { this.flashA -= dt; if (this.flashA <= 0) U.nxFlash.value.w = 0 }
   }
-  clear() { this.p = []; this.sh = []; this.sm.visible = false; this.holes.count = 0; this.hi = 0; this.tr = []; this.tm.visible = false; this.fl.visible = false; U.nxFlash.value.w = 0 }
+  clear() { this.p = []; this.holes.count = 0; this.hi = 0; this.tr = []; this.tm.visible = false; this.fl.visible = false; U.nxFlash.value.w = 0 }
 }
