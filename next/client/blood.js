@@ -5,7 +5,7 @@
  * 素材由 tools/art/blood.py 算出来：spatter 是落在平面上的各种形状，spray 是喷血的连续画面。 */
 import * as THREE from 'three'
 import { GORE_BASE, GORE_CELLS, GORE_PER, GORE_ROWS, GORE_W, U } from './shading.js'
-import { DROP, Flow, N, SPAN } from './flow.js'
+import { DROP, Flow, N, RISE, SPAN } from './flow.js'
 import { clamp, lerp } from '../core/math.js'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
@@ -16,6 +16,7 @@ const STAY = PHONE ? 45 : 75, DRY = PHONE ? 30 : 45, G = 9.8                    
 /* 不同材质上的样子：soak 渗进去多少（干得快、不反光），run 往下流得多远 */
 const SKIN = { metal: [0, 1], wood: [0.55, 0.45], cloth: [1, 0.15], plaster: [0.3, 0.85], stone: [0.25, 0.7], brick: [0.45, 0.6], concrete: [0.35, 0.75], snow: [1, 0.1], ice: [0, 0.9], rock: [0.35, 0.65] }
 
+const HOLD = { snow: 2, rock: 0.5, ice: 0.35 }      // 斜坡上每处能挂住几毫米厚的血，多的才往下淌；雪会吸进去
 const ALL = GORE_ROWS + N * Math.ceil(POOLS / 8)      // 血泊每行放 8 块
 const THICK = 2.6                         // 几毫米算「厚」
 const LONG = 0.54                         // 喷血画面从头到尾几秒
@@ -140,15 +141,15 @@ export class Blood {
   /* 血泊的位置和时间写进查找表 */
   _note(q) {
     const i = MARKS + this.pools.indexOf(q), born = q.t0, stay = q.end === Infinity ? 1e5 : (q.end - born)
-    this.data.image.data.set([q.o.x, q.o.y, q.o.z, born, 1 / SPAN, 0, 0, stay, 0, 0, -1 / SPAN, 1, 16 + i - MARKS, q.dry ?? 1e9, q.soak, 0], (GORE_BASE + i * 4) * 4)
-    const low = q.low = Math.min(0, q.f.deep); this._put(i, { o: V(q.o.x, q.o.y + low / 2, q.o.z), end: q.end, size: 9, r: V(SPAN / 2, 0.13 - low / 2, SPAN / 2) })
+    this.data.image.data.set([q.o.x, q.o.y, q.o.z, born, 1 / SPAN, 0, 0, stay, 0, 0, -1 / SPAN, 1, 16 + i - MARKS, q.dry ?? 1e9, q.soak, q.snow], (GORE_BASE + i * 4) * 4)
+    const low = q.low = Math.min(0, q.f.deep), up = q.snow ? RISE : 0.13; this._put(i, { o: V(q.o.x, q.o.y + (low + up) / 2, q.o.z), end: q.end, size: 9, r: V(SPAN / 2, (up - low) / 2, SPAN / 2) })
   }
   _slot(q) { const s = this.pools.indexOf(q); return [(s & 7) * N, GORE_ROWS + (s >> 3) * N] }
   _open(b, at) {
     const w = b.w, y = w.groundAt(at.x, at.z, at.y + 0.2), r = w.raycast([at.x, y + 0.2, at.z], [0, -1, 0], 0.4); if (y < -5 || r.mat === 'water') return null
     let q = this.pools.find((p) => !p.on) || this.pools.reduce((a, p) => ((p.c ? 1e6 : 0) + p.t0 < (a.c ? 1e6 : 0) + a.t0 ? p : a)); for (const o of this.bodies) if (o.pool === q) o.pool = null
-    Object.assign(q, { on: true, c: b.c, o: V(at.x, y, at.z), t0: this.now, end: Infinity, dry: null, still: 0, soak: (SKIN[r.mat] || SKIN.stone)[0], sent: 0, low: 0 })
-    q.f.start(at.x, at.z, (x, z) => { const g = w.groundAt(x, z, y + 0.35); return g < y - DROP ? null : w.blocked(x, z, g + 0.03, g + 0.25, 1e-3) ? 9 : g - y })
+    Object.assign(q, { on: true, c: b.c, o: V(at.x, y, at.z), t0: this.now, end: Infinity, dry: null, still: 0, soak: (SKIN[r.mat] || SKIN.stone)[0], snow: r.mat === 'snow' ? 1 : 0, sent: 0, low: 0 })
+    q.f.start(at.x, at.z, (x, z) => { const g = w.groundAt(x, z, y + 0.35); return g < y - DROP ? null : w.blocked(x, z, g + 0.03, g + 0.25, 1e-3) ? 9 : g - y }, HOLD[r.mat], !!q.snow)
     const [X, Y] = this._slot(q), d = this.data.image.data; for (let j = 0; j < N; j++) d.fill(0, ((Y + j) * GORE_W + X) * 4, ((Y + j) * GORE_W + X + N) * 4)
     this._send(X, Y, N, N); this._note(q)
     // 快用完了：让最旧的几摊提前开始退，免得被新的突然顶掉

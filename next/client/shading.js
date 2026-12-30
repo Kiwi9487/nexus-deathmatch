@@ -433,7 +433,7 @@ float nxGoreF(vec2 u, int slot){ vec2 p = clamp(u * 128.0 - 0.5, 0.0, 126.0), i 
 const GORE = `
 { vec3 gX = dFdx(nxP), gY = dFdy(nxP); ivec3 c = ivec3(floor(nxP)); int b = ((c.x & 31) + (c.z & 31) * 32 + (c.y & 3) * 1024) * ${GORE_PER / 4}; vec4 w = nxGoreAt(b);
   if (w.x > 0.5) {
-    vec3 gn = inverseTransformDirection(nonPerturbedNormal, viewMatrix), S = vec3(0.0); float H = 0.0, F = 0.0, old = 0.0, gap = 0.0, near = 1.0 - smoothstep(4.0, 9.0, length(vViewPosition));
+    vec3 gn = inverseTransformDirection(nonPerturbedNormal, viewMatrix), S = vec3(0.0); float H = 0.0, F = 0.0, wick = 0.0, old = 0.0, gap = 0.0, near = 1.0 - smoothstep(4.0, 9.0, length(vViewPosition));
     #ifdef USE_ROUGHNESSMAP
     gap = clamp((0.86 - texelRoughness.r) * 2.2, 0.0, 1.0);      // 砖缝、石缝
     #endif
@@ -441,14 +441,15 @@ const GORE = `
       if (i > 0 && (i & 3) == 0) w = nxGoreAt(b + i / 4);
       float id = w[i & 3]; if (id < 0.5) break;
       int k = ${GORE_BASE} + (int(id + 0.5) - 1) * 4; vec4 P = nxGoreAt(k), X = nxGoreAt(k + 1), Y = nxGoreAt(k + 2), M = nxGoreAt(k + 3); float age = nxGoreT - P.w; if (age < 0.0 || age > X.w) continue;
-      vec3 d = nxP - P.xyz, x = normalize(X.xyz), y = normalize(Y.xyz), n = cross(x, y); vec2 q = vec2(dot(d, X.xyz), dot(d, Y.xyz)); n *= sign(dot(n, gn)); bool pool = M.x > 15.5; if (max(abs(q.x), abs(q.y)) > 0.5 || (pool ? d.y > 0.13 || d.y < -0.8 : abs(dot(d, n)) > 0.13)) continue;
-      vec2 u = vec2(q.x + 0.5, 0.5 - q.y), e = vec2(0.0035, 0.0), g; float h, a = Y.w * (pool ? smoothstep(0.35, 0.65, gn.y) + (1.0 - smoothstep(0.35, 0.65, abs(gn.y))) * smoothstep(-0.02, -0.05, d.y) : smoothstep(0.35, 0.65, dot(gn, n))), gone = smoothstep(max(X.w - 16.0, X.w * 0.4), X.w, age), dryT = age, run = nxGoreN(q / vec2(length(X.xyz), length(Y.xyz)) * 26.0);
+      vec3 d = nxP - P.xyz, x = normalize(X.xyz), y = normalize(Y.xyz), n = cross(x, y); vec2 q = vec2(dot(d, X.xyz), dot(d, Y.xyz)); n *= sign(dot(n, gn)); bool pool = M.x > 15.5; if (max(abs(q.x), abs(q.y)) > 0.5 || (pool ? d.y > (M.w > 0.5 ? 0.35 : 0.13) || d.y < -0.8 : abs(dot(d, n)) > 0.13)) continue;
+      vec2 u = vec2(q.x + 0.5, 0.5 - q.y), e = vec2(0.0035, 0.0), g; float h, a = Y.w * (pool ? (smoothstep(0.35, 0.65, gn.y) + (1.0 - smoothstep(0.35, 0.65, abs(gn.y))) * smoothstep(-0.02, -0.05, d.y)) * smoothstep(0.5, 0.44, max(abs(q.x), abs(q.y))) : smoothstep(0.35, 0.65, dot(gn, n))), gone = smoothstep(max(X.w - 16.0, X.w * 0.4), X.w, age), dryT = age, run = nxGoreN(q / vec2(length(X.xyz), length(Y.xyz)) * 26.0);
       if (pool) {
         // 台阶的立面：看上面那一级的边上有没有血，有就分成几道往下淌
         float lip = 1.0 - smoothstep(0.35, 0.65, abs(gn.y)); u -= gn.xz * lip * 0.028 * length(X.xyz);
         int s = int(M.x + 0.5) - 16; vec2 o = vec2(1.0 / 128.0, 0.0); h = nxGoreF(u, s); if (h < 0.004) continue;
         if (lip > 0.5) { float t = dot(nxP, vec3(gn.z, 0.0, -gn.x)); h = min(h, 0.5) * smoothstep(0.08, 0.30, nxGoreN(vec2(t * 24.0 + 0.25 * nxGoreN(vec2(nxP.y * 21.0, t * 9.0)), nxP.y * 0.8)) + 0.45 * nxGoreN(vec2(t * 47.0, nxP.y * 2.0)) + 0.35 * nxGoreN(vec2(t * 5.0, 7.0))); if (h < 0.004) continue; } g = vec2(nxGoreF(u + o.xy, s) - nxGoreF(u - o.xy, s), nxGoreF(u - o.yx, s) - nxGoreF(u + o.yx, s));
         vec2 m = q / vec2(length(X.xyz), length(Y.xyz)); float r = run * 0.5 + (nxGoreN(m * 95.0) * 0.35 + nxGoreN(m * 260.0) * 0.25) * near, edge = smoothstep(0.035, 0.105, h + r * 0.05 + gap * 0.09 * step(0.012, h));      // 边缘是一道清楚的界线，会渗进缝里
+        if (M.w > 0.5) { edge = smoothstep(0.03, 0.85, h * 1.25 + r * 0.5); h = (0.10 * smoothstep(0.0, 0.25, edge) + 0.40 * edge * edge) * a; dryT = max(0.0, nxGoreT - M.y) * 0.4; H += h * (1.0 - gone); old += h * dryT; wick = max(wick, edge * a); continue; }      // 雪：血渗进去，边缘洇开，不反光
         S += (x * g.x + y * g.y) * (1.0 - lip) * a * edge * (1.0 + 1.6 * smoothstep(0.55, 0.12, h)) * 0.55; h *= edge; dryT = max(0.0, nxGoreT - M.y); nxGoreP = max(nxGoreP, smoothstep(0.10, 0.28, h) * a); F = max(F, edge * a);
       } else {
         vec2 cell = vec2(mod(M.x + 0.5, 4.0) - 0.5, floor((M.x + 0.5) * 0.25)), gx = vec2(dot(gX, X.xyz), -dot(gX, Y.xyz)) * 0.25, gy = vec2(dot(gY, X.xyz), -dot(gY, Y.xyz)) * 0.25; cell = floor(cell + 0.5);
@@ -462,7 +463,7 @@ const GORE = `
       H *= 1.0 + 0.7 * gap;                            // 缝里积得更厚
       float full = smoothstep(0.28, 0.80, H), dry = smoothstep(6.0, 42.0, old) * (1.0 - 0.75 * full), cov = 1.0 - exp(-H * 9.0);
       diffuseColor.rgb = diffuseColor.rgb * exp(-H * mix(vec3(mix(2.9, 6.5, F), 17.0, 19.0), vec3(5.5, 14.0, 16.0), dry)) + mix(vec3(mix(0.058, 0.040, F), 0.0011, 0.0009), vec3(0.034, 0.0042, 0.0028), dry) * cov * (1.0 - 0.80 * full);
-      roughnessFactor = mix(roughnessFactor, mix(mix(0.26, 0.09, full), 0.62, dry), cov); metalnessFactor *= 1.0 - cov; nxGoreP *= 1.0 - dry;
+      roughnessFactor = mix(roughnessFactor, mix(mix(0.26, 0.09, full), 0.62, dry), cov); metalnessFactor *= 1.0 - cov; roughnessFactor = mix(roughnessFactor, 0.72, wick); nxGoreP *= 1.0 - dry;
       nxGoreK = cov; normal = normalize(mix(normal, nonPerturbedNormal, full * mix(0.75, 0.35, gap) * (1.0 - 0.5 * dry)) - (viewMatrix * vec4(S, 0.0)).xyz * 2.6 * (1.0 - 0.65 * dry));
     }
   } }
