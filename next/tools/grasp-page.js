@@ -278,6 +278,42 @@ window.fitpoles = async (id) => {
   Object.assign(F, out); return { fit: out, log }
 }
 
+/* ---------- 换弹：手抓弹匣、拉机柄的样子，和一路上往哪边绕 ---------- */
+/* 照真的换弹放一遍，在 [a, b] 这段（动画自己的时间，1.65 是弹匣到位）里每一步都量一次 */
+const swap = (id, empty, a, b, each) => {
+  const w = vm.w, T = w.shell ? w.shell.start + w.shell.each : w.reload, s = { ...G, mag: 9, reloadT: 0, low: 0, ads: 0 }, up = (t) => vm.update(s, { dx: 0, dy: 0 }, st.camera, 1 / 30, t); vm.insp.reset(); vm.inspect = 0; vm.tilt = 0; vm.cyc = 9
+  for (let i = 0; i < 14; i++) up(i / 30); vm.onReload(empty); s.mag = empty ? 0 : 5; const at = (t) => (w.shell ? t : t < w.reloadCommit ? t * 1.65 / w.reloadCommit : 1.65 + (t - w.reloadCommit) * 0.7 / (w.reload - w.reloadCommit)); let c = 0, n = 0
+  for (let t = 1 / 30; t < T; t += 1 / 30) { if (at(t) > b + 0.03) break; s.reloadT = T - t; up(t); if (at(t) < a) continue; const X = {}; for (const k in vm.parts) { const o = vm.parts[k]; o.updateMatrix(); X[k] = o.matrix.clone() } const keep = Object.entries(vm.parts).map(([k, o]) => [o, o.position.clone(), o.quaternion.clone()]); const S = solids(id, X); for (const [o, p, q] of keep) { o.position.copy(p); o.quaternion.copy(q) } c += each(S, vm.gun.matrix.clone(), vm.hold, at(t)); n++ }
+  s.reloadT = 0; vm.cues.length = 0; for (let i = 0; i < 4; i++) up(i); return n ? c / n : 0
+}
+const LANE = [[-0.085, -0.035, 0.02], [-0.03, -0.01, 0.01], [-0.12, -0.02, 0.03], [-0.10, -0.10, 0.03], [-0.04, -0.11, 0.03], [-0.13, 0.04, 0.02], [-0.06, 0.06, 0.05], [-0.16, -0.06, 0]]
+window.fitreload = async (id, only = null) => {
+  const { HANDS } = await load('inspect-clips'), { FIT } = await load('inspect-fit'); await setup(id); const F = FIT[id] ||= {}, L = vm.L, out = {}, log = [], q = (v, d) => v.map((x) => Math.round(x * d) / d), want = (k) => !only || only.includes(k)
+  const pose = (r, on) => { const p = on ? back(r.pose, on) : r.pose; return { p: q(p.p, 1e4), f: q(p.f, 1e3), n: q(p.n, 1e3), fingers: p.fingers, thumb: p.thumb, spread: p.spread, pole: p.pole } }
+  const box = L.mag && !L.mag.cyl && !L.brk, put = (k, v) => { F[k] = v; out[k] = v }; for (const k of Object.keys(F)) if (/^load/.test(k) && (!only || only.includes(k))) delete F[k]
+  if (box && !F['l:mag'] && want('l:mag')) { const Ms = []; swap(id, false, 1.0, 1.3, (S, M) => { Ms.push(M); return 0 }); const h = HANDS.mag(L), g = grasp('l', { seed: { ...h }, S: solids(id), want: ['mag'], Ms: [Ms[0]], n: 200, reach: [34, 34, 34, 0.6] }); put('l:mag', pose(g)); log.push(`l:mag ${g.from}→${g.cost} 拇${g.thumb} ${g.gap}`) }
+  if (box && L.rack && !L.rack.travel && want('l:slap')) { const Ms = []; swap(id, true, 1.95, 2.02, (S, M) => { Ms.push(M); return 0 }); const g = grasp('l', { seed: { ...HANDS.pat(L), p: [L.rack.at[0] - 0.012, L.rack.at[1] - 0.004, L.rack.at[2] + 0.055], f: [0.30, 0.10, -0.95], n: [0.98, 0.02, 0.18] }, S: solids(id), want: ['body'], kind: 'flat', Ms: Ms.slice(0, 1), n: 160, reach: [22, 26, 30, 0.5] }); put('l:slap', pose(g)); log.push(`l:slap ${g.from}→${g.cost} ${g.gap}`) }
+  const fix = L.shellAt || L.mag?.cyl
+  if (fix && want('load:fix')) {      // 捏着子弹往里推：在原来的样子附近挪一挪
+    const [a, b] = L.mag?.cyl ? [0.95, 1.5] : [vm.w.shell.start + vm.w.shell.each * 0.45, 9], cost = (x) => { F['load:fix'] = x; return swap(id, false, a, b, (S, M, h) => bury('l', h.l, S, M)) + Math.hypot(x[0], x[1], x[2]) * 700 + Math.hypot(x[3], x[4], x[5]) * 14 }
+    let b0 = [0, 0, 0, 0, 0, 0], fb = cost(b0); const f0 = fb; let s = 1; for (let i = 0; i < 70; i++) { const c = b0.map((v, k) => v + gauss() * (k < 3 ? 0.012 : 0.22) * s), v = cost(c); if (v < fb) { fb = v; b0 = c } else s = Math.max(0.2, s * 0.97) } put('load:fix', q(b0, 1e3)); F['load:fix'] = out['load:fix']; log.push(`load:fix ${Math.round(f0)}→${Math.round(fb)}`)
+  }
+  // 肘和肩：整段换弹用一个固定的让位，先粗后细
+  if (want('load:arm')) {
+    const run = (x) => { F['load:arm'] = x; let l = 0, r = 0; for (const e of box ? [false, true] : [false]) swap(id, e, 0.2, 9, (S, M, h) => { for (const side of ['l', 'r']) { const A = armOf(side, h[side], M), dir = A.E.clone().sub(A.H).normalize(); let c = 0; for (let s = 0.05; s < 0.27; s += 0.03) c += Math.max(0, depth(S, _o.copy(A.H).addScaledVector(dir, s), _u) + 30 + Math.min(1, (s - 0.05) / 0.06) * 14); const ang = Math.max(0, V3(...h[side].f).angleTo(dir.negate()) * 57.3 - 45) * 0.6; if (side === 'l') l += c + ang; else r += c + ang } return 0 }); return [l, r] }
+    const b = [vm.support.pole || 0, 0, vm.grip.pole || 0, 0], z = run(b); let L1 = z[0], R1 = z[1], best = b.slice()
+    for (const sh of [0, 0.08, 0.16, 0.24]) for (const a of [-60, -40, -20, 0, 20, 40, 60]) { const [l, r] = run([a, sh, a, sh]), pay = sh * 60 * vm.w.reload; if (l + Math.abs(a - b[0]) * 0.2 + pay < L1) { L1 = l + Math.abs(a - b[0]) * 0.2 + pay; best[0] = a; best[1] = sh } if (r + Math.abs(a - b[2]) * 0.2 + pay < R1) { R1 = r + Math.abs(a - b[2]) * 0.2 + pay; best[2] = a; best[3] = sh } }
+    put('load:arm', best); log.push(`load:arm 左${Math.round(z[0])}→${Math.round(L1)} 右${Math.round(z[1])}→${Math.round(R1)}`)
+  }
+  const E = L.rack, R = E?.right, jobs = box ? [['mag', false, 0.05, 0.36, 'l'], ['away', true, 0.08, 0.80, 'l'], ['fore', false, 1.66, 2.16, 'l'], ...(E ? (R ? [['bolt', true, 1.64, 1.92, 'r'], ['grip', true, 2.0, 2.4, 'r']] : [['rack', true, 1.64, 1.92, 'l'], ['home', true, 2.0, 2.4, 'l']]) : [])] : L.mag?.cyl ? [['mag', false, 0.05, 0.40, 'l'], ['feed', false, 0.68, 1.0, 'l'], ['shut', false, 1.46, 1.66, 'l'], ['fore', false, 1.66, 2.14, 'l']] : []
+  for (const [k, e, a, b, side] of jobs) {
+    if (!want('load>' + k)) continue; const key = 'load>' + k, cost = (o) => { F[key] = o; return swap(id, e, a, b, (S, M, h) => bury(side, h[side], S, M)) + Math.hypot(...o) * 200 }, sg = side === 'l' ? 1 : -1
+    let best = null, fb = 1e9, f0; for (const c of LANE) { const o = [c[0] * sg, c[1], c[2]], v = cost(o); f0 ??= v; if (v < fb) { fb = v; best = o } } let s = 0.03; for (let i = 0; i < 26; i++) { const o = best.map((v) => v + gauss() * s), v = Math.hypot(...o) < 0.2 ? cost(o) : 1e9; if (v < fb) { fb = v; best = o } else s = Math.max(0.006, s * 0.94) }
+    put(key, q(best, 1e3)); log.push(`${key} ${Math.round(f0)}→${Math.round(fb)}`)
+  }
+  return { fit: out, log }
+}
+
 /* ---------- 看画面找穿模 ---------- */
 const tris = () => window.TRI ||= (() => {
   const out = []; vm.arms.traverse((o) => { if (!o.isSkinnedMesh) return; const g = o.geometry, S = g.attributes.skinIndex, W = g.attributes.skinWeight, n = g.attributes.position.count, nm = o.skeleton.bones.map((b) => b.name.replace(/^Bip01_?/, '').replace(/[_ ]/g, '')), bn = new Array(n), use = [], on = new Int32Array(n).fill(-1)
