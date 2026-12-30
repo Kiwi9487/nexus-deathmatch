@@ -175,6 +175,8 @@ THE SOFTWARE.
    - Five-kill run (drums, timpani, anvil, tubular bells, piano, brass, cymbals): VSCO 2 Community Edition by Versilian Studios
      (https://github.com/sgossner/VSCO-2-CE)
    - From Freesound: squashy555 (seagull on beach), richardemoore (waves on the shore)
+   - From Freesound, via the FSD50K dataset (https://zenodo.org/record/4060432): Drkvixn91 (317478, heavy breathing),
+     jawbutch (344415 and 344417, gasps), Agaxly (233606, breaking plate)
 
 6. Radio voices (snd/voice.*): synthetic speech made for this game with Qwen3-TTS (Apache License 2.0,
    https://github.com/QwenLM/Qwen3-TTS). The voices were designed from written descriptions; they do not imitate any real person.

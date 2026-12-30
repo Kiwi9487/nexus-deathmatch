@@ -89,7 +89,7 @@ export function advance(g, id, world) {
     const len = hypot(v[0], v[1], v[2]) * H
     if (len > 1e-6) { const d = [v[0] * H / len, v[1] * H / len, v[2] * H / len], R = solid(world, boxes, c, d, len + 0.012); if (R) { const k = max(0, R.t - 0.012), vn = v[0] * R.x + v[1] * R.y + v[2] * R.z; for (let i = 0; i < 3; i++) c[i] += d[i] * k; if (vn < 0) { const e = -1.15 * vn; v[0] += R.x * e; v[1] += R.y * e; v[2] += R.z * e; if (-vn > big) { big = -vn; mat = R.mat } } } else { c[0] += v[0] * H; c[1] += v[1] * H; c[2] += v[2] * H } }
     spin(q, w[0] * H, w[1] * H, w[2] * H)
-    if (world.clip && !world.clip.inside(c[0], c[2])) { const a = [...v]; world.clip.keep(c, v); v[0] -= (a[0] - v[0]) * 0.25; v[2] -= (a[2] - v[2]) * 0.25 }      // 出不了能玩的范围，否则谁也捡不到
+    if (world.pen && !world.pen.inside(c[0], c[2])) { const a = [...v]; world.pen.keep(c, v); v[0] -= (a[0] - v[0]) * 0.25; v[2] -= (a[2] - v[2]) * 0.25 }      // 出不了能玩的范围，否则谁也捡不到
     const K = []
     for (let i = 0; i < n; i++) {
       const r = rot(q, F.P[i]), p = [c[0] + r[0], c[1] + r[1], c[2] + r[2]]

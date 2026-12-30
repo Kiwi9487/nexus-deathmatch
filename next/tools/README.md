@@ -17,7 +17,7 @@
    改了布局后跑 `node test/rounds.mjs`；反射全景 `env`、`env.cave`、`env.hall` 用 `lab.html?map=snow` 的 `capture()` 重拍。
    画面上的雪、冰、湿地面在 `next/client/snow.js`，飘雪、脚印、呼气在 `snowfx.js`。
    布局或模型改过以后，最后跑 `node next/tools/fit-colliders.mjs <地图>`：给顶棚、横梁、屋檐、路灯这些看得见却没有碰撞的部件补上碰撞，写进 `next/core/maps/fit.js`；再用 `node test/clip.mjs <地图>` 确认没有穿模和瞬移。旧厂院同样要跑。
-   远景（玩家走不到的城市、山、港口、船）是单独一层，和地图互不影响：`vistatex.py all` 烘 30 种立面、屋顶、山石、树的贴图，`vistatex.py pack` 拼成 `public/next/vista/`；`vista_harbor.py`、`vista_oldtown.py` 用 `vistakit.py` 的部件搭场景；
+   远景（玩家走不到的城市、山、港口、船）是单独一层，和地图互不影响：`vistatex.py all` 烘 30 种立面、屋顶、山石、树的贴图，`vistatex.py pack` 拼成 `public/next/vista/`；`vista_harbor.py`、`vista_oldtown.py`、`vista_yard.py` 用 `vistakit.py` 的部件搭场景；
    `vistabake.py <地图> 24` 烘光（约 3 分钟）；把 `vista.mjs` 复制到装了 gltf-transform、meshoptimizer、sharp 的目录里跑 `node vista.mjs <地图>`，写出 `vista.glb`、`vista.lm.webp`、`vista.sun.webp`。运行时在 `client/vista.js`；新加地图要在它的 `AIR` 里登记。
    只改颜色不用重烘；挪动或增减了东西就要重烘，否则光照对不上。地图里原来的平涂远景由 `assets.js` 的 `OLD` 在载入时剔掉。
 3. 旧厂院是最早的一张，用的是单独一套脚本：`build_map.py`、`bake.py 2048 48`、`export_map.py`、`export_light.py`、`sky.py`。
@@ -28,12 +28,13 @@
 5. `map.mjs`（几何与分级贴图）、`geo.mjs`（只更新几何）、`pack.mjs`（角色、手臂、步枪）压缩到 `public/next/`。
 6. 楼层：地图脚本里 `deck()` 铺楼板、`flight()` 放楼梯、`guard()` 围栏杆（材质 `rail`：挡人不挡子弹）；`finish(..., spawnY=)` 写明一层地面的最高处，`bakemap.py` 会烘两层探针，`next/core/nav.js` 按“格子加高度”生成多层路网。楼梯每级不超过 0.36 米。
 7. `painttex.py <输出目录> <粗体字体.ttf>`：自己画的贴图（各色厚漆、老铜皮、报亭海报）；`mapx.mjs` 的 `SWAP` 表决定哪种材质换成哪套贴图，不影响已烘焙的光照。`exportmap.py` 的 `DRESS` 表按物体名给已烘焙的面换材质。旧厂院只换贴图：`node mapx.mjs yard swap`。`maplo.mjs` 最后生成低档画质用的简模。
-8. 声音：`sound.py <素材目录> <输出目录>`（工具函数在 `dsp.py`，五杀连击在 `ace.py`）把 CC0 实录剪成 `public/next/snd/` 的四条长音轨和 `index.json`。素材仓库和授权见 `public/next/LICENSES.txt`。五杀每一下的秒数在 `ace.py` 的 `DEF` 和 `next/client/audio.js` 的 `ACE` 里各写一份，要一起改。
+8. 声音：`sound.py <素材目录> <输出目录>`（工具函数在 `dsp.py`，五杀连击在 `ace.py`）把 CC0 实录剪成 `public/next/snd/` 的四条长音轨和 `index.json`。素材仓库和授权见 `public/next/LICENSES.txt`。五杀每一下的秒数在 `ace.py` 的 `DEF` 和 `next/client/audio.js` 的 `ACE` 里各写一份，要一起改。 喘息、倒吸气和碎甲的声音另在 `feel.mp3`，由 `feelsnd.py <素材目录> <输出目录>` 生成；重跑 `sound.py` 会重写 `index.json`，之后要再跑一次它。
    刀的声音是另一条音轨：`knifesnd.py <素材目录> public/next/snd`。`sound.py` 会重写整个 `index.json`，重跑它之后要再跑一次 `knifesnd.py`，否则刀没有声音。
    脚步和落地声也是单独一条：`stepsnd.py <素材目录> public/next/snd` 写 `steps.mp3` 和 `steps.json`，每种地面 8 个变体；载入失败时退回 `core` 里的旧脚步。
    丢出去的枪和包落地的声音也是单独一条：`tosssnd.py <素材目录> public/next/snd` 写 `toss.mp3` 和 `toss.json`（枪、手枪、包 × 五种地面）。
    雪山的声音也是单独一条：`snowsnd.py <素材目录> public/next/snd` 写 `snow.mp3` 和 `snow.json`，进雪山才下载。
-9. 血：`python3 blood.py <输出目录> [spatter|spray]`（要 numpy、scipy、pillow，约 40 秒）离线算出飞溅、流痕、血泊的图集和喷血的连续画面，复制到 `public/next/blood/`。红色通道是厚度，绿色通道是血流到该处的时刻；上色在 `next/client/shading.js` 的 `GORE`。
-10. 运行时生成、没有素材文件的部分：`client/litter.js` 落叶纸屑，`client/shading.js` 里的墙面雨痕、军装褶皱、窗内陈设。
+9. 血：`python3 blood.py <输出目录> [spatter|spray]`（要 numpy、scipy、pillow，约 40 秒）离线算出飞溅、流痕的图集和喷血的连续画面，复制到 `public/next/blood/`。红色通道是厚度，绿色通道是血流到该处的时刻；上色在 `next/client/shading.js` 的 `GORE`。 地上的血泊不用素材，由 `next/client/flow.js` 当场算流动：128×128 的薄层，从伤口流出、绕开身体，结果写进同一张查找表。
+10. 弹孔：`python3 holes.py <输出目录>` 算出砖石、灰泥、金属、木头各几种弹孔的高度图，复制到 `public/next/fx/`；坑里的明暗、视差和新茬颜色在 `next/client/fx.js`。
+11. 运行时生成、没有素材文件的部分：`client/litter.js` 落叶纸屑，`client/shading.js` 里的墙面雨痕、军装褶皱、窗内陈设。
 
 标题字体只含 `strings.js` 里出现过的字。改了中文文案后重跑 `title-font.py`（用法见文件开头），否则新字会退回系统字体。

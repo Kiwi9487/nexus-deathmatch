@@ -7,7 +7,7 @@ sys.path.insert(0,__file__.rsplit('/',1)[0]); from vistatex import LAYERS,OUT as
 from PIL import Image
 OUT='/home/user/art/out'; REPO='/home/user/nexus-deathmatch'; PH='/home/user/art/src/ph'; NAME=sys.argv[1]; J=json.load(open(f'{OUT}/vista_{NAME}.json')); RES=J['size']; SPP=int(sys.argv[2]) if len(sys.argv)>2 else J['spp']
 src=open(f'{REPO}/next/core/maps/{NAME}.js').read(); view=json.loads(re.search(r'view: (\{.*\}),',src).group(1)); W,D=json.loads(re.search(r'size: (\[.*?\])',src).group(1)); COLS=[json.loads(l.strip().rstrip(',')) for l in src[src.index('colliders: ['):].splitlines()[1:] if l.strip().startswith('{')]
-HDR=dict(harbor='qwantani_late_afternoon_puresky',oldtown='belfast_sunset_puresky')[NAME]
+HDR=dict(harbor='qwantani_late_afternoon_puresky',oldtown='belfast_sunset_puresky',yard='kloofendal_48d_partly_cloudy_puresky')[NAME]
 bpy.ops.wm.read_factory_settings(use_empty=True); S=bpy.context.scene; Z=np.load(f'{OUT}/vista_{NAME}.npz')
 avg={}
 for k in LAYERS: a=np.asarray(Image.open(f'{VT}/{k}_c.png').convert('RGB')).astype(np.float32)/255; m=np.asarray(Image.open(f'{VT}/{k}_m.png').convert('L')).astype(np.float32)/255; avg[k]=((a**2.2).mean((0,1)),float((1-np.abs(m-.5)*2).clip(0,1).mean()))
@@ -35,7 +35,7 @@ BP=[];BI=[];k=0
 for b in COLS:
     if b['mat']=='rail': continue
     y=b.get('yaw',0); c,s=math.cos(y),math.sin(y); h=b['h']; BP.append(np.array([(b['c'][0]+c*x*h[0]-s*q*h[1],b['c'][1]+s*x*h[0]+c*q*h[1],b['c'][2]+z*h[2]) for z in (-1,1) for x,q in ((-1,-1),(1,-1),(1,1),(-1,1))])); BI+=[[k+a for a in f] for f in ((0,1,5),(0,5,4),(1,2,6),(1,6,5),(2,3,7),(2,7,6),(3,0,4),(3,4,7),(4,5,6),(4,6,7))]; k+=8
-mesh(np.concatenate(BP),np.array(BI),'B').data.materials.append(mat('b',col=(.3,.28,.25))); sz=dict(harbor=-2.45,oldtown=-12.05)[NAME]
+mesh(np.concatenate(BP),np.array(BI),'B').data.materials.append(mat('b',col=(.3,.28,.25))); sz=dict(harbor=-2.45,oldtown=-12.05,yard=-.2)[NAME]
 mesh(np.array([(-900,-900,sz),(900,-900,sz),(900,900,sz),(-900,900,sz)],float),np.array([(0,1,2),(0,2,3)]),'sea').data.materials.append(mat('s',col=(.05,.09,.11)))
 sd=view['sunDir']; sd=Vector((sd[0],-sd[2],sd[1])); l=bpy.data.objects.new('sun',bpy.data.lights.new('sun','SUN')); l.data.energy=1; l.data.angle=math.radians(.6); l.rotation_euler=(-sd).to_track_quat('-Z','Y').to_euler(); S.collection.objects.link(l)
 w=bpy.data.worlds.new('w'); S.world=w; w.use_nodes=True; nt=w.node_tree; e=nt.nodes.new('ShaderNodeTexEnvironment'); e.image=bpy.data.images.load(f'{PH}/h/{HDR}_1k.hdr'); mp=nt.nodes.new('ShaderNodeMapping'); tc=nt.nodes.new('ShaderNodeTexCoord'); nt.links.new(tc.outputs[0],mp.inputs[0]); nt.links.new(mp.outputs[0],e.inputs[0]); mp.inputs['Rotation'].default_value=(0,0,view['sky'][2]+math.pi); 
