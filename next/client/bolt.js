@@ -14,8 +14,8 @@ export const LIFT = 62, BEAT = { up: [0, 0.17], pull: [0.16, 0.42], push: [0.56,
 /* u 从 0 到 1 是一整套动作。返回 turn、c：枪机绕 c 转多少；z：往后拉了多少（米）；ball：柄球此刻在枪身坐标里的位置；hand：右手捏着柄球的姿势 */
 export function boltPose(id, L, u) {
   const C = CLIPS[id], lift = go(u, ...BEAT.up) * (1 - go(u, ...BEAT.down)), z = L.cycle.travel * snap(u, ...BEAT.pull) * (1 - go(u, ...BEAT.push) ** 1.3), turn = new THREE.Quaternion().setFromAxisAngle(Z, LIFT * RAD * lift), c = V(...C.boltC)
-  const raw = HANDS.knob(L, C.ball), [x, y, k, curl, a, b, g] = FIT[id]?.knob || [0, 0, 0, 1, 0, 0, 0], q = new THREE.Quaternion().setFromEuler(new THREE.Euler(a * RAD, b * RAD, g * RAD)), ball = V(...C.ball), to = ball.clone().sub(c).applyQuaternion(turn).add(c)
+  const raw = { ...HANDS.knob(L, C.ball), ...FIT[id]?.['r:knob'] }, ball = V(...C.ball), to = ball.clone().sub(c).applyQuaternion(turn).add(c)
   const w = new THREE.Quaternion().slerp(turn, raw.soft)      // 手跟着柄球走，手腕只转一小半
-  const p = V(raw.p[0] + x * 0.001, raw.p[1] + y * 0.001, raw.p[2] + k * 0.001).sub(ball).applyQuaternion(w).add(to); p.z += z
-  return { lift, z, turn, c, ball: V(to.x, to.y, to.z + z), hand: { ...raw, p: p.toArray(), f: V(...raw.f).applyQuaternion(q).applyQuaternion(w).toArray(), n: V(...raw.n).applyQuaternion(q).applyQuaternion(w).toArray(), fingers: raw.fingers.map((f) => f.map((v) => v * curl)) } }
+  const p = V(...raw.p).sub(ball).applyQuaternion(w).add(to); p.z += z
+  return { lift, z, turn, c, ball: V(to.x, to.y, to.z + z), hand: { ...raw, p: p.toArray(), f: V(...raw.f).applyQuaternion(w).toArray(), n: V(...raw.n).applyQuaternion(w).toArray() } }
 }

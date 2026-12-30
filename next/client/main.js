@@ -491,7 +491,7 @@ function battle(dt, over) {
   // 机枪电机的声音跟着转速走；过热时枪口冒白汽
   for (const q of ses.state.players) { const own = q === me, W = WEAPONS[q.gun].spin; if (W || audio.motors?.has(q.id)) { const h = !own && W && q.spin > 0 && q.alive ? heard({ pos: q.pos, far: NOISE.spin, kind: 'spin' }, [cam.position.x, cam.position.y, cam.position.z], ses.world).k : 1; audio.motor(q.id, dt && W && q.alive ? (own ? vm.rotor.v : q.spin * (0.55 + 0.45 * q.rev)) * Math.min(1, h * 3) : 0, own ? null : q.pos, q.gun === 'h6') } }
   if (vm.steam > 0 && dt && me.alive && (camS.puff = (camS.puff || 0) - dt) <= 0) { camS.puff = 0.03; const q = new THREE.Vector3(); vm.muzzle(cam, stage.vcam, q); fx.wisp(q, amb(m.pos), Math.min(1, vm.steam) * 1.6) }
-  for (const k of vm.cues.splice(0)) { const [n, g, r = 1] = CUE[k]; audio.part(n, gunOf(me).id, { gain: g, rate: r }) }
+  for (const c of vm.cues.splice(0)) { const [k, v = 1, w = 1] = Array.isArray(c) ? c : [c], [n, g, r = 1] = CUE[k] || CUE.cloth; audio.part(n, gunOf(me).id, { gain: g * v, rate: r * w }) }
   // 自己的身体：低头能看见胸前和腿，影子投在地上。蹲下、奔跑时上身会前倾，所以按脖子的位置摆：脖子始终在眼睛后面一点，胸口不会挡到眼前
   const feet = clamp(-look.pitch, 0, 1.4), cast = [], own = camS.own ||= { b: 0.2, r: 0 }
   body.root.visible = eyes

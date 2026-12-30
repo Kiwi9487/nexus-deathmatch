@@ -21,7 +21,7 @@ export class Rig {
       if (!o.isBone || !/^Bip01_./.test(o.name)) return
       const name = o.name.replace(/^Bip01_?/, '').replace(/[_ ]/g, '') || 'Root'
       const m = inv.clone().multiply(o.matrixWorld), p0 = V(), q0 = Q(); m.decompose(p0, q0, _a)
-      const b = { name, o, p0, q0, D: Q(), p: p0.clone(), wq: q0.clone(), parent: this.bones.find((x) => x.o === o.parent) || null }
+      const b = { name, o, at: o.position.clone(), k: _a.x, p0, q0, D: Q(), p: p0.clone(), wq: q0.clone(), parent: this.bones.find((x) => x.o === o.parent) || null }
       this.bones.push(b); this.by[name] = b
     })
     this.hands = { R: this._hand('R'), L: this._hand('L') }
@@ -46,7 +46,7 @@ export class Rig {
     for (const b of this.bones) {
       if (!b.parent) { b.p.copy(this.rootPos || b.p0); if (!b.set) b.D.identity(); continue }      // 骨盆
       if (!b.set) b.D.copy(b.parent.D)
-      b.p.copy(b.p0).sub(b.parent.p0).applyQuaternion(b.parent.D).add(b.parent.p)
+      b.p.copy(b.p0).sub(b.parent.p0).applyQuaternion(b.parent.D).add(b.parent.p); if (b.off) b.p.add(b.off)
     }
   }
   /* 两段 IK：目标是末端关节位置，pole 是肘/膝该朝的方向 */
@@ -104,6 +104,7 @@ export class Rig {
       b.wq.copy(b.D).multiply(b.q0)
       if (!b.parent) { b.o.quaternion.copy(b.wq); b.o.position.copy(b.p); continue }
       b.o.quaternion.copy(_q.copy(b.parent.wq).invert()).multiply(b.wq)
+      if (b.off) b.o.position.copy(b.off).applyQuaternion(_q).divideScalar(b.parent.k).add(b.at); else if (b.off === null) b.o.position.copy(b.at)      // 肩膀往前送
     }
   }
 }
@@ -136,7 +137,7 @@ POSES.guard = { p: [0, 0, 0], f: [0.42, 0.50, -0.76], n: [0.72, -0.62, 0.05], fi
 export const supportPose = (L) => ({ ...POSES[L.sup.kind || 'support'], ...(L.sup.p ? { p: L.sup.p } : {}) })
 export function mixPose(a, b, t) {
   const l = (x, y) => x.map((v, i) => Array.isArray(v) ? l(v, y[i]) : v + (y[i] - v) * t)
-  return { p: l(a.p, b.p), f: l(a.f, b.f), n: l(a.n, b.n), fingers: l(a.fingers, b.fingers), thumb: l(a.thumb, b.thumb), spread: l(a.spread || NO, b.spread || NO) }
+  return { p: l(a.p, b.p), f: l(a.f, b.f), n: l(a.n, b.n), fingers: l(a.fingers, b.fingers), thumb: l(a.thumb, b.thumb), spread: l(a.spread || NO, b.spread || NO), pole: (a.pole || 0) + ((b.pole || 0) - (a.pole || 0)) * t, shrug: (a.shrug || 0) + ((b.shrug || 0) - (a.shrug || 0)) * t }
 }
 const NO = [0, 0, 0, 0]
 /* 从一个手型走到另一个，中途向外绕开（out 是枪本地坐标的最大偏移），手指顺势张开，不从枪身里穿过去 */
