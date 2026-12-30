@@ -75,7 +75,7 @@ export class Stage {
     }
     if (this.post) this.post.fm.uniforms.eye.value = this.eye * opt.bright; else r.toneMappingExposure = this.eye * opt.bright
     this.ocean?.update(r, time, this.camera); { const v = r.getDrawingBufferSize(this._b ||= new THREE.Vector2()); lineScale(v.x, v.y, LINES[opt.rimW], 1 / (this.eye * opt.bright)) }
-    const mirror = this.q.ssr && U.nxWet.value > 0; this.post?.depth(!!focus || mirror)
+    const mirror = this.q.ssr && this.mirror; this.post?.depth(!!focus || mirror)
     r.setRenderTarget(this.post ? this.post.main : null); this.primer.run()
     r.clear()
     if (focus) focus(); else {
