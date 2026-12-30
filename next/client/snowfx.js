@@ -42,8 +42,8 @@ export class Weather {
         w = vec3(at.x, y + (position.y * 0.5 + 0.42) * H, at.y); vec3 s = normalize(cross(vec3(d.x, 0.0, d.y), normalize(w - cameraPosition))); w += s * position.y * H * 0.15;
         gl_Position = a < 0.01 ? vec4(2.0, 2.0, 2.0, 1.0) : projectionMatrix * viewMatrix * vec4(w, 1.0); }`, `
       uniform vec3 sunC, skyC, nxSunW; uniform vec4 nsWind; uniform sampler2D nxNoise; varying vec2 q; varying float a, k; varying vec3 w; ${SUNF}
-      void main(){ float n = texture2D(nxNoise, vec2(q.x * 0.16 + k - nsWind.w * 0.02, q.y * 0.10 + k * 1.7)).r * 0.6 + texture2D(nxNoise, vec2(q.x * 0.5 + k * 2.0 - nsWind.w * 0.05, q.y * 0.22 + k)).g * 0.4, f = (1.0 - q.x * q.x) * smoothstep(-1.0, -0.55, q.y) * smoothstep(1.0, -0.4, q.y); f *= smoothstep(0.34, 0.85, n + f * 0.12) * a * 0.32;
-        vec3 e = w - cameraPosition; float far = length(e); f *= smoothstep(3.0, 10.0, far) * smoothstep(0.12, 0.5, abs(nsWind.x * e.z - nsWind.y * e.x) / far); if (f < 0.004) discard;      // 贴近镜头、或顺着风看过去时淡掉，不然会糊成一道白光
+      void main(){ float n = texture2D(nxNoise, vec2(q.x * 0.16 + k - nsWind.w * 0.02, q.y * 0.10 + k * 1.7)).r * 0.6 + texture2D(nxNoise, vec2(q.x * 0.5 + k * 2.0 - nsWind.w * 0.05, q.y * 0.22 + k)).g * 0.4, f = (1.0 - q.x * q.x) * smoothstep(-1.0, -0.55, q.y) * smoothstep(1.0, -0.4, q.y); f *= smoothstep(0.34, 0.85, n + f * 0.12) * a * 0.24;
+        vec3 e = w - cameraPosition; float far = length(e); f *= smoothstep(6.0, 18.0, far) * smoothstep(0.12, 0.5, abs(nsWind.x * e.z - nsWind.y * e.x) / far); if (f < 0.004) discard;      // 贴近镜头、或顺着风看过去时淡掉，不然会糊成一道白光
         float c = max(dot(normalize(w - cameraPosition), nxSunW), 0.0); vec3 l = skyC * 1.15 + sunC * lit(w) * (0.13 + 0.26 * pow(c, 5.0)); gl_FragColor = vec4(l * f, f); ${TAIL} }`)
     // 新脚印：一块贴地的小方片，用算出来的坑的坡向和阳光比明暗，只在有雪的地方显
     const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, -1, 1, 0, -1, 1, 0, 1, -1, 0, 1]), 3)); g.setIndex([0, 2, 1, 0, 3, 2]); g.instanceCount = 0
