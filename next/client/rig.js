@@ -3,7 +3,8 @@
 import * as THREE from 'three'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion()
-const _m = new THREE.Matrix4(), _a = V(), _b = V(), _c = V(), _q = Q(), _q2 = Q()
+const _m = new THREE.Matrix4(), _a = V(), _b = V(), _c = V(), _q = Q(), _q2 = Q(), _q3 = Q()
+const FINGER = Object.fromEntries(['L', 'R'].map((s) => [s, [0, 1, 2, 3, 4].map((i) => [0, 1, 2].map((j) => `${s}Finger${i}${j || ''}`))]))
 export const basisQuat = (x, y, out = Q()) => {      // x、y 近似正交，y 会被校正
   _a.copy(x).normalize(); _c.crossVectors(_a, y).normalize(); _b.crossVectors(_c, _a)
   return out.setFromRotationMatrix(_m.makeBasis(_a, _b, _c))
@@ -77,7 +78,7 @@ export class Rig {
       let t = 0
       for (let j = 0; j < 3; j++) {
         t += a[j]
-        this.setD(`${s}Finger${i}${j || ''}`, Q().copy(D).multiply(Q().setFromAxisAngle(h.n, spread * (s === 'R' ? 1 : -1))).multiply(Q().setFromAxisAngle(h.flex, t)))
+        this.setD(FINGER[s][i][j], _q.copy(D).multiply(_q2.setFromAxisAngle(h.n, spread * (s === 'R' ? 1 : -1))).multiply(_q3.setFromAxisAngle(h.flex, t)))
       }
     }
     pose.fingers.forEach((a, i) => curl(i + 1, a, pose.spread?.[i] || 0))

@@ -1,0 +1,21 @@
+name: windows-shader-check
+on: { push: { branches: ['claude/project-thread-e32o6s'] } }
+permissions: { contents: read }
+jobs:
+  d3d11:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy: { fail-fast: false, matrix: { include: [ { ref: '', cases: 'yard:high snow:high harbor:high oldtown:high snow:low' } ] } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir ../k; cp .github/win.mjs ../k/
+        shell: bash
+      - uses: actions/checkout@v4
+        if: matrix.ref != ''
+        with: { ref: '${{ matrix.ref }}' }
+      - run: npm ci && npm i --no-save playwright-core@1.49 && cp ../k/win.mjs win.mjs && node win.mjs
+        shell: bash
+        env: { CASES: '${{ matrix.cases }}' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "shots-${{ matrix.ref || 'new' }}", path: 'shot-*.jpg' }
