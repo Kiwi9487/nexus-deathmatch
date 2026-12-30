@@ -6,6 +6,7 @@
 
 const H = 1 / 480, G = 13.5                     // 重力比真实略大，和游戏里跳跃、下落的节奏一致
 const MU = 0.75                                 // 衣服和地面的摩擦
+const SKIN = 0.025                              // 离墙留的缝：看得见的墙面常有凸出来的边线，比碰撞盒厚一点
 const { abs, min, max, sqrt, sin, cos, exp, atan2, hypot, PI } = Math
 
 /* ---------- 小工具：结果写进这几个临时变量，避免每步都产生垃圾 ---------- */
@@ -60,11 +61,11 @@ function build(p) {
 export const DRIVE = { pel: 'Pelvis', chest: 'Spine2', head: 'Head', lua: 'LUpperArm', lfa: 'LForearm', rua: 'RUpperArm', rfa: 'RForearm', lth: 'LThigh', lca: 'LCalf', lft: 'LFoot', rth: 'RThigh', rca: 'RCalf', rft: 'RFoot' }
 
 /* 不同的死法：force 推得多狠（米/秒），lift 往上带多少，tone 腿、躯干、手臂的肌肉多久松掉（秒），fold 身体蜷起来的程度 */
-const CLS = { sidearm: 0.9, smg: 0.95, rifle: 1.35, heavy: 1.55, sniper: 2.9, shotgun: 3.3, melee: 0.8, item: 6 }
+const CLS = { sidearm: 1.8, smg: 2.0, rifle: 2.8, heavy: 3.2, sniper: 5.0, shotgun: 5.6, melee: 1.2, item: 6.5 }      // 比真实的重一截，每一枪都看得出把人打飞出去的劲
 export function blow({ cls = 'rifle', zone = 'body', dist = 8, heavy = false, scale = 1 }) {
-  let force = CLS[cls] ?? 1.2; if (cls === 'shotgun') force *= clamp(1.12 - dist / 26, 0.34, 1); if (cls === 'melee' && heavy) force = 1.7; force *= scale
-  const big = clamp((force - 1.4) / 1.6, 0, 1), head = zone === 'head', legs = zone === 'legs'
-  return { force: force * (head ? 0.85 : legs ? 0.6 : 1), lift: 0.12 + big * 0.24, big, zone, tone: head ? [0.05, 0.07, 0.04] : legs ? [0.03, 0.42, 0.45] : [0.16 + big * 0.12, 0.34, 0.30], fold: head ? 0 : legs ? 0.25 : 0.5 * (1 - big) }
+  let force = CLS[cls] ?? 1.2; if (cls === 'shotgun') force *= clamp(1.12 - dist / 26, 0.34, 1); if (cls === 'melee' && heavy) force = 2.6; force *= scale
+  const big = clamp((force - 2.5) / 2.4, 0, 1), head = zone === 'head', legs = zone === 'legs'
+  return { force: force * (head ? 0.85 : legs ? 0.6 : 1), lift: 0.13 + big * 0.25, big, zone, tone: head ? [0.05, 0.07, 0.04] : legs ? [0.03, 0.42, 0.45] : [0.16 + big * 0.12, 0.34, 0.30], fold: head ? 0 : legs ? 0.25 : 0.5 * (1 - big) }
 }
 
 export class Ragdoll {
@@ -112,10 +113,10 @@ export class Ragdoll {
   /* 致命一击：at 弹着点，dir 子弹方向，B 是 blow() 的结果 */
   hit(at, dir, B) {
     this.tone = B.tone.map((t) => t * (0.8 + this.rnd() * 0.5)); this.fold = B.fold; this.big = B.big
-    const f = B.force * (0.9 + this.rnd() * 0.2), d = norm([dir[0], dir[1] * 0.4 + B.lift, dir[2]]), W = { head: { head: 1.5, chest: 0.9, pel: 0.6 }, body: { chest: 1.25, pel: 0.95, head: 0.9 }, legs: { pel: 0.6, chest: 0.4, lth: 1, rth: 1 } }[B.zone]
+    const f = B.force * (0.9 + this.rnd() * 0.2), d = norm([dir[0], dir[1] * 0.4 + B.lift, dir[2]]), W = { head: { head: 1.5, chest: 0.9, pel: 0.6 }, body: { chest: 1.3, pel: 0.95, head: 0.8 }, legs: { pel: 0.6, chest: 0.4, lth: 1, rth: 1 } }[B.zone]
     // 大部分推力分给整个躯干，剩下的打在中弹的那块骨头上，于是身体会朝正确的方向拧过去
     for (const b of this.list) { const k = f * (W[b.k] ?? 0.55); b.vx += d[0] * k; b.vy += d[1] * k; b.vz += d[2] * k }
-    const near = this._near(at, B.zone); this._impulse(near, at, d, f * (B.zone === 'head' ? 1.9 : B.zone === 'legs' ? 5 : 9) * (0.6 + near.m / 24))
+    const near = this._near(at, B.zone); this._impulse(near, at, d, f * (B.zone === 'head' ? 2.6 : B.zone === 'legs' ? 5 : 9) * (0.6 + near.m / 24))
     // 每次都有一点随机的侧向和扭转，不会每个人都倒成一个样
     const r = (k) => (this.rnd() - 0.5) * k, y = r(2.4) * (0.5 + B.big); for (const k of ['pel', 'chest', 'head']) { this.b[k].wy += y; this.b[k].vx += r(0.25); this.b[k].vz += r(0.25) }
     this.knee = [r(1) + 0.5, r(1) + 0.5]
@@ -156,7 +157,10 @@ export class Ragdoll {
   }
 
   _sub(h) {
-    const t = this.age, L = this.list, wear = exp(-h * (t > 1.3 && !(this.stir > 0) ? 3.2 : 0.25)), wearW = exp(-h * (t > 1.3 && !(this.stir > 0) ? 7 : 1.2))
+    const t = this.age, L = this.list, C = this.b.chest, P = this.b.pel
+    // 躯干已经躺下不动了，还在晃的手脚就越来越沉，不会突然甩一下；躯干还在滚、还在往下掉时不管
+    this.calm = this.stir > 0 || t < 0.5 ? 0 : clamp((this.calm || 0) + (max(hypot(C.vx, C.vy, C.vz), hypot(P.vx, P.vy, P.vz)) < 0.45 ? h / 0.45 : -h / 0.15), 0, 1)
+    const c = this.calm, wear = exp(-h * ((t > 1.3 && !(this.stir > 0) ? 3.2 : 0.25) + c * 9)), wearW = exp(-h * ((t > 1.3 && !(this.stir > 0) ? 7 : 1.2) + c * 16))
     for (const b of L) {
       b.px = b.x; b.py = b.y; b.pz = b.z; b.rx = b.qx; b.ry = b.qy; b.rz = b.qz; b.rw = b.qw
       for (const s of b.S) { s.tx = s.cx; s.ty = s.cy; s.tz = s.cz; s.on = false }
@@ -231,10 +235,11 @@ export class Ragdoll {
     for (const s of b.S) {
       let clear = true
       if (land) {
-        const g = land.at(s.cx, s.cz), dy = g - (s.cy - s.r); if (dy > 0 && g > -90) { const n = land.normal(s.cx, s.cz), d = (g - s.cy) * n[1] + s.r; if (d > 0) { this._press(b, s, n[0], n[1], n[2], d, h); if (d > s.r) clear = false } }
+        // 坡上最近的点不在正下方：竖着量还没碰到时，斜着量可能已经陷进去了，先放宽再按法线算
+        const g = land.at(s.cx, s.cz), dy = g - (s.cy - s.r * 1.6); if (dy > 0 && g > -90) { const n = land.normal(s.cx, s.cz), d = (g - s.cy) * n[1] + s.r; if (d > 0) { this._press(b, s, n[0], n[1], n[2], d, h); if (d > s.r) clear = false } }
       }
       for (const w of this.boxes) {
-        const x = s.cx, y = s.cy, z = s.cz, r = s.r, far = abs(s.sx - x) + abs(s.sy - y) + abs(s.sz - z) > r
+        const x = s.cx, y = s.cy, z = s.cz, r = s.r + SKIN, far = abs(s.sx - x) + abs(s.sy - y) + abs(s.sz - z) > r
         if (!far && (x < w.x0 - r || x > w.x1 + r || y < w.y0 - r || y > w.y1 + r || z < w.z0 - r || z > w.z1 + r)) continue
         const c0 = w.cos, s0 = w.sin, X = x - w.c[0], Z = z - w.c[2], lx = X * c0 - Z * s0, ly = y - w.c[1], lz = X * s0 + Z * c0, hx = w.h[0], hy = w.h[1], hz = w.h[2]
         const qx = clamp(lx, -hx, hx), qy = clamp(ly, -hy, hy), qz = clamp(lz, -hz, hz); let nx = lx - qx, ny = ly - qy, nz = lz - qz, d = nx * nx + ny * ny + nz * nz, deep
@@ -247,7 +252,7 @@ export class Ragdoll {
             const px = hx - abs(lx), py = hy - ly, pz = hz - abs(lz); nx = ny = nz = 0; if (py < min(px, pz) * 1.5) { ny = 1; deep = py + r } else if (px < pz) { nx = lx > 0 ? 1 : -1; deep = px + r } else { nz = lz > 0 ? 1 : -1; deep = pz + r } clear = false
           } else if (d < r * r) { d = sqrt(d); nx /= d; ny /= d; nz /= d; deep = r - d } else continue
         } else if (d < r * r) { d = sqrt(d); nx /= d; ny /= d; nz /= d; deep = r - d } else continue
-        this._press(b, s, nx * c0 + nz * s0, ny, -nx * s0 + nz * c0, deep, h)
+        if (abs(ny) > 0.5 && (deep -= SKIN) <= 0) continue; this._press(b, s, nx * c0 + nz * s0, ny, -nx * s0 + nz * c0, deep, h)
       }
       if (clear) { s.sx = s.cx; s.sy = s.cy; s.sz = s.cz }
     }
@@ -258,7 +263,7 @@ export class Ragdoll {
     let rx = s.cx - nx * s.r - b.x, ry = s.cy - ny * s.r - b.y, rz = s.cz - nz * s.r - b.z; const l = d / ease(b, rx, ry, rz, nx, ny, nz); push(b, rx, ry, rz, nx * l, ny * l, nz * l); s.on = true; this._place(b)
     // 接触点这一步滑了多少：在摩擦力允许的范围内拉回去
     let tx = s.cx - s.tx, ty = s.cy - s.ty, tz = s.cz - s.tz; const k = tx * nx + ty * ny + tz * nz; tx -= nx * k; ty -= ny * k; tz -= nz * k
-    const m = sqrt(tx * tx + ty * ty + tz * tz); if (m < 1e-7) return; const ux = -tx / m, uy = -ty / m, uz = -tz / m; rx = s.cx - nx * s.r - b.x; ry = s.cy - ny * s.r - b.y; rz = s.cz - nz * s.r - b.z
+    const m = sqrt(tx * tx + ty * ty + tz * tz); if (m < 1e-7) return; const ux = -tx / m, uy = -ty / m, uz = -tz / m; rx = s.cx - b.x; ry = s.cy - b.y; rz = s.cz - b.z      // 滑动按球心量，也就推在球心上；推在接触点上只会让骨头原地打转
     const slip = min(m, MU * d), f = slip / ease(b, rx, ry, rz, ux, uy, uz); push(b, rx, ry, rz, ux * f, uy * f, uz * f); this._place(b)
   }
 

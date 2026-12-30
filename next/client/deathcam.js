@@ -15,7 +15,7 @@ export class DeathCam {
     Object.assign(this, { t: 0, lost: false, u: 0, dark: 0, world, crowd, body, head, killer: killer?.id ?? null, from: cam.position.clone(), q0: cam.quaternion.clone(), side: 0, arc: undefined, gap: undefined, w0: undefined, hid: 0, exit: null })
     // 被打的一瞬间视线朝子弹飞行方向甩一下
     const r = V(1, 0, 0).applyQuaternion(this.q0), f = V(0, 0, -1).applyQuaternion(this.q0), pel = body.P.pel.p
-    this.jerk = [clamp(-(dir[0] * f.x + dir[2] * f.z), -1, 1) * (head ? 0.55 : 0.22), clamp(dir[0] * r.x + dir[2] * r.z, -1, 1) * (head ? 0.4 : 0.2)]
+    this.jerk = [clamp(-(dir[0] * f.x + dir[2] * f.z), -1, 1) * (head ? 0.68 : 0.36), clamp(dir[0] * r.x + dir[2] * r.z, -1, 1) * (head ? 0.5 : 0.32)]
     this.back = killer ? Math.atan2(pel.x - killer.pos[0], pel.z - killer.pos[2]) : Math.atan2(-f.x, -f.z)
     this.f0 = f; this.pos = this.from.clone(); this.see = this.from.clone().add(f); this.spot = this._spot(pel.clone().addScaledVector(V(dir[0], 0, dir[2]), 0.5).setY(this.world.groundAt(pel.x, pel.z, pel.y, 0.1) + 0.3)); this.out = false
   }

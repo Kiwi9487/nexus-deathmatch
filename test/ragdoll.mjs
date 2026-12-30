@@ -26,4 +26,15 @@ for (const [id, map] of Object.entries({ ...MAPS, ...BOMB_MAPS })) {
   }
   console.log(`✅ ${id}：倒 ${N} 次，最深 ${(Math.max(...deep) * 100).toFixed(1)} 厘米，关节最多拉开 ${(Math.max(...gap) * 100).toFixed(1)} 厘米，停稳中位 ${pct(rest, 0.5).toFixed(1)} 秒，每帧 ${(ms / live).toFixed(2)} 毫秒`)
 }
+/* 光滑的斜坡：躺下以后要停得住，不能一路发抖往下溜 */
+if (!only) for (const deg of [10, 20, 30]) {
+  const T = Math.tan(deg * Math.PI / 180), n = [0, Math.cos(deg * Math.PI / 180), -Math.sin(deg * Math.PI / 180)], W = { boxes: [], land: { at: (x, z) => z * T, normal: () => n } }, slid = []
+  for (let i = 0; i < 25; i++) {
+    const yaw = rnd() * 6.28, c = Math.cos(yaw), s = Math.sin(yaw), q = [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)], da = rnd() * 6.28, zone = ZONE[i % 4], pose = (k) => { const p = REST[k]; return { p: [p[0] * c + p[2] * s, p[1] + 0.04 + 0.1 * T, p[2] * c - p[0] * s], q: [...q] } }
+    const r = new Ragdoll(W, REST, pose, [0, 0, 0], rnd); r.arm({ p: pose('RHand').p, q, box: [[-0.03, -0.2, -0.5], [0.03, 0.1, 0.35]] }); r.hit(pose(zone === 'head' ? 'Head' : 'Spine2').p, [Math.cos(da), -0.05, Math.sin(da)], blow({ cls: CLS[i % 5], zone })); let t = 0, at
+    for (; t < 480 && r.step(1 / 60); t++) if (t === 150) at = r.joint('pel')
+    const e = r.joint('pel'); assert.ok(t < 420, `${deg} 度的坡上 7 秒还没停`); slid.push(at ? Math.hypot(e[0] - at[0], e[2] - at[2]) : 0)
+  }
+  assert.ok(pct(slid, 0.9) < 0.3, `${deg} 度的坡上躺下后还往下溜 ${pct(slid, 0.9).toFixed(2)} 米`); console.log(`✅ ${deg} 度的坡：倒 25 次都停得住，躺下后最多再滑 ${(Math.max(...slid) * 100).toFixed(0)} 厘米`)
+}
 console.log('   打在身上时推开的距离（中位，米）', Object.entries(push).map(([k, v]) => `${k} ${pct(v, 0.5).toFixed(2)}`).join('  '))
