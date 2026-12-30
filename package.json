@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "audit": "node test/audit/run.mjs",
     "preview": "vite preview",
     "test": "node test/gameplay.mjs && node test/features.mjs && node test/training.mjs && node test/smoke.mjs",
     "test:core": "node test/core.mjs && node test/rounds.mjs && node test/ragdoll.mjs",
