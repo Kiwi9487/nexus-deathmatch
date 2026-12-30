@@ -16,7 +16,7 @@
    然后 `bakemap.py snow 4096 48 <步骤>` 依次 `uv`、`probe`、`vc`、`gr:b_ind`、`gr:b_sky`、`lm:b_ind`、`lm:b_sky`（4 核约 1 小时；雪地有自己的一张光照图 `gr`），`exportmap.py snow mesh`、`exportmap.py snow probes`，`mapx.mjs snow`、`maplo.mjs snow`，最后 `snow_pack.py all`。
    改了布局后跑 `node test/rounds.mjs`；反射全景 `env`、`env.cave`、`env.hall` 用 `lab.html?map=snow` 的 `capture()` 重拍。
    画面上的雪、冰、湿地面在 `next/client/snow.js`，飘雪、脚印、呼气在 `snowfx.js`。
-   远景（玩家走不到的城市、山、港口、船）是单独一层，和地图互不影响：`vistatex.py all` 烘 30 种立面、屋顶、山石、树的贴图，`vistatex.py pack` 拼成 `public/next/vista/`；`vista_harbor.py`、`vista_oldtown.py` 用 `vistakit.py` 的部件搭场景；
+   远景（玩家走不到的城市、山、港口、船）是单独一层，和地图互不影响：`vistatex.py all` 烘 30 种立面、屋顶、山石、树的贴图，`vistatex.py pack` 拼成 `public/next/vista/`；`vista_harbor.py`、`vista_oldtown.py`、`vista_yard.py` 用 `vistakit.py` 的部件搭场景；
    `vistabake.py <地图> 24` 烘光（约 3 分钟）；把 `vista.mjs` 复制到装了 gltf-transform、meshoptimizer、sharp 的目录里跑 `node vista.mjs <地图>`，写出 `vista.glb`、`vista.lm.webp`、`vista.sun.webp`。运行时在 `client/vista.js`；新加地图要在它的 `AIR` 里登记。
    只改颜色不用重烘；挪动或增减了东西就要重烘，否则光照对不上。地图里原来的平涂远景由 `assets.js` 的 `OLD` 在载入时剔掉。
 3. 旧厂院是最早的一张，用的是单独一套脚本：`build_map.py`、`bake.py 2048 48`、`export_map.py`、`export_light.py`、`sky.py`。
