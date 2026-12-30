@@ -24,7 +24,7 @@ export class LocalSession {
     all.forEach(([n, t], i) => { addPlayer(this.state, i + 2, n, true, NAKED).team = t })
     for (const p of this.state.players) Object.assign(p, { money: RULES.start, bag: [], use: null, armor: 0 })
     if (back) { Object.assign(this.state, back); this.me = this.state.players[0]; this.state.players.forEach(renew); this.state.rd.bag ||= [null, null] }
-    this.sim = createSim(this.world, this.state)
+    this.sim = createSim(this.world, this.state); this.sim.rules.canReach = this.nav.reach
     this.teams = [0, 1].map((t) => createTeam(this.sim, this.nav, this.layout, t, level, seed + 31 * t))
     this.bots = all.map(([, t], i) => createBot(this.sim, this.nav, i + 2, level, seed + i * 77, this.teams[t]))
     this.events = []; this.acc = 0

@@ -10,6 +10,7 @@ export const NOISE = {
   slide: 28, land: 24, drop: 32, climb: 16, // 滑铲；从跳跃的高度落地；从更高处摔下来；攀爬
   reload: 14, bolt: 14, spin: 24, draw: 8,  // 换弹、拉栓、机枪开转、掏枪
   plant: 24, defuse: 20,                    // 装包按键盘；动手拆包，守包的人听得见，所以可以假拆骗人出来
+  thud: 16,                                 // 扔出去的枪或包第一次重重落地；人倒下时脱手的不算
   shot: 2.5,                                // 枪声：每把枪的 loud 乘上它。普通枪 75 米，带消音器的 35 到 45 米，重狙 150 米
 }
 export const HARD_LAND = 4.2, FALL = 8        // 落地速度低于前者没有声音（跳上高处、下台阶），高于后者算摔落
@@ -31,6 +32,7 @@ export function noiseOf(e, state, world = null) {
     case 'spin': return out('spin', NOISE.spin)
     case 'draw': return out('draw', NOISE.draw)
     case 'planting': return out('plant', NOISE.plant)
+    case 'thud': return p && !e.limp && e.n === 1 && e.v > 2.5 ? out('thud', NOISE.thud * (e.item === 'c4' ? 0.8 : 1) * (SURFACE[e.mat] || 1)) : null
     case 'defusing': return out('defuse', NOISE.defuse)
   }
   return null

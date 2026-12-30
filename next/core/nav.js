@@ -52,6 +52,12 @@ export function createNav(world, cell = 0.5) {
     }
     return best
   }
+  /* 地上的东西捡不捡得到：身边一米内有没有人能走到、高度又差不多的地方 */
+  function reach([x, y, z], r = 1) {
+    const n = Math.ceil(r / cell), u0 = Math.floor((x + ox) / cell), v0 = Math.floor((z + oz) / cell)
+    for (let v = Math.max(0, v0 - n); v <= Math.min(H - 1, v0 + n); v++) for (let u = Math.max(0, u0 - n); u <= Math.min(W - 1, u0 + n); u++) for (let c = v * W + u, j = first[c]; j < first[c + 1]; j++) if (seen[j] && Math.abs(h[j] - y) < 1.2 && Math.hypot(X(j) - x, Z(j) - z) < r) return true
+    return false
+  }
   /* 攀爬和跳下：隔着一道边沿的两层之间连一条单向的线。up 是能翻上去的，down 是能跳下来的 */
   const up = new Int32Array(N * 4).fill(-1), down = new Int32Array(N * 4).fill(-1)
   for (let i = 0; i < N; i++) for (let d = 0; d < 4; d++) {
@@ -164,5 +170,5 @@ export function createNav(world, cell = 0.5) {
     }
     return Math.abs(h[last] - b[1]) < 0.01
   }
-  return { path, field, nearest, free, X, Z, h, W, H, cell, up, down, over }
+  return { path, field, nearest, reach, free, X, Z, h, W, H, cell, up, down, over }
 }
