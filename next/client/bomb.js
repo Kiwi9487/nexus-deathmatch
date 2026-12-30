@@ -7,7 +7,7 @@ import { PRICE, RULES, isAtk } from '../core/rounds.js'
 import { clamp } from '../core/math.js'
 import { eyeHeight } from '../core/sim.js'
 import { BombUI } from './bomb-ui.js'
-import { b, lang } from './bomb-text.js'
+import { b, kindText, lang } from './bomb-text.js'
 import { rifleMaterial } from './character.js'
 import { keys } from './binds.js'
 import { probeUniform } from './shading.js'
@@ -58,21 +58,25 @@ export class Bomb {
   next(d = 1) { const l = this.mates().sort((a, b) => (a.id - b.id) * d), k = l.find((p) => (p.id - this.eyeId) * d > 0) || l[0]; if (k) this.eyeId = k.id; return !!k }
   get carrying() { return this.ses.sim.rules.carries(this.ses.me) }
   get watching() { return this.eyeId !== this.ses.me.id }
-  /* deathT：倒地镜头放了多久；返回 true 表示刚切到另一个人 */
-  follow(dt, deathT) {
+  /* deathT：倒地镜头放了多久，stay：放多久才转到队友；返回 true 表示刚切到另一个人 */
+  follow(dt, deathT, stay = 3) {
     const me = this.ses.me, was = this.eyeId
     if (me.alive) this.eyeId = me.id
-    else if (this.eyeId === me.id) { if (deathT > 3 || (deathT > 0.6 && this.skip)) this.next(this.skip || 1) } else if (!this.eye().alive) { this.wait += dt; if (this.wait > 1.3) { this.wait = 0; this.next() } } else { this.wait = 0; if (this.skip) this.next(this.skip) }
+    else if (this.eyeId === me.id) { if (deathT > stay || (deathT > 0.6 && this.skip)) this.next(this.skip || 1) } else if (!this.eye().alive) { this.wait += dt; if (this.wait > 1.3) { this.wait = 0; this.next() } } else { this.wait = 0; if (this.skip) this.next(this.skip) }
     this.skip = 0; return was !== this.eyeId
   }
+
+  /* 有人倒下：掉在地上的枪和尸体手里松开的是同一把，跟着它落地 */
+  fell(p, corpse) { const g = this.ses.state.rd.drops.findLast((g) => g.from === p.id && g.age < 0.1); if (g && corpse?.gunId === g.gun) { (this.falls ||= new Map()).set(g.uid, corpse); corpse.gun.visible = false } }
 
   /* ---------- 输入 ---------- */
   buyable() { return this.on && this.ses.state.phase === 'buy' && this.ses.me.alive }
   toggleShop() { if (this.ui.shopOn) this.ui.open(false); else if (this.buyable()) { this.ui.open(true); this.audio.play('click', { bus: 'ui', gain: 0.5 }) } }
   /* 点一下：买；买不起就向队友要。give.谁.什么 是替队友买 */
   shop(id) {
-    if (id === 'close') return this.ui.open(false); if (id === 'ready') return void (this.send = { ready: true }); if (id.startsWith('give.')) return void (this.send = { buy: id.replaceAll('.', ':') })
-    const me = this.ses.me, w = WEAPONS[id], slot = w?.slot, own = me.bag.find((x) => x.slot === slot); if (own?.item === id) { if (touch.enabled) this.sell(id) } else if (me.money + (own?.cost || 0) < PRICE[id]) this.ask(id); else this.send = { buy: id }
+    if (id === 'close') return this.ui.open(false); if (id === 'auto') return void (this.queue = [...(this.ui.shop.rec || [])])
+    if (id === 'ready') return void (this.send = { ready: true }); if (id.startsWith('give.')) return void (this.send = { buy: id.replaceAll('.', ':') })
+    const me = this.ses.me, w = WEAPONS[id], slot = w?.slot, own = me.bag.find((x) => x.slot === slot); if (own?.item === id) { if (touch.enabled) this.sell(id) } else if (me.money + (own?.cost || 0) < PRICE[id]) this.ask(id); else { this.send = { buy: id }; if (w?.cls === 'rifle') this.ui.shop.fav = id }
   }
   sell(id) { if (id && id in PRICE) this.send = { buy: 'sell:' + id } }
   ask(id) { if (id && WEAPONS[id] && this.ses.me.load[WEAPONS[id].slot] !== id) this.send = { buy: 'ask:' + id }; else if (id) this.audio.play('dry', { bus: 'ui', gain: 0.6 }) }
@@ -90,6 +94,7 @@ export class Bomb {
     return true
   }
   command(c) {
+    if (this.queue?.length && !this.send) this.send = { buy: this.queue.shift() }      // 「按建议买」：一件一件买
     if (this.ui.shopOn) c.buttons &= ~(BTN.FIRE | BTN.ADS | BTN.RELOAD); if (keys.on('use')) c.buttons |= BTN.USE; if (keys.on('slot4')) c.buttons |= BTN.PLANT      // 开着商店也能走动
     if (touch.enabled && keys.on('use') && this.carrying && this.ses.sim.rules.siteAt(this.ses.me.pos)) { c.buttons |= BTN.PLANT; if (this.ses.me.cur !== 3) c.slot = 3 }
     if (keys.on('drop')) c.buttons |= BTN.DROP; c.buttons |= this.tapped; this.tapped = 0; delete c.load; if (this.send) { Object.assign(c, this.send); this.send = null } this.chat.command(c)
@@ -100,7 +105,7 @@ export class Bomb {
   react(e, at) {
     const st = this.ses.state, me = this.ses.me, rd = st.rd, A = this.audio, U = this.ui, own = (id) => id === me.id, who = st.players.find((p) => p.id === e.id), ui = (n, o = {}) => A.play(n, { bus: 'ui', ...o })
     switch (e.t) {
-      case 'round': { this._fence(); const k = b(isAtk(st, me) ? 'atk' : 'def'); this.clear(); U.banner(e.swapped ? b('swap', { k: k.toLowerCase() }) : b('round', { n: rd.n }) + ' · ' + k, b(isAtk(st, me) ? 'atkTask' : 'defTask'), 'us', 4.2); this.cd = 0; return true }
+      case 'round': { this._fence(); const k = b(isAtk(st, me) ? 'atk' : 'def'); this.clear(); U.banner(e.swapped ? b('swap', { k: k.toLowerCase() }) : b('round', { n: rd.n }) + ' · ' + k, kindText(rd.kind?.[me.team] || 'full')[0] + ' · ' + b(isAtk(st, me) ? 'atkTask' : 'defTask'), 'us', 4.2); this.cd = 0; return true }
       case 'go': U.open(false); ui('go', { gain: 0.6 }); return true
       case 'buy': if (own(e.id)) { ui('draw', { gain: 0.6 }); ui('gear', { gain: 0.5, delay: 0.05 }) } return true
       case 'gift': if (own(e.to)) { ui('draw', { gain: 0.6 }); ui('gear', { gain: 0.5, delay: 0.05 }) } else if (own(e.id)) ui('gear', { gain: 0.6 }); return true
@@ -189,6 +194,7 @@ export class Bomb {
       const root = new THREE.Group(), probe = probeUniform(); this.probes.sample(g.pos[0], g.pos[2], probe.value, g.pos[1]); for (const o of src.children) { const c = o.clone(); c.material = rifleMaterial(o.material, this.stage.q, probe); root.add(c) }
       root.rotation.set(0, g.uid * 2.4, Math.PI / 2, 'YXZ'); root.position.set(g.pos[0], g.pos[1] + 0.035, g.pos[2]); this.world.add(root); this.guns.set(g.uid, { root })
     }
+    if (this.falls) for (const [k, c] of this.falls) { const r = this.guns.get(k)?.root; if (!r || !c.rag) { this.falls.delete(k); continue } r.position.copy(c.gunP); r.quaternion.copy(c.gunQ) }
     for (const [k, g] of this.guns) if (!keep.has(k)) { this.world.remove(g.root); g.root.traverse((o) => o.isMesh && o.material.dispose()); this.guns.delete(k) }
     const on = B.st === 'loose' || B.st === 'live' || B.st === 'safe'; this.box.visible = on; if (on) { this.box.position.set(...B.pos); this.box.rotation.y = this.work.yaw; this.probes.sample(B.pos[0], B.pos[2], this.probe.value, B.pos[1]) }
     this.flash = Math.max(0, (this.flash || 0) - 0.09); const f = B.st === 'live' ? this.flash : 0; this.led.material.emissiveIntensity = 0.2 + f * 12; this.halo.scale.setScalar(0.02 + f * 0.55); this.halo.material.opacity = f; void cam

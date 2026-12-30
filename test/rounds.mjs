@@ -1,4 +1,5 @@
 /* 5v5 爆破的规则测试：不需要浏览器。node test/rounds.mjs */
+import { FULL, kindOf, suggest } from '../next/core/economy.js'
 import assert from 'node:assert/strict'
 import { BOMB_MAPS } from '../next/core/maps/bomb.js'
 import { createWorld } from '../next/core/world.js'
@@ -57,7 +58,7 @@ const planted = (g, site = 'A') => { g.live(); const id = carry(g), [x, y] = lay
 test('装弹：只能在包点里，松手就中断，装好后开始倒计时并给进攻方加钱', () => {
   const g = fresh(); g.live(); const id = carry(g); g.run(1, key(id)); assert.equal(g.P(id).use, null); assert.equal(g.P(id).cur, 3)
   const h = fresh(), k = 1; h.live(); carry(h); h.put(k, ...layout.tac.plant.B[0]); h.run(0.05); h.run(1, use(k)); assert.equal(h.P(k).use, null, 'F 不装弹'); h.run(2, key(k)); assert.equal(h.P(k).use.k, 'plant'); assert.ok(has(h.run(0.1), 'stop')); assert.equal(h.rd.bomb.st, 'held'); h.run(1, { [k]: { buttons: BTN.FIRE } }); assert.equal(h.P(k).use.k, 'plant', '拿着包按开火也能装')
-  for (const s of ['A', 'B']) { const q = fresh(); planted(q, s); assert.equal(q.rd.bomb.site, s); assert.ok(q.rd.bomb.t > 39); assert.equal(q.P(1).money, 800 + RULES.planted) }
+  for (const s of ['A', 'B']) { const q = fresh(); planted(q, s); assert.equal(q.rd.bomb.site, s); assert.ok(q.rd.bomb.t > RULES.fuse - 1); assert.equal(q.P(1).money, 800 + RULES.planted) }
 })
 test('拆弹：7 秒，拆过一半再来只要一半；拆完防守方赢', () => {
   const g = fresh(); planted(g); const B = g.rd.bomb.pos; g.P(6).pos = [B[0] + 0.9, B[1], B[2]]; g.run(0.05)
@@ -124,5 +125,18 @@ test('AI 自己打完整一局：不卡死，不掉出地图，两边都有人�
   const s = new LocalSession(); s.setMap(layout); s.startRounds({ name: 'ME', mates: ['a', 'b', 'c', 'd'], enemies: ['e', 'f', 'g', 'h', 'i'], level: 'hard', first: 4 }); let t = 0, kills = 0, low = 0, plants = 0
   while (s.state.phase !== 'end' && t++ < 64 * 60 * 30) { s.advance(1 / 64 + 1e-9, () => ({ seq: t, buttons: BTN.USE, yaw: 0, pitch: 0, back: 0 })); for (const e of s.drain()) { if (e.t === 'kill') kills++; if (e.t === 'planted') plants++ } for (const p of s.state.players) low = Math.min(low, p.pos[1]); for (const x of s.teams) x.talk.length = 0 }
   Math.random = old; assert.equal(s.state.phase, 'end'); assert.ok(kills > 20 && plants > 0 && low > -1.5, `${kills} ${plants} ${low}`)
+})
+test('经济照无畏契约：保枪只给 1000，装了包输掉也有 300，每笔收入记得来历', () => {
+  const a = fresh(); a.live(); a.kill(1); a.state.timeLeft = 0.01; a.run(0.1); assert.equal(a.rd.why, 'time'); assert.equal(a.P(2).money, RULES.start + RULES.alive); assert.equal(a.P(1).money, RULES.start + RULES.loss[0]); assert.equal(a.P(6).money, RULES.start + RULES.win); assert.deepEqual(a.P(2).earn, { saved: RULES.alive })
+  const c = fresh(); planted(c); c.put(7, 5, 5); c.kill(8); c.rd.bomb.t = 0.02; c.run(0.1); assert.equal(c.rd.why, 'boom'); assert.ok(c.P(7).alive); assert.equal(c.P(7).money, RULES.start + RULES.alive); assert.equal(c.P(8).money, RULES.start + RULES.loss[0]); assert.equal(c.P(1).earn.win, RULES.win); assert.equal(c.P(1).earn.plant, RULES.planted)
+  assert.equal(RULES.after, 7); assert.equal(RULES.first, 45); assert.equal(RULES.fuse, 45)
+})
+test('局面判断：手枪局、奖励局、省钱、强起、全起，建议的买法不会花掉下回合的全起', () => {
+  const g = fresh(), cash = (t, m) => { for (const p of g.state.players) if (p.team === t) { p.money = m; p.load[0] = null; p.armor = 0; p.bag = [] } }, k = (t) => kindOf(g.state, t)
+  assert.equal(k(0), 'pistol'); g.rd.n = 2; g.rd.log = [[0, 'kill']]; g.rd.loss = [0, 1]; cash(0, 3300); cash(1, 2000); assert.equal(k(0), 'bonus'); assert.equal(k(1), 'eco')
+  g.rd.n = 4; cash(1, 4500); assert.equal(k(1), 'full'); cash(1, 3000); assert.equal(k(1), 'half'); g.rd.loss = [0, 0]; cash(1, 500); assert.equal(k(1), 'force')
+  g.rd.n = 6; cash(1, 2500); assert.equal(k(1), 'force')
+  g.rd.n = 4; for (const m of [500, 1200, 2100, 2900, 3600]) { g.rd.loss = [0, 1]; cash(1, m); const p = g.P(6), kind = k(1), cost = suggest(g.state, p, kind).reduce((a, x) => a + PRICE[x], 0); assert.ok(cost <= m); if (kind === 'eco' || kind === 'half') assert.ok(m - cost + RULES.loss[1] >= FULL, `${m} ${kind} ${cost}`) }
+  cash(0, 9000); assert.deepEqual(suggest(g.state, g.P(1), 'full').slice(0, 2), ['nx4', 'heavy'])
 })
 console.log(`\n${n} 项通过`)

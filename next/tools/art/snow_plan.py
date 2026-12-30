@@ -199,5 +199,10 @@ def write(H,cols=None):
     print('colliders',len(C),'bytes',os.path.getsize(REPO+'/next/core/maps/snow_geo.js'))
 def build(final=None):
     H=terrain(); structure(); place(H); rails(H); G=cliffs(H) if final is None else final; return H,G
+def clip():
+    """能玩的范围（player clip）：雪地、冰洞、建筑占地合起来，雪地往外放 0.3 米，建筑外墙不放，不然墙根外会留一条能掉下去的缝。人、AI 和攀爬都出不去，不管站在多高的地方。南沿收到 4.25：缆车站外面是悬崖，留一条缝人会卡在下面"""
+    P=WALK.buffer(.3).union(FP.buffer(-.05)).buffer(-.04).buffer(.04).simplify(.08).intersection(R(0,4.25,128,96)); f3=lambda r:[[round(x,2),round(y,2)] for x,y in list(r.coords)[:-1]]
+    open(REPO+'/next/core/maps/snow_clip.js','w').write('/* 由 next/tools/art/snow_plan.py clip 生成，不要手改：能玩的范围，第一圈是外沿，其余是中间的山体。坐标 [东, 北]，米 */\nexport const clip = '+json.dumps([f3(P.exterior)]+[f3(i) for i in P.interiors if Polygon(i).area>.5])+'\n')
 if __name__=='__main__':
-    H,G=build(); write(G)
+    if 'clip' in sys.argv: clip()
+    else: H,G=build(); write(G); clip()

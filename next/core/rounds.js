@@ -2,12 +2,14 @@
  * 只改 state（纯数据），由 sim.js 每个 tick 调用；死斗用不到这个文件。
  * team 是固定的两队（0 是玩家这边），rd.atk 是本回合进攻的那一队，换边只改这个数。 */
 import { BODY, BTN, DT } from './constants.js'
+import { kindOf } from './economy.js'
 import { WEAPONS, withKnife } from './weapons.js'
 import { clamp, lerp, rand } from './math.js'
 
 export const RULES = {
-  buy: 30, first: 40, ready: 2, round: 100, fuse: 40, plant: 4, defuse: 7, after: 5,              // 秒；first：开局和换边后的第一回合；ready：真人都准备好以后还剩几秒
-  start: 800, cap: 9000, win: 3000, loss: [1900, 2400, 2900], kill: 200, planted: 300, extra: 5000,      // 钱；extra 是加时每回合的钱
+  // 秒，和无畏契约一致。first：开局、换边和加时的第一回合；after：分出胜负到下一回合开始，这段时间还能走动、开枪、捡枪；ready：真人都准备好以后还剩几秒
+  buy: 30, first: 45, ready: 2, round: 100, fuse: 45, plant: 4, defuse: 7, after: 7,
+  start: 800, cap: 9000, win: 3000, loss: [1900, 2400, 2900], alive: 1000, kill: 200, planted: 300, extra: 5000,      // 钱；alive：输了却躲着活下来，只有这么多；extra 是加时每回合的钱
   reach: 1.5, grab: 1.6, blast: [9, 24],                                              // 拆弹、捡东西的距离；爆炸在 9 米内必死，24 米外没事
 }
 export const PRICE = {
@@ -36,7 +38,8 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
   const rd = state.rd, { sites, teams, size } = world.bomb, X = (x) => x - size[0] / 2, Z = (y) => size[1] / 2 - y
   const box = Object.fromEntries(Object.entries(sites).map(([k, [x0, y0, x1, y1]]) => [k, [X(x0), Z(y1), X(x1), Z(y0)]]))
   const alive = (t) => state.players.filter((p) => p.team === t && p.alive)
-  const pay = (p, n) => { p.money = clamp(p.money + n, 0, RULES.cap) }
+  /* 每一笔收入记下来历，回合结束和买枪时给玩家看 */
+  const pay = (p, n, why) => { p.money = clamp(p.money + n, 0, RULES.cap); (p.earn ||= {})[why] = (p.earn[why] || 0) + n }
   const siteAt = (pos) => { for (const k in box) { const b = box[k]; if (pos[0] >= b[0] && pos[0] <= b[2] && pos[2] >= b[1] && pos[2] <= b[3]) return k } return null }
   const near = (p, pos, r) => Math.hypot(p.pos[0] - pos[0], p.pos[2] - pos[2]) < r && Math.abs(p.pos[1] - pos[1]) < 1.3
 
@@ -59,7 +62,7 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
   function begin(ev) {
     const T = total(rd.first), over = rd.n >= T
     rd.swapped = false
-    if (rd.n && (rd.n === T / 2 || over)) { rd.atk = 1 - rd.atk; rd.loss = [0, 0]; rd.swapped = true; for (const p of state.players) { strip(p); p.money = over ? RULES.extra : RULES.start } }
+    if (rd.n && (rd.n === T / 2 || over)) { rd.atk = 1 - rd.atk; rd.loss = [0, 0]; rd.swapped = true; for (const p of state.players) { strip(p); p.earn = {}; p.money = over ? RULES.extra : RULES.start } }
     rd.n++; rd.win = rd.why = null; rd.drops = []; rd.order = [null, null]; rd.bag = [null, null]
     state.phase = 'buy'; state.phaseT = (rd.n - 1) % (T / 2) && !over ? RULES.buy : RULES.first; state.timeLeft = RULES.round
     for (const t of [0, 1]) {
@@ -72,16 +75,23 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
       })
     }
     rd.bomb = { st: 'loose', id: 0, pos: bombAt(), site: null, t: 0, half: false, wait: 0, fresh: true }      // fresh：开局放在地上，还没人碰过
+    rd.kind = [kindOf(state, 0), kindOf(state, 1)]      // 双方这回合大概是什么局：按开始买枪那一刻的钱算，对方的只当作估计
     ev.push({ t: 'round', n: rd.n, swapped: rd.swapped })
     for (const p of state.players) ev.push({ t: 'spawn', id: p.id })
   }
 
   function finish(team, why, ev) {
     if (state.phase !== 'live') return
+    const planted = rd.bomb.st !== 'loose' && rd.bomb.st !== 'held'
     state.phase = 'after'; state.phaseT = RULES.after; rd.win = team; rd.why = why; rd.score[team]++; rd.log.push([team, why])
     const lose = 1 - team; rd.loss[team] = 0; rd.loss[lose]++
-    for (const p of state.players) { p.use = null; p.ask = null; pay(p, p.team === team ? RULES.win : RULES.loss[Math.min(rd.loss[lose], RULES.loss.length) - 1]) }
-    ev.push({ t: 'over', team, why })
+    for (const p of state.players) { p.use = null; p.ask = null; if (p.team === team) pay(p, RULES.win, 'win') }
+    ev.push({ t: 'over', team, why }); if (why !== 'boom') settle(planted)
+  }
+  /* 输的一方：连输越多补得越多。没装上包却活着的进攻方、包炸了却活着的防守方，算保枪，只给 1000。爆炸伤害结算完才知道谁活着 */
+  function settle(planted) {
+    const lose = 1 - rd.win, n = RULES.loss[Math.min(rd.loss[lose], RULES.loss.length) - 1]
+    for (const p of state.players) if (p.team === lose) { const kept = p.alive && (lose === rd.atk ? !planted : rd.why === 'boom'); pay(p, kept ? RULES.alive : n, kept ? 'saved' : 'loss') }
   }
 
   /* ---------- 买枪 ---------- */
@@ -188,7 +198,7 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
       p.use.t += DT
       if (k === 'plant' && p.use.t >= RULES.plant) {
         Object.assign(B, { st: 'live', id: 0, pos: [p.pos[0] - Math.sin(p.yaw) * 0.35, p.pos[1], p.pos[2] - Math.cos(p.yaw) * 0.35], yaw: p.yaw, site: plant, t: RULES.fuse, half: false, by: p.id, beep: 0 }); p.use = null; hold(p, best(p))
-        for (const q of state.players) if (isAtk(state, q)) pay(q, RULES.planted)
+        for (const q of state.players) if (isAtk(state, q)) pay(q, RULES.planted, 'plant')
         ev.push({ t: 'planted', id: p.id, site: plant, pos: B.pos })
       } else if (k === 'defuse') {
         if (p.use.t >= RULES.defuse / 2) B.half = true
@@ -209,6 +219,7 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
       const d = Math.hypot(p.pos[0] - B.pos[0], p.pos[1] - B.pos[1], p.pos[2] - B.pos[2]), k = clamp(1 - (d - a) / (b - a), 0, 1); if (!k) continue
       const n = d || 1; hurt(p, null, { zone: 'body', dmg: 190 * k * k, at: [p.pos[0], p.pos[1] + 1, p.pos[2]], dir: [(p.pos[0] - B.pos[0]) / n, 0.3, (p.pos[2] - B.pos[2]) / n] }, ev)
     }
+    settle(true)
   }
 
   /* 每个 tick 结算一次 */
@@ -221,7 +232,7 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
     if (state.phase === 'buy') {
       const men = state.players.filter((p) => !p.isBot)
       if (men.length && men.every((p) => p.ready) && state.phaseT > RULES.ready) state.phaseT = RULES.ready
-      if (state.phaseT <= 0) { state.phase = 'live'; for (const p of state.players) { p.ask = null; if (p.alive) { refill(p); p.reloadT = 0 } } ev.push({ t: 'go' }) }
+      if (state.phaseT <= 0) { state.phase = 'live'; for (const p of state.players) { p.ask = null; if (p.alive) { refill(p); p.reloadT = 0 } p.earn = {} } ev.push({ t: 'go' }) }
     } else if (state.phase === 'live') {
       if (B.st === 'live') {
         B.t -= DT; B.beep = (B.beep || 0) - DT; if (B.beep <= 0) { B.beep = clamp(B.t / RULES.fuse, 0.12, 1); ev.push({ t: 'tick', pos: B.pos, k: 1 - B.t / RULES.fuse }) }
@@ -241,7 +252,7 @@ export function createRounds(world, state, { place, hold, refill, hurt }) {
   /* 有人倒下：最好的那把枪掉在原地，进攻方的包也会在下一个 tick 掉下 */
   function killed(v, by) {
     const k = v.load[0] ? 0 : 1; if (v.load[k]) leave(v, v.load[k], v.cur === k ? v.mag : v.mags[k], 0.5)
-    v.use = null; if (by && by.team !== v.team) { by.got = (by.got || 0) + 1; if (state.phase === 'live') pay(by, RULES.kill) }
+    v.use = null; if (by && by.team !== v.team) { by.got = (by.got || 0) + 1; if (state.phase === 'live') pay(by, RULES.kill, 'kill') }
   }
   return { wanted, tick, act, killed, siteAt, box, pen, pens, inside, carries }
 }
