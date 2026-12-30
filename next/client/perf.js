@@ -54,7 +54,7 @@ export class Primer {
   /* 载入画面里用：整个场景一次传完，之后转身看到新的一角也不用现传 */
   all() {
     const { r, scene, camera } = this.stage, main = this.stage.post?.main, was = []
-    scene.traverse((o) => { if (o.isLight) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false })
+    const walk = (o) => { if (o.isLight || o.userData.idle) return; was.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; o.children.forEach(walk) }; walk(scene)      // idle：这张地图用不到的（雪山以外的飘雪），贴图可能已经释放
     if (main) main.viewport.set(0, 0, 1, 1); else r.setViewport(0, 0, 1, 1)
     r.setRenderTarget(main || null); r.render(scene, camera); r.setRenderTarget(null)
     if (main) main.viewport.set(0, 0, main.width, main.height); else r.setViewport(0, 0, this.stage.w, this.stage.h)
