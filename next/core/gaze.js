@@ -100,7 +100,9 @@ export function createGaze(W, nav, r, L, self) {
   }
   /* 指定看一个点（队友、地上的枪、敌人消失的地方） */
   function look(q, k = 'look') { now += DT; t -= DT; if (kind !== k || !at || Math.hypot(at[0] - q[0], at[1] - q[1], at[2] - q[2]) > 0.8) set(k, [...q], 1); return at }
+  /* 近处突然一枪：先朝声音那边扭头看一眼，再去想他会从哪出来 */
+  function snap(p, from, secs) { const o = eye(p); return set('ear', put(o, toward(p.pos, from), Math.max(4, Math.min(flat(from, p.pos), 14)), p.pos[1] + clamp(from[1] - p.pos[1], -3, 3) * 0.6), secs) }
   function blank(secs) { set('blank', null, secs) }
-  return { walk, hold, mouth, look, blank, reset() { at = null; t = 0; done.length = 0; kind = '' }, get kind() { return kind } }
+  return { walk, hold, mouth, look, blank, snap, reset() { at = null; t = 0; done.length = 0; kind = '' }, get kind() { return kind } }
 }
 export { toward, flat }
