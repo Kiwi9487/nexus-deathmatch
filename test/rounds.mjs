@@ -102,6 +102,12 @@ test('捡枪：脚边的、两米多以内看着的都能捡，买枪阶段和�
   const w = fresh(); w.live(); w.P(1).load[0] = 'nx4'; w.put(1, 23.4, 47); lay(w, 26.35, 47); tap(w, east, -0.5); assert.equal(w.P(1).load[0], 'nx4')
   const s = fresh(); s.live(); s.P(1).money = 0; const t = s.P(1), dropAll = () => s.run(0.05, { 1: { buttons: BTN.DROP } }); t.load[0] = 'nx4'; t.cur = 0; t.gun = 'nx4'; for (const w of [1, 2, 2]) { dropAll(); s.run(0.05); assert.equal(t.cur, w) } assert.deepEqual([...t.load], [null, null, 'knife'])      // G 依次丢主武器、手枪，刀丢不掉
 })
+test('子弹有限：丢下、换下的枪带着自己剩下的子弹，击杀不补；下回合开打才补满', () => {
+  const g = fresh(), p = g.P(1); p.money = 9000; g.run(0.02, { 1: { buy: 'nx4' } }); g.live(); g.put(1, 20, 48); g.put(6, 40, 48); p.mag = 7; p.spare[0] = 11
+  g.run(0.05, { 1: { buttons: BTN.DROP } }); const o = g.rd.drops.at(-1); assert.deepEqual([o.gun, o.mag, o.spare, p.spare[0]], ['nx4', 7, 11, 0]); assert.ok(p.spare[1] > 0)
+  o.wait = 0; o.still = true; o.pos = [...g.P(2).pos]; const q = g.P(2); g.run(0.05, { 2: { buttons: BTN.USE } }); g.run(0.05); assert.deepEqual([q.load[0], q.mag, q.spare[0]], ['nx4', 7, 11])
+  for (let i = 6; i <= 9; i++) g.kill(i); g.run(0.05); assert.deepEqual([q.mag, q.spare[0]], [7, 11]); g.kill(10); g.run(0.05); g.state.phaseT = 0.01; g.run(0.1); assert.equal(g.state.phase, 'buy'); g.live(); assert.deepEqual([q.load[0], q.mag, q.spare[0]], ['nx4', 30, 90])
+})
 test('六条进攻路线都走得通，不用绕远', () => {
   const s = new LocalSession(); s.setMap(layout); const at = (q) => [q[0] - layout.size[0] / 2, q[2] ?? layout.floorAt(q[0], q[1]), layout.size[1] / 2 - q[1]]
   for (const [k, r] of Object.entries(layout.tac.routes)) { const l = [layout.bombAt, ...r.via, r.wait[0], r.in[0]].map(at); for (let i = 1; i < l.length; i++) { let c = l[i - 1], d = 0; for (const q of s.nav.path(l[i - 1], l[i])) { d += Math.hypot(q[0] - c[0], q[2] - c[2]); c = q } const line = Math.hypot(l[i][0] - l[i - 1][0], l[i][2] - l[i - 1][2]); assert.ok(d < line * 1.35 + 3, `${k} 第 ${i} 段 ${d.toFixed(0)} 米，直线 ${line.toFixed(0)} 米`) } }
