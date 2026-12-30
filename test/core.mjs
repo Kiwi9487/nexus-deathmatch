@@ -6,7 +6,7 @@ import { createWorld } from '../next/core/world.js'
 import { createNav } from '../next/core/nav.js'
 import { weave } from '../next/core/crowd.js'
 import { createBot } from '../next/core/bot.js'
-import { addPlayer, createSim, createState, restore, snapshot, spreadDeg } from '../next/core/sim.js'
+import { addPlayer, createSim, createState, eyeHeight, restore, snapshot, spreadDeg } from '../next/core/sim.js'
 import { AIM, BTN, DT, MOVE } from '../next/core/constants.js'
 import { WEAPONS, damageAt, validLoadout } from '../next/core/weapons.js'
 import { RAD } from '../next/core/math.js'
@@ -218,6 +218,12 @@ test('老城的碰撞和画面对得上：海面没有空气墙，栏杆缝能�
   for (let z = -8.5; z < 13; z += 3) for (const o of [-0.4, 0, 0.4]) for (const t of [0, 0.35]) assert.ok(act(-12.6, 4.29, z + o, -Math.PI / 2 + t, 110, hop).p[0] > -10.6, `敞廊的栏杆翻不出去 ${z} ${o} ${t}`)
   for (const [x, y, z, yaw] of [[-16.6, 4.29, -5.5, Math.PI / 2], [-16.6, 4.29, 0.6, Math.PI / 2], [-16.6, 4.29, 9.5, Math.PI / 2], [15.4, 3.6, 3.5, Math.PI / 2], [15.4, 3.6, 0.5, Math.PI / 2]]) assert.ok(act(x, y, z, yaw, 110, hop).p[1] < y - 1, `窗洞翻不出去 ${x},${z}`)
   assert.ok(act(0, 0, 21.8, Math.PI, 200, hop).p[2] < 23, '翻进了海里')
+})
+test('港口：站在集装箱上走、跑、跳，头都不会穿进顶棚；从任何距离跳向边沿，身体都不会一下子闪开', () => {
+  const w = createWorld(MAPS.harbor), roof = 5.02
+  const act = (pos, yaw, n, f, each) => { const s = createState(3); s.phase = 'live'; const sim = createSim(w, s), a = addPlayer(s, 1, 'A'); addPlayer(s, 2, 'B'); sim.spawn(a); a.pos = [...pos]; a.vel = [0, 0, 0]; for (let i = 0; i < n; i++) { const q = [...a.pos], c = a.climb; sim.step({ 1: { seq: i + 1, buttons: f(i), yaw, pitch: 0 } }); each(a, q, c) } }
+  for (let k = 0; k < 8; k++) for (const b of [0, BTN.SPRINT]) act([-8.68, 3.64, -19.7], k * Math.PI / 4, 160, (i) => (i > 20 ? BTN.FWD | b : 0) | (i % 40 < 6 ? BTN.JUMP : 0), (a) => { if (a.pos[1] > 3.3 && a.pos[2] > -22.9 && a.pos[2] < -16.4) assert.ok(a.pos[1] + eyeHeight(a) < roof, `头穿进了顶棚 ${a.pos}`) })
+  for (let k = 0; k < 300; k++) { const q = w.spawns[k % w.spawns.length]; act([q.x, q.y, q.z], k * 0.83, 260, (i) => BTN.FWD | BTN.SPRINT | ((i * 7 + k * 13) % 61 < 9 ? BTN.JUMP : 0), (a, q, c) => { if (!c && !a.climb) assert.ok(Math.hypot(a.pos[0] - q[0], a.pos[2] - q[2]) < 0.25, `闪了一下 ${q} ${a.pos}`) }) }
 })
 test('翻过栏杆、窗台、矮墙之后，不管落在哪里都走得出来，也出不了地图', () => {
   for (const [id, map] of Object.entries(MAPS)) {

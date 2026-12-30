@@ -28,8 +28,40 @@ export function rifleMaterial(src, q, probe, solo = false) {
   return patch(m, 'probe', { taps: Math.min(q.taps, 5), probe, spec: 1.8, solo: solo ? (q.post ? 2 : 1) : false, body: q.post && solo && m.normalMap ? 'gun' : '' })
 }
 
+/* 位置相同的顶点算同一个（贴图接缝处顶点是分开的），返回每个顶点的代表 */
+function welded(P) {
+  const at = new Map(), id = new Uint32Array(P.count)
+  for (let i = 0; i < P.count; i++) { const k = [P.getX(i), P.getY(i), P.getZ(i)].map((v) => Math.round(v * 4096)).join(); if (!at.has(k)) at.set(k, i); id[i] = at.get(k) }
+  return id
+}
+/* 网格里互不相连的各个部件，每个部件是一组顶点 */
+function pieces(g, I) {
+  const id = welded(g.attributes.position), up = id.slice(), find = (i) => { while (up[i] !== i) i = up[i] = up[up[i]]; return i }, by = new Map()
+  for (let i = 0; i < I.length; i += 3) for (const k of [1, 2]) up[find(id[I[i]])] = find(id[I[i + k]])
+  for (let i = 0; i < id.length; i++) { const r = find(id[i]); if (!by.has(r)) by.set(r, []); by.get(r).push(i) }
+  return by.values()
+}
+/* 顶点在绑定姿势下的高度：骨盆是 0，脖子根是 1 */
+function height(o, i) {
+  const k = o.skeleton, at = (n) => V().setFromMatrixPosition(k.boneInverses[k.bones.findIndex((b) => n.test(b.name))].clone().invert())
+  const h = k.userHeight ||= { a: at(/Pelvis$/), n: at(/Neck$/) }, d = h.d ||= h.n.clone().sub(h.a)
+  return V().fromBufferAttribute(o.geometry.attributes.position, i).applyMatrix4(o.bindMatrix).sub(h.a).dot(d) / d.lengthSq()
+}
+/* 把网格剪开后留下的口子封上：找出新出现的边，连成圈，再用扇形补面 */
+function seal(g, all, out) {
+  const id = welded(g.attributes.position)
+  const edges = (I) => { const m = new Set(); for (let i = 0; i < I.length; i += 3) for (let k = 0; k < 3; k++) m.add(id[I[i + k]] * 1e6 + id[I[i + (k + 1) % 3]]); return m }
+  const old = edges(all), now = edges(out), next = new Map()
+  for (const e of now) { const a = Math.floor(e / 1e6), b = e % 1e6, back = b * 1e6 + a; if (!now.has(back) && old.has(back)) next.set(b, a) }      // 只封剪出来的口子，原本就敞开的边不动
+  while (next.size) {
+    const loop = [next.keys().next().value]
+    for (let v = next.get(loop[0]); next.delete(loop.at(-1)) && v !== undefined && v !== loop[0]; v = next.get(v)) loop.push(v)
+    for (let i = 1; i < loop.length - 1; i++) out.push(loop[0], loop[i], loop[i + 1], loop[0], loop[i + 1], loop[i])
+  }
+}
+
 export class Character {
-  /* self：自己的身体。镜头里只露出腰和腿，完整的身体只用来投影 */
+  /* self：自己的身体。镜头里露出躯干和腿，完整的身体只用来投影 */
   constructor(assets, q, self = false) {
     this.arsenal = assets.arsenal; this.q = q; this.self = self; this.clips = assets.clips; this.probes = assets.probes; this.legs = new Legs(); this.join = { p: null, q: Q(), dq: Q(), dp: V() }; this.pole = { L: V(), R: V() }
     this.root = new THREE.Group()
@@ -38,7 +70,7 @@ export class Character {
     this.gun = new THREE.Group()
     this.guns = {}; this.hold('nx4')
     this.root.add(this.gun); this._dress(assets.enemy)
-    if (self) this._legsOnly()
+    if (self) this._ownBody()
     this.t = 0; this.phase = 0; this.speed = 0; this.dir = 0; this.kick = 0; this.flinch = 0; this.knock = { p: 0, r: 0, y: 0, vp: 0, vr: 0, vy: 0 }; this.trav = 0; this.drop = 0; this.beat = 0; this.late = 0; this.lead = 1; this.sliding = false
     this.pelvis = V(); this.dead = false; this.lean = 0; this.reload = 0; this.fade = 1; this.back = 0
     this.face = null; this.turnT = 9; this.turnBy = 0; this.sway = { x: 0, z: 0, vx: 0, vz: 0 }; this.pv = [0, 0]; this.dip = 0; this.wasAir = 0; this.swapT = 0; this.idleK = Math.random() * 9
@@ -83,16 +115,18 @@ export class Character {
     this.gunId = id; this.guns[id].visible = true; this.L = LOOK[id]; this.w = WEAPONS[id]; this.support = supportPose(this.L); this.grip = this.L.grip ? { ...POSES.grip, ...this.L.grip } : POSES.grip
     this.magHand = this.L.mag ? { ...POSES.mag, p: this.L.mag.cyl ? [-0.115, -0.045, 0.02] : this.L.mag.p } : { ...POSES.shell, p: [this.L.shellAt[0], this.L.shellAt[1] - 0.14, this.L.shellAt[2] + 0.08] }
   }
-  _legsOnly() {
-    const keep = /Pelvis|Thigh|Calf|Foot|Toe/, add = []
+  /* 自己低头看到的身体：躯干和腿，不含头和手臂（手臂由第一人称模型画）。切开的领口、袖口都封上，看不到衣服里面 */
+  _ownBody() {
+    const cut = /Neck|Head|Clavicle|UpperArm|Forearm|Hand|Finger|Jaw|Eye|Lip|Brow|Ponytail/i, add = []
     this.body.traverse((o) => {
       if (!o.isMesh) return
       if (o.isSkinnedMesh) {
         const g = o.geometry, I = g.index.array, J = g.attributes.skinIndex, W = g.attributes.skinWeight, ok = new Uint8Array(J.count), out = []
-        const low = o.skeleton.bones.map((b) => keep.test(b.name))
-        for (let i = 0; i < J.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (low[J.getComponent(i, k)]) w += W.getComponent(i, k); ok[i] = w > 0.5 }
+        const off = o.skeleton.bones.map((b) => cut.test(b.name))
+        for (let i = 0; i < J.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (off[J.getComponent(i, k)]) w += W.getComponent(i, k); ok[i] = w < 0.5 }
+        if (/equipment|gear/.test(o.material.name)) for (const part of pieces(g, I)) { let top = 0; for (const i of part) top = Math.max(top, height(o, i)); if (top > 0.92) for (const i of part) ok[i] = 0 }      // 肩上的电台、天线会戳到眼前，整件拿掉
         for (let i = 0; i < I.length; i += 3) if (ok[I[i]] && ok[I[i + 1]] && ok[I[i + 2]]) out.push(I[i], I[i + 1], I[i + 2])
-        if (out.length) { const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(out); const c = o.clone(); c.geometry = h; c.skeleton = o.skeleton; c.userData = { noShadow: true }; add.push([o.parent, c]) }
+        if (out.length) { seal(g, I, out); const h = new THREE.BufferGeometry(); for (const k in g.attributes) h.setAttribute(k, g.attributes[k]); h.setIndex(out); const c = o.clone(); c.geometry = h; c.skeleton = o.skeleton; c.userData = { noShadow: true }; add.push([o.parent, c]) }
       }
       o.visible = false; o.userData.shadowOnly = true
     })
