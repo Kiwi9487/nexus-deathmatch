@@ -20,7 +20,8 @@
    远景（玩家走不到的城市、山、港口、船）是单独一层，和地图互不影响：`vistatex.py all` 烘 30 种立面、屋顶、山石、树的贴图，`vistatex.py pack` 拼成 `public/next/vista/`；`vista_harbor.py`、`vista_oldtown.py`、`vista_yard.py` 用 `vistakit.py` 的部件搭场景；
    `vistabake.py <地图> 24` 烘光（约 3 分钟）；把 `vista.mjs` 复制到装了 gltf-transform、meshoptimizer、sharp 的目录里跑 `node vista.mjs <地图>`，写出 `vista.glb`、`vista.lm.webp`、`vista.sun.webp`。运行时在 `client/vista.js`；新加地图要在它的 `AIR` 里登记。
    只改颜色不用重烘；挪动或增减了东西就要重烘，否则光照对不上。地图里原来的平涂远景由 `assets.js` 的 `OLD` 在载入时剔掉。
-3. 旧厂院是最早的一张，用的是单独一套脚本：`build_map.py`、`bake.py 2048 48`、`export_map.py`、`export_light.py`、`sky.py`。
+3. 旧厂院是单挑模式（1v1、2v2）的专用地图，不在死斗的 `MAPS` 里，点位、占领区和 AI 路线手写在 `next/core/maps/duel.js`。它用单独一套脚本：`build_map.py`（布局）、`yardcol.mjs`（碰撞写进 `yard.js`）、`node test/duel.mjs`（两头胜率、视线、规则）、`bake.py 2048 48`（4 核约 20 分钟）、`export_map.py`；
+   把 `out/map_raw.glb` 复制成 `out/yard_raw.glb`，写好 `out/yard_meta.json`（`tints`、`texs`，和 `exportmap.py` 写的格式一样），跑 `mapx.mjs yard`、`export_light.py`，之后的 `mapfix`、`maplo`、`fit-colliders`、`clip`、重拍 `env.webp` 和别的图一样。天空是 `sky.py`。
 4. 枪：`python3 guns.py <枪> 2048 16` 建模并烘焙一把，`python3 guns.py <枪> 0 48 side,top` 只出预览图。一把枪一个函数，零件库在 `gunkit.py`，材质、磨损和烘焙在 `gunfin.py`；4 核同时跑 3 把，每把约 5 分钟。M8 RELIC、M91 VETERAN 的主体取自 Poly Haven 的 `service_pistol`、`bolt_action_rifle_7_62`，脚本从 `src/ph/m/<模型>/` 读它们的 glTF。`node packguns.mjs <枪>` 压缩成 `public/next/gun/<枪>.{hi,lo,tp}.glb`；`lab.html` 控制台的 `icon('枪')` 渲染菜单图标。加新枪还要改：`next/core/weapons.js`（数值）、`next/client/arsenal.js` 的 `LOOK`（瞄准高度、枪口、手的位置）、`strings.js`（说明）、`audio.js`（枪声）、`next/core/bot.js`（敌人用枪表）。`chartex.py`、`char.py` 处理 Rocketbox 的 `Police_Male_02` 角色与动作。
    外观（`next/client/assets.js` 的 `CAST`）由 `cast.py` 处理 Rocketbox 的其他角色，`packcast.mjs` 压缩成 `public/next/cast/`。
    刀单独一个脚本：`python3 knife.py 2048 16`，同样由 `packguns.mjs knife` 压缩；第一人称的动作关键帧在 `client/blade.js`，别人看到的动作由同一套关键帧换算。

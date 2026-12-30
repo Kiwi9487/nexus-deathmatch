@@ -69,7 +69,7 @@ export async function loadMap(id, layout, q, probes, onProgress) {
   const dir = `map/${id}/`, hi = q.tex === 'hi', track = progress(onProgress)
   const defs = await get(dir + 'materials.json', 'json')
   for (const n in TWEAK) if (defs[n]) Object.assign(defs[n], TWEAK[n])
-  if (id === 'yard') for (const n in YARD) Object.assign(defs[n], YARD[n])
+  if (id === 'yard') for (const n in YARD) if (defs[n]) Object.assign(defs[n], YARD[n])
   for (const n in defs) if (GLASS.test(n)) { delete defs[n].diff; delete defs[n].nor; delete defs[n].arm }
   const names = new Map(), snowy = layout.snowy ? {} : null
   for (const d of Object.values(defs)) { if (d.diff) names.set(d.diff, true); if (d.nor) names.set(d.nor, false); if (d.arm) names.set(d.arm, false) }
@@ -105,6 +105,7 @@ const TWEAK = {
 const YARD = {
   plaster_worn: { diff: 'concrete_floor_02_diff', nor: 'concrete_floor_02_nor', arm: 'concrete_floor_02_arm', c: [0.95, 0.8, 0.62] },
   container_paint2: { diff: 'concrete_floor_02_diff', nor: undefined, arm: undefined, r: 0.55, c: [0.98, 0.31, 0.17] },
+  container_teal: { diff: 'concrete_floor_02_diff', r: 0.55, c: [0.13, 0.38, 0.43] },
   plaster_teal: { c: [0.72, 0.92, 0.9] },
   Barrel_01: { c: [0.80, 0.86, 0.95] }, barrel_03: { c: [0.82, 0.88, 0.92] },
 }

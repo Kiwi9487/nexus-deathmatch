@@ -34,6 +34,13 @@ test('开局：双方在两头，手里的枪完全一样，满血满甲，互�
     for (const a of g.state.players) for (const b of g.state.players) if (a.team !== b.team) { const o = [a.pos[0], 1.6, a.pos[2]], d = [b.pos[0] - o[0], 0, b.pos[2] - o[2]], l = Math.hypot(...d); assert.ok(world.raycast(o, d.map((v) => v / l), l).t < l - 0.1, '出生点能直接看见对面') }
   }
 })
+test('视线：全场互相看得见的位置不到三分之一，双方全速往前冲也要一秒多才照面', () => {
+  const at = nav.free.map((i) => [nav.X(i), nav.h[i], nav.Z(i)]), see = (a, b) => { const o = [a[0], a[1] + 1.6, a[2]], d = [b[0] - o[0], b[1] + 1.35 - o[1], b[2] - o[2]], l = Math.hypot(...d); return world.raycast(o, d.map((v) => v / l), l).t >= l - 0.1 }
+  const r = { x: 7 }, pick = () => at[Math.floor((r.x = (r.x * 48271) % 2147483647) / 2147483647 * at.length)]; let hit = 0; const N = 6000; for (let i = 0; i < N; i++) if (see(pick(), pick())) hit++
+  const far = (t) => (c) => Math.min(...layout.duel[t].map(([x, y]) => { const n = nav.nearest(x - 15, 12 - y, 0), a = [nav.X(n), nav.h[n], nav.Z(n)]; let d = 0, q = a; for (const k of nav.path(a, c)) { d += Math.hypot(k[0] - q[0], k[2] - q[2]); q = k } return d || Math.hypot(a[0] - c[0], a[2] - c[2]) }))
+  const near = (t) => { const f = far(t); return at.filter((_, i) => i % 3 === 0).map((c) => [c, f(c) / 6.2]).filter(([, s]) => s < 1) }, W = near('west'), E = near('east'); let soon = 0; for (const [a] of W) for (const [b] of E) if (see(a, b)) soon++
+  console.log(`   互相看得见 ${(hit / N * 100).toFixed(0)}%；开局 1 秒内能到的位置 ${W.length}×${E.length} 对，看得见的 ${soon} 对`); assert.ok(hit / N < 0.34); assert.equal(soon, 0, '一开局就能对枪')
+})
 test('开打前出不了自己的区域、伤不到人；倒数完放行', () => {
   const g = fresh(), p = g.P(1); g.run(2, { 1: { buttons: BTN.FWD | BTN.SPRINT | BTN.JUMP, yaw: 0 } }); assert.ok(12 - p.pos[2] < 15.7, `跑出去了 ${12 - p.pos[2]}`)
   assert.ok(has(g.live(), 'go')); g.run(1.2, { 1: { buttons: BTN.FWD | BTN.SPRINT, yaw: 0 } }); assert.ok(12 - p.pos[2] > 16)
