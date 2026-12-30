@@ -9,7 +9,7 @@ export function createWorld(layout) {
     const c = [b.c[0] - ox, b.c[2], -(b.c[1] - oy)]
     const cos = Math.cos(yaw), sin = Math.sin(yaw)
     const ex = Math.abs(cos) * h[0] + Math.abs(sin) * h[2], ez = Math.abs(sin) * h[0] + Math.abs(cos) * h[2]
-    return { c, h, cos, sin, mat: b.mat, x0: c[0] - ex, x1: c[0] + ex, z0: c[2] - ez, z1: c[2] + ez, y0: c[1] - h[1], y1: c[1] + h[1] }
+    return { c, h, cos, sin, mat: b.mat, fit: b.fit, slim: b.fit && Math.min(h[0], h[2]) < 0.12 && Math.max(h[0], h[2]) < 0.25, x0: c[0] - ex, x1: c[0] + ex, z0: c[2] - ez, z1: c[2] + ez, y0: c[1] - h[1], y1: c[1] + h[1] }
   })
   // 地图四边立一圈看不见的高墙：无论从哪个缺口走、从哪个箱顶跳，都出不去（rail：挡人，不挡子弹和视线）
   for (const [x, z, a, b] of [[ox + 1, 0, 1, oy + 2], [-ox - 1, 0, 1, oy + 2], [0, oy + 1, ox + 2, 1], [0, -oy - 1, ox + 2, 1]]) boxes.push({ c: [x, 20, z], h: [a, 24, b], cos: 1, sin: 0, mat: 'rail', edge: true, x0: x - a, x1: x + a, z0: z - b, z1: z + b, y0: -4, y1: 44 })
@@ -66,11 +66,11 @@ export function createWorld(layout) {
     }
   }
 
-  /* (x,z) 处、不高于 maxY 的最高支撑面 */
-  function groundAt(x, z, maxY, r = 0) {
+  /* (x,z) 处、不高于 maxY 的最高支撑面。细杆、斜撑（slim）上站不住人，会滑下来。grab：只要手能撑住的，不算路灯、雨棚、横梁这些 */
+  function groundAt(x, z, maxY, r = 0, grab = false) {
     let y = -10
     for (const b of near(x, z)) {
-      if (b.y1 > maxY || b.y1 <= y) continue
+      if (b.y1 > maxY || b.y1 <= y || b.slim || (grab && b.fit)) continue
       if (x < b.x0 - r || x > b.x1 + r || z < b.z0 - r || z > b.z1 + r) continue
       const px = x - b.c[0], pz = z - b.c[2]
       const lx = px * b.cos - pz * b.sin, lz = px * b.sin + pz * b.cos
@@ -113,8 +113,8 @@ export function createWorld(layout) {
     for (let t = 0.1; t <= HOP.far; t += 0.1) {
       const tx = x + wx * t, tz = z + wz * t
       if (Math.abs(tx) > ox - r || Math.abs(tz) > oy - r || blocked(tx, tz, lift + 0.05, lift + HOP.tuck, r * 0.85)) return null
-      if (t < r + 0.3 || blocked(tx, tz, top - 0.4, lift + HOP.tuck, r)) continue                  // 身体还没完全离开它
-      const g = groundAt(tx, tz, top, r * 0.7); return g > -1 && top - g > 0.4 ? [tx, g, tz] : null
+      if (t < r + 0.3 || blocked(tx, tz, top - 0.4, lift + BODY.crouchHeight, r)) continue                  // 身体还没完全离开它
+      const g = groundAt(tx, tz, top, r * 0.7, true); return g > -1 && top - g > 0.4 ? [tx, g, tz] : null
     }
     return null
   }
@@ -124,7 +124,7 @@ export function createWorld(layout) {
     for (let it = 0; it < 3; it++) {
       let hit = false
       for (const b of near(p[0], p[2])) {
-        if (b.y1 <= p[1] + stepH || b.y0 >= p[1] + height) continue
+        if (b.y1 <= p[1] + (b.slim ? Math.min(stepH, 0.02) : stepH) || b.y0 >= p[1] + height) continue
         if (p[0] < b.x0 - r || p[0] > b.x1 + r || p[2] < b.z0 - r || p[2] > b.z1 + r) continue
         const px = p[0] - b.c[0], pz = p[2] - b.c[2]
         const lx = px * b.cos - pz * b.sin, lz = px * b.sin + pz * b.cos
@@ -133,6 +133,7 @@ export function createWorld(layout) {
         let d = Math.hypot(nx, nz), push
         if (d >= r) continue
         if (d > 1e-6) { nx /= d; nz /= d; push = r - d } else {
+          if (b.y0 > p[1] + height * 0.5) continue                             // 头顶的天花板、横梁：该蹲下来，不能横着挤出去
           const ex = b.h[0] - Math.abs(lx), ez = b.h[2] - Math.abs(lz)
           if (ex < ez) { nx = Math.sign(lx) || 1; nz = 0; push = ex + r } else { nx = 0; nz = Math.sign(lz) || 1; push = ez + r }
         }
