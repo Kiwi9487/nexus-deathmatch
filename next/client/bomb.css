@@ -69,3 +69,4 @@ body.touch.bomb:not(.buying) .b5[data-btn=arms] { display: none; } body.touch.bo
 body.touch.bomb #feed > :nth-last-child(n+4) { display: none; } @media (max-width: 740px) { body.touch #r5 .map { width: 9.4rem; } body.touch #r5 .pips i { width: .62rem; } body.touch #r5 .pips { gap: .15rem; } }
 /* 静步和动静提示：让到金钱上面 */
 #stance { filter: drop-shadow(0 0 .2rem #000a); } body.bomb #stance { bottom: calc(var(--b) + 7.5rem); } body.touch.bomb #stance { bottom: calc(max(.7rem, env(safe-area-inset-bottom)) + 5.4rem); }
+#r5 .tags b { transition: opacity .15s; } #r5:has(.banner:not([hidden])) .tags b, #r5 .tags .rim b { opacity: 0; }

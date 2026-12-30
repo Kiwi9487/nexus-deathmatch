@@ -67,7 +67,7 @@ export class BombUI {
       const e = this.names[i] ||= this.el.tags.appendChild(Object.assign(document.createElement('div'), { innerHTML: '<b></b><i></i>' })), v = this.v.set(p.pos[0], p.pos[1] + 2.05 - p.crouch * 0.45, p.pos[2]).project(cam), on = p.alive && p !== eye && p.isBot && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05
       if (!on) { if (e.style.display !== 'none') e.style.display = 'none'; return }
       const x = (v.x * 0.5 + 0.5) * w, y = (0.5 - v.y * 0.5) * h, near = Math.hypot(x - w / 2, y - h / 2) < h * 0.22, d = Math.hypot(p.pos[0] - eye.pos[0], p.pos[2] - eye.pos[2])
-      e.style.display = ''; e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; e.style.opacity = near ? 0.55 : 0.95
+      e.style.display = ''; e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; e.style.opacity = near ? 0.55 : 0.95; const rim = Math.abs(v.x) > 0.84; if (e.rim !== rim) e.classList.toggle('rim', e.rim = rim)
       const k = p.name + (B.id === p.id) + (d < 26); if (e.k !== k) { e.k = k; e.firstChild.innerHTML = (B.id === p.id ? BOMB : '') + (d < 26 ? esc(p.name) : '') }
     })
   }
