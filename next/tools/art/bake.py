@@ -73,7 +73,11 @@ bpy.ops.wm.save_as_mainfile(filepath=f'{OUT}/map_uv.blend')
 sun=bpy.data.objects['sun']; lamps=[o for o in S.objects if o.name.startswith('lamp')]; bg=S.world.node_tree.nodes['Background']; sky=bg.inputs[1].default_value
 ims={k:bpy.data.images.new(k,RES,RES,float_buffer=True,alpha=False) for k in ('b_ind','b_sky','b_sun')}
 
+import os; KEEP=len(sys.argv)>3 and sys.argv[3]=='resume'      # 中途断了：加 resume 从烘好的那一步接着来
+def data(k,ob,lightmap): return (ims[k].pixels,RES*RES*4,'') if lightmap else (ob.data.color_attributes[k].data,len(ob.data.color_attributes[k].data)*4,'color')
 def run(k,ob,lightmap,spp,direct,indirect):
+    part=f'{OUT}/part_{ob.name}_{k}.npy'; px,n,at=data(k,ob,lightmap)
+    if KEEP and os.path.exists(part): a=np.load(part); px.foreach_set(*((at,a) if at else (a,))); print('kept',part,flush=True); return
     bpy.ops.object.select_all(action='DESELECT'); ob.select_set(True); bpy.context.view_layer.objects.active=ob; S.cycles.samples=spp
     if lightmap:
         for m in ob.data.materials:
@@ -84,6 +88,7 @@ def run(k,ob,lightmap,spp,direct,indirect):
     if direct: f.add('DIRECT')
     if indirect: f.add('INDIRECT')
     bpy.ops.object.bake(type='DIFFUSE',pass_filter=f,use_clear=True,margin=3 if lightmap else 0,margin_type='EXTEND',target='IMAGE_TEXTURES' if lightmap else 'VERTEX_COLORS'); print('bake',k,ob.name,round(time.time()-t,1),flush=True)
+    px,n,at=data(k,ob,lightmap); a=np.empty(n,np.float32); px.foreach_get(*((at,a) if at else (a,))); np.save(part,a)
 def three(ob,lightmap,q):
     sun.hide_render=False; [setattr(o,'hide_render',False) for o in lamps]; bg.inputs[1].default_value=sky; run('b_ind',ob,lightmap,int(SPP*q),False,True)
     sun.hide_render=True; run('b_sky',ob,lightmap,int(SPP*q),True,False)
